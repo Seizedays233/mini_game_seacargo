@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#042536"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>{{GAME_NAME}} · 青屿港邮路</title>
+<style>
+*{box-sizing:border-box;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#041b29;color:#ecfbf9;font-family:system-ui,sans-serif}
+body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 10%,#14516a,#041725 76%);height:100dvh}
+main{position:relative;overflow:hidden}canvas{display:block;outline:none}
+#safe{position:absolute;pointer-events:none;visibility:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+aside{display:none}#rotate{display:none}
+@media(min-width:930px) and (hover:hover){main{border-radius:18px;box-shadow:0 18px 80px #0017249e}aside{display:block;position:absolute;left:calc(50% + min(26vh,245px) + 35px);max-width:170px;line-height:2.2;font-size:13px;color:#aed1d8}b{display:block;color:#ffcc78;font-size:17px}}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){#rotate{position:absolute;inset:0;background:#062638;z-index:10;display:grid;place-content:center;text-align:center;font-size:18px}}
+</style></head>
+<body><div id="safe"></div><main><canvas aria-label="{{GAME_NAME}}。拖动左盘移动，轻推右盘瞄准，推到外圈开火。"></canvas></main>
+<aside><b>港口操作手册</b>WASD　移动<br>拖动右盘　瞄准射击<br>空格　沿枪口方向射击<br>1 至 4　切换武器<br>R　手动换弹<br>Shift　冲刺<br>Esc　暂停</aside><div id="rotate">请将手机竖过来继续投递</div>
+<script>
+'use strict';
+/*GAME_BUNDLE*/
+const surface=document.querySelector('canvas')
+let audio,musicNode,musicOffset=0,musicStart=0,musicEnabled=false
+const buffers={},activeSounds=new Set(),recent={}
+function clip(key){
+ if(buffers[key])return buffers[key]
+ const raw=atob(tones[key]),buf=audio.createBuffer(1,raw.length/2,pcmRate),samples=buf.getChannelData(0)
+ for(let j=0;j<samples.length;j++){
+   const n=raw.charCodeAt(j*2)|(raw.charCodeAt(j*2+1)<<8)
+   samples[j]=(n>=32768?n-65536:n)/32768
+ }
+ return buffers[key]=buf
+}
+function music(enabled){
+ musicEnabled=enabled
+ if(!audio)return
+ try{
+   if(!enabled||document.hidden){
+     if(musicNode){
+       musicOffset=(musicOffset+audio.currentTime-musicStart)%musicNode.buffer.duration
+       musicNode.stop();musicNode.disconnect();musicNode=null
+     }
+   }else if(!musicNode){
+     const node=audio.createBufferSource()
+     node.buffer=clip('tide');node.loop=true;node.connect(audio.destination)
+     musicStart=audio.currentTime;node.start(0,musicOffset);musicNode=node
+   }
+ }catch(e){}
+}
+function unlock(){
+ try{
+   if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)()
+   if(audio.state!=='running'&&audio.resume)audio.resume().catch(()=>{})
+   if(musicEnabled&&!musicNode)music(true)
+ }catch(e){}
+}
+function hush(){
+ music(false)
+ for(const node of activeSounds){try{node.stop();node.disconnect()}catch(e){}}
+ activeSounds.clear()
+}
+function sound(k){
+ if(!audio||document.hidden||!tones[k])return
+ try{
+   if(k==='clear'||k==='lose'||k==='horn')musicOffset=0
+   const t=audio.currentTime
+   if(t-recent[k]<(k==='attack'||k==='hurt'?.135:.035))return
+   recent[k]=t
+   if(activeSounds.size>=12)activeSounds.values().next().value.stop()
+   const node=audio.createBufferSource()
+   node.buffer=clip(k);node.connect(audio.destination)
+   node.onended=()=>{activeSounds.delete(node);node.disconnect()}
+   node.start();activeSounds.add(node)
+ }catch(e){}
+}
+// 仅局域网/离线评测页可从指定关卡起步，测试进度只在当前页面有效。
+const params=new URLSearchParams(location.search),previewLevel=Number(params.get('preview'))
+const trial=Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=5?
+  {'harbor-v1-open':4,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
+// 离线页不依赖资源服务器。优先从内存解码，兼容已运行的旧版扫码服务。
+function image(path,done){
+ const mime=path.endsWith('.png')?'image/png':'image/jpeg',data=illustrations[path]
+ function fallback(){
+   const img=new Image()
+   img.onload=()=>done(img)
+   img.src='data:'+mime+';base64,'+data
+ }
+ if(!window.createImageBitmap){fallback();return}
+ const binary=atob(data),bytes=new Uint8Array(binary.length)
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i)
+ createImageBitmap(new Blob([bytes],{type:mime})).then(done,fallback)
+}
+const port=requireLocal('./port')(surface,{
+ image,
+ layer(width,height){
+   const layer=document.createElement('canvas')
+   layer.width=width;layer.height=height
+   return layer
+ },
+ tutorial:params.get('tutorial')==='1',
+ read(k){if(trial)return trial[k];try{return localStorage.getItem(k)}catch(e){}},
+ write(k,v){if(trial){trial[k]=v;return}try{localStorage.setItem(k,v)}catch(e){}},
+ vibrate(){try{if(navigator.vibrate)navigator.vibrate(18)}catch(e){}},
+ sound,music
+})
+function fit(){
+ const inset=getComputedStyle(document.getElementById('safe'))
+ const h=innerWidth>=930?Math.min(954,innerHeight-24):innerHeight
+ const w=Math.min(innerWidth,Math.floor(h*.642),488)
+ surface.style.width=w+'px';surface.style.height=h+'px'
+ port.resize(w,h,devicePixelRatio||1,parseFloat(inset.paddingTop)||0,parseFloat(inset.paddingBottom)||0)
+}
+fit()
+addEventListener('resize',fit)
+document.addEventListener('visibilitychange',()=>{if(document.hidden){port.pause();hush()}})
+addEventListener('blur',()=>{port.pause();hush()})
+addEventListener('pagehide',()=>{port.pause();hush()})
+for(const [evt,op] of [['pointerdown','down'],['pointermove','motion'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
+  surface.addEventListener(evt,e=>{
+    if(evt==='pointerdown'){if(e.button!==0)return;unlock();surface.setPointerCapture(e.pointerId)}
+    e.preventDefault();const r=surface.getBoundingClientRect()
+    port[op](e.pointerId,e.clientX-r.left,e.clientY-r.top,evt==='pointercancel'||evt==='lostpointercapture')
+  },{passive:false})
+}
+surface.addEventListener('contextmenu',e=>e.preventDefault())
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false})
+for(const name of ['keydown','keyup'])addEventListener(name,e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
+ if(/^(Arrow|Key[WASDR]|ShiftLeft|Space|Escape|Digit[1-4])/.test(e.code)){
+   e.preventDefault();if(name==='keydown')unlock();port.key(e.code,name==='keydown')
+ }})
+function frame(t){port.frame(t);requestAnimationFrame(frame)}
+requestAnimationFrame(frame)
+</script></body></html>

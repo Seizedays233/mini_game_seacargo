@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>深海急送 · 港口试枪场</title>
+<style>
+html{background:#041c29;color:#e7f5fa}body{margin:0;min-height:100svh;display:grid;place-items:center;font-family:system-ui,"Microsoft YaHei",sans-serif}main{width:100%;max-width:382px}main>p{color:#a5c6d1;font-size:13px;line-height:1.7;margin:14px 16px}#sea-trial button:not(:disabled){cursor:pointer}@media(pointer:coarse){main>p{display:none}}
+</style>
+</head>
+<body>
+<main>
+<div class="viz-dotted-background">
+<div id="sea-trial" lang="zh" aria-label="深海急送双拇指试枪区">
+<style>
+#sea-trial{margin:auto;isolation:isolate;max-width:382px;position:relative;overflow:hidden;color-scheme:light dark;background:#082e40;background:light-dark(#0c374b,#082c3b);color:#effbfc;font:14px/1.3 system-ui,"Microsoft YaHei",sans-serif;border-radius:23px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
+#sea-trial *{box-sizing:border-box}
+#sea-trial button{appearance:none;display:flex;align-items:center;justify-content:center;touch-action:manipulation;color:inherit;font:inherit;background:none;padding:0;margin:0;min-width:0;border:0;box-shadow:none}
+#sea-trial .st-top{height:55px;display:flex;align-items:center;justify-content:space-between;padding:0 15px 0 18px;background:#072637}
+#sea-trial .st-title{font-size:16px;letter-spacing:1px;color:#ffbc52;font-weight:700}
+#sea-trial .st-top span{font-size:12px;color:#a2cbce;margin-left:9px}
+#sea-trial .st-top button{min-height:44px;color:#86edd7;font-size:13px}
+#sea-trial .st-scene{position:relative;background:#0a5160}
+#sea-trial canvas{width:100%;display:block;aspect-ratio:360 / 248}
+#sea-trial .st-read{font-size:12px;pointer-events:none;position:absolute;left:13px;top:10px;border-radius:14px;padding:5px 10px;background:#062737de;color:#ccf8f5}
+#sea-trial .st-read b{color:#fff;margin:0 2px}
+#sea-trial .st-line{background:#082c3d;min-height:37px;display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;margin:0;color:#c5e7e9}
+#sea-trial .st-line strong{color:#ffd28c;white-space:nowrap}
+#sea-trial .st-bar{display:flex;align-items:center;justify-content:space-around;padding:9px 12px;gap:6px}
+#sea-trial .st-bar .st-hint{display:flex;align-items:center;justify-content:center;flex:1;color:#a8d6de;font-size:12px;text-align:center}
+#sea-trial button[data-weapon]{position:relative;width:17.9%;height:54px;flex-flow:column;border:1px solid #386f83;border-radius:10px;background:#0c2637;color:var(--w);gap:3px;font-size:12px}
+#sea-trial .num{font-size:16px;line-height:19px;font-weight:650;color:white}
+#sea-trial button[data-weapon][aria-pressed=true]{border:2px solid var(--w);background:#194357}
+#sea-trial button[data-weapon]:disabled{opacity:.47}
+#sea-trial .st-pads{position:relative;display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 5% 13px;background:radial-gradient(ellipse at bottom,#134b5b,#082e4000 78%)}
+#sea-trial .st-pad{position:relative;width:36%;max-width:112px;aspect-ratio:1;touch-action:none;border-radius:50%;background:radial-gradient(#286072,#12384e);box-shadow:inset 0 0 0 2px #81b9c9,0 4px 12px #03121e44}
+#sea-trial .st-pad:before{content:'';display:block;position:absolute;inset:8%;border-radius:50%;background:repeating-conic-gradient(#a2d5dc99 0deg 1.5deg,transparent 1.5deg 15deg);mask:radial-gradient(closest-side,transparent 90%,black 93%)}
+#sea-trial .st-pad .knob{pointer-events:none;position:absolute;width:34px;height:34px;border-radius:50%;box-shadow:0 2px 5px #021a2d88,inset 0 0 0 2px #d8f5ff80;background:linear-gradient(#d5ebf3,#73a3b8);color:#0e384c;display:grid;place-items:center;font-size:18px}
+#sea-trial #fire-pad{box-shadow:inset 0 0 0 2px #e8a04d,0 4px 12px #03121e44}
+#sea-trial #fire-pad:after{content:'';position:absolute;display:block;border:1px solid #c1ecf5ac;width:60px;height:60px;border-radius:50%;pointer-events:none}
+#sea-trial #fire-pad.live{box-shadow:inset 0 0 0 3px #ffb641,0 0 18px #ff9f3566;background:#7b512b}
+#sea-trial #fire-pad.live .knob{background:#ffc170}
+#sea-trial #st-dash{height:51px;width:51px;border-radius:50%;color:#44210b;background:linear-gradient(#ffbd57,#fa9228);font-weight:700;font-size:13px;box-shadow:0 3px 0 #a96730,inset 0 0 0 2px #ffd889}
+#sea-trial #st-dash:disabled{background:#25485d;color:#badddc;box-shadow:none}
+#sea-trial .st-labels{display:flex;justify-content:space-between;color:#c3dde4;font-size:12px;text-align:center;padding:0 5% 17px}
+#sea-trial .st-labels span{width:36%;max-width:112px}
+</style>
+<div class="st-top"><div><b class="st-title">深海急送</b><span>港口试枪场</span></div><button type="button" class="cursor-interaction" id="st-reset">重新试枪</button></div>
+<div class="st-scene"><canvas role="img" aria-label="三只机械蟹是练习靶，浅色虚线显示瞄准方向" width="720" height="496"></canvas><div class="st-read">命中 <b id="st-hits">0</b> 次</div></div>
+<div class="st-line" aria-live="polite"><strong id="st-name">铆钉枪</strong><span id="st-status">轻推瞄准，推过外圈连射</span></div>
+<div class="st-bar">
+<div class="st-hint">切换武器</div>
+<button type="button" class="cursor-interaction" data-weapon="3" style="--w:#d2b4ff">声波弹<span class="num">2</span></button>
+<button type="button" class="cursor-interaction" data-weapon="2" style="--w:#90d6ff">鱼叉<span class="num">4</span></button>
+<button type="button" class="cursor-interaction" data-weapon="1" style="--w:#78efd4">泡沫炮<span class="num">6</span></button>
+<button type="button" class="cursor-interaction" data-weapon="0" style="--w:#ffc164" aria-pressed="true">铆钉枪<span class="num">12/∞</span></button>
+</div>
+<div class="st-pads">
+<button aria-label="移动，可按方向键或WASD" id="move-pad" type="button" class="st-pad cursor-interaction"><span class="knob">✥</span></button>
+<button aria-label="沿移动方向冲刺" id="st-dash" type="button" class="cursor-interaction">冲刺</button>
+<button aria-label="向外拖动瞄准开火，键盘可用左右键转向和空格射击" type="button" id="fire-pad" class="st-pad cursor-interaction"><span class="knob">＋</span></button>
+</div>
+<div class="st-labels"><span>移动</span><span>瞄准 / 开火</span></div>
+<script>
+(()=>{
+const root=document.getElementById('sea-trial'),q=s=>root.querySelector(s),can=q('canvas'),g=can.getContext('2d'),pad=q('#fire-pad'),move=q('#move-pad'),dash=q('#st-dash'),read=q('#st-status'),hits=q('#st-hits');
+const slots=[0,1,2,3].map(i=>q('[data-weapon="'+i+'"]')),labels=slots.map(b=>b.querySelector('.num')),names=['铆钉枪','泡沫炮','穿甲鱼叉','声波弹'],colors=['#ffbf51','#77f8d4','#8cdfff','#d396ff'];
+const cap=[12,6,4,2],tau=Math.PI*2,clock=()=>performance.now(),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let pos,dir,heading,gun,ammo,reload,boost,lastShot,locked,trigger,shots,count,beam,flash,targets,mx=0,my=0,frame=0,prev=0,fireTouch=null,leftTouch=null,held=false;
+const set=(node,str)=>{if(node.textContent!==String(str))node.textContent=str};
+function ui(t){
+ slots.forEach((b,i)=>{b.setAttribute('aria-pressed',gun===i?'true':'false');b.disabled=i>0&&!ammo[i];set(labels[i],i?ammo[i]:reload?Math.max(.1,(reload-t)/1000).toFixed(1)+'s':ammo[0]+'/∞')});
+ set(q('#st-name'),names[gun]);set(hits,count);dash.disabled=boost>t;set(dash,boost>t?((boost-t)/1000).toFixed(1)+'s':'冲刺');
+ let msg=flash&&flash.until>t?flash.msg:gun===0&&reload?'换弹中 · 可移动或换枪':locked?'收回内圈，再推可射击':trigger?'连射中 · 收回或松手停火':beam?'预瞄中 · 继续推开火':gun?'推过外圈只打一发':'轻推瞄准，推过外圈连射';
+ set(read,msg);pad.classList.toggle('live',trigger||locked);
+}
+const circle=(x,y,r,c,s,w=1)=>{g.beginPath();g.arc(x,y,r,0,tau);if(c){g.fillStyle=c;g.fill()}if(s){g.lineWidth=w;g.strokeStyle=s;g.stroke()}};
+function rect(x,y,w,h,r,c){g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=c;g.fill()}
+function line(x,y,a,b,c,w){g.beginPath();g.lineWidth=w;g.strokeStyle=c;g.moveTo(x,y);g.lineTo(a,b);g.stroke()}
+const seabed=document.createElement('canvas');seabed.width=720;seabed.height=496;
+function background(){
+ const grad=g.createRadialGradient(178,42,0,177,144,216);grad.addColorStop(0,'#238e92');grad.addColorStop(.7,'#105768');grad.addColorStop(1,'#092e43');g.fillStyle=grad;g.fillRect(0,0,360,248);
+ for(let i=0;i<12;i++)line(20+32*i,0,20+32*i,248,'#c6ffff12',1);
+ for(let i=0;i<9;i++)line(0,i*32-4,360,i*32-4,'#c6ffff12',1);
+ for(let i=0;i<60;i++)circle((i*113+15)%350,(i*i*3+18*i+5)%246,1+i%3,null,'#a8efee34',1);
+ for(let s of [0,1]){
+  let x=s?330:0;rect(x,0,30,248,0,'#0a3c4c');
+  rect(x+8,0,13,248,3,'#456474');rect(x+11,0,6,248,3,'#84948c');
+  for(let j=0;j<4;j++){rect(x+4,16+65*j,22,14,3,'#032c3f');rect(x+4,16+65*j,22,8,3,'#376577')}
+  let k=s?308:52;
+  for(let j=0;j<5;j++)line(k,42*j+9,k,42*j+28,'#ebc46c80',3);
+  for(let j=0;j<6;j++){let px=s?360-j*5:j*5;line(px,248,px+(j-3)*6,229-(j%3)*11,j%2?'#ee8358':'#a35344',6);circle(px+(j-3)*6,229-(j%3)*11,3,'#ffb36d')}
+ }
+ rect(129,-16,102,39,10,'#103649');rect(135,-14,90,32,8,'#27646a');rect(144,6,72,4,2,'#61fbd6');
+ for(let x of [86,274]){circle(x,126,20,'#103f4d','#327a7e',2);circle(x,126,13,null,'#379399',2);for(let j=-1;j<=1;j++)line(x-10,126+j*6,x+10,126+j*6,'#337883',2)}
+ seabed.getContext('2d').drawImage(can,0,0)
+}
+function paint(t){
+ g.drawImage(seabed,0,0,360,248);
+ const {x,y}=pos,cx=Math.cos(dir),cy=Math.sin(dir),col=colors[gun];
+ g.save();g.setLineDash([4,6]);line(x+cx*20,y+cy*20,x+cx*235,y+cy*235,beam?'#e0fff8':'#ebffff90',beam?2:1.6);g.restore();
+ for(let a of targets){
+  const u=a.x,v=a.y,active=a.until>t;
+  circle(u,v+5,20,'#02293966');circle(u,v,23,null,active?a.color:'#9df8ef55',active?2.5:1);
+  for(let s of [-1,1]){
+   for(let dy of [2,9]){line(u+8*s,v+dy-3,u+s*16,v+dy,'#a13d30',3.5);line(u+s*16,v+dy,u+s*17,v+dy+4,'#e2774a',3)}
+   circle(u+16*s,v-8,5,'#db593f','#802e28',1);circle(u+15*s,v-10,2,'#ffb775');
+  }
+  rect(u-13,v-11,26,24,9,'#87373a');rect(u-12,v-13,24,21,8,active?a.color:'#f36948');rect(u-7,v-10,13,2,1,'#ffc893');
+  rect(u-10,v-4,20,10,5,'#0a2b37');for(let s of [-1,1])circle(u+4*s,v+1,2.1,'#ffda67');
+ }
+ for(const z of shots){if(z.end<t)continue;g.save();g.globalAlpha=still?1:clamp((z.end-t)/145,0,1);
+  if(z.kind===1){g.fillStyle='#66ffcd52';g.beginPath();g.moveTo(z.x,z.y);g.arc(z.x,z.y,135,z.dir-.51,z.dir+.51);g.closePath();g.fill()}
+  else {line(z.x,z.y,z.tx,z.ty,colors[z.kind],z.kind===2?4:2.7);if(z.kind===3)circle(z.tx,z.ty,59,'#b78fff50','#ebb9ff',2.5)}
+  circle(z.tx,z.ty,4,colors[z.kind]);g.restore()}
+ g.save();g.translate(x,y);g.rotate(dir+Math.PI/2);circle(0,5,17,'#092e40a0');
+ for(let s of [-1,1]){rect(s*6-3,9,6,13,2,'#ffbd45');circle(s*13,0,5,'#ffba4e','#5e4323',1)}
+ rect(-4,-27,8,18,2,'#062c40');rect(-3,-26,6,13,1,col);
+ circle(0,-3,13,'#ffb336','#6e3d23',1.5);rect(-8,-11,16,5,3,'#124052');rect(-6,-10,9,1,1,'#90ebff');
+ rect(-10,3,20,14,3,'#f37634');rect(-6,6,12,8,1,'#fff0d6');line(-6,6,0,10,'#c56438',1.3);line(0,10,6,6,'#c56438',1.3);g.restore();
+ if(reload){g.beginPath();g.arc(x,y,25,-Math.PI/2,-Math.PI/2+tau*clamp(1-(reload-t)/1200,0,1));g.strokeStyle='#ffc264';g.lineWidth=3;g.stroke()}
+}
+function shoot(t){
+ if(locked||!ammo[gun]||(!gun&&t-lastShot<1000/6-.5))return;
+ const i=gun,x=pos.x,y=pos.y,ux=Math.cos(dir),uy=Math.sin(dir);
+ if(!i)lastShot=t;
+ let dist=i===3?141:340,near=null;
+ for(const a of targets){
+  const dx=a.x-x,dy=a.y-y,d=dx*ux+dy*uy,off=Math.abs(dx*uy-dy*ux);
+  if(d<=0)continue;
+  if(i===1&&d<135&&off<d*.55+14||i===2&&off<18)impact(a);
+  if((i===0||i===3)&&off<18&&d<dist){dist=d;near=a}
+ }
+ function impact(a){count++;a.until=t+235;a.color=colors[i]}
+ const tx=x+dist*ux,ty=y+dist*uy;
+ if(!i&&near)impact(near);
+ if(i===3)targets.forEach(a=>{if(Math.hypot(a.x-tx,a.y-ty)<65)impact(a)});
+ shots.push({x,y,tx,ty,dir,end:t+200,kind:i});ammo[i]--;
+ if(i){locked=true;trigger=false;if(!ammo[i]){gun=0;flash={msg:'已耗尽，回到基础枪',until:t+860}}}
+ else if(!ammo[0])reload=t+1200;
+}
+function draw(t){
+ frame=0;let dt=Math.min(.04,Math.max(0,(t-prev)/1000));prev=t;
+ pos.x=clamp(pos.x+mx*dt*110,42,318);pos.y=clamp(pos.y+my*dt*110,28,222);
+ if(reload&&t>=reload){ammo[0]=12;reload=0}
+ if(trigger&&!locked&&gun===0&&!reload)shoot(t);
+ shots=shots.filter(s=>s.end>t);ui(t);paint(t);
+ if(mx||my||trigger||reload||shots.length||boost>t||targets.some(a=>a.until>t)||flash&&flash.until>t)wake();
+}
+function wake(){if(!frame)frame=requestAnimationFrame(draw)}
+function stop(){
+ fireTouch=null;held=false;trigger=false;locked=false;beam=false;pad.querySelector('.knob').style.transform='';wake();
+}
+function rest(){leftTouch=null;mx=my=0;move.querySelector('.knob').style.transform='';wake()}
+function init(){
+ stop();rest();pos={x:180,y:190};dir=heading=-Math.PI/2;ammo=cap.slice();gun=0;reload=boost=count=0;lastShot=-1e5;shots=[];flash=null;targets=[{x:180,y:61},{x:91,y:89},{x:265,y:115}];wake()
+}
+function steer(dx,dy,f){
+ const len=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),el=f?pad:move,travel=Math.min(len*(f?1.46:1),el.clientWidth/2-9);
+ el.querySelector('.knob').style.transform='translate('+Math.cos(angle)*travel+'px,'+Math.sin(angle)*travel+'px)';
+ if(f){
+   if(len>=8)dir=angle;beam=len>=8;
+   if(len<=18){locked=false;trigger=false}
+   if(len>=30&&!locked&&!trigger){trigger=true;flash=null;shoot(clock())}
+ }else{if(len>=6)heading=angle;const speed=clamp((len-5)/23,0,1);mx=Math.cos(angle)*speed;my=Math.sin(angle)*speed}
+ wake()
+}
+function bind(el,f){
+ const get=()=>f?fireTouch:leftTouch;
+ el.addEventListener('pointerdown',e=>{
+  if(get()||e.button!==0)return;e.preventDefault();el.setPointerCapture(e.pointerId);
+  const p={id:e.pointerId,x:e.clientX,y:e.clientY};if(f){fireTouch=p;flash=null}else leftTouch=p;wake();
+ });
+ el.addEventListener('pointermove',e=>{const p=get();if(p&&p.id===e.pointerId)steer(e.clientX-p.x,e.clientY-p.y,f)});
+ for(const s of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(s,e=>{if(get()?.id===e.pointerId)f?stop():rest()});
+ el.addEventListener('contextmenu',e=>e.preventDefault());
+}
+bind(move,false);bind(pad,true);
+function tap(b,action){
+ let finger=null;
+ b.addEventListener('pointerdown',e=>{if(b.disabled||e.button!==0||finger!==null)return;finger=e.pointerId;b.setPointerCapture(finger)});
+ b.addEventListener('pointerup',e=>{
+  if(e.pointerId!==finger)return;
+  finger=null;
+  const r=b.getBoundingClientRect();
+  if(!b.disabled&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)action()
+ });
+ for(const ev of ['pointercancel','lostpointercapture'])b.addEventListener(ev,e=>{if(e.pointerId===finger)finger=null});
+ b.addEventListener('click',e=>{if(e.detail===0)action()})
+}
+slots.forEach((b,i)=>tap(b,()=>{if(fireTouch||held||i>0&&!ammo[i])return;stop();gun=i;flash=null;wake()}));
+tap(q('#st-reset'),init);
+tap(dash,()=>{const t=clock();if(t<boost||fireTouch||held)return;pos.x=clamp(pos.x+Math.cos(heading)*62,42,318);pos.y=clamp(pos.y+Math.sin(heading)*62,28,222);boost=t+3000;wake()});
+root.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ const map={KeyW:[0,-30],KeyA:[-30,0],KeyS:[0,30],KeyD:[30,0],ArrowUp:[0,-30],ArrowDown:[0,30],ArrowLeft:[-30,0],ArrowRight:[30,0]};
+ if(e.target===pad&&(e.code==='Space'||e.code==='Enter')){e.preventDefault();if(!held&&!fireTouch){held=true;steer(Math.cos(dir)*35,Math.sin(dir)*35,true)}}
+ else if(e.target===pad&&e.code.startsWith('Arrow')){e.preventDefault();dir+=e.code==='ArrowLeft'?-.1:e.code==='ArrowRight'?.1:0;if(e.code==='ArrowUp')dir=-Math.PI/2;if(e.code==='ArrowDown')dir=Math.PI/2;wake()}
+ else if(map[e.code]&&!leftTouch){e.preventDefault();steer(...map[e.code],false)}
+});
+root.addEventListener('keyup',e=>{if(held&&(e.code==='Space'||e.code==='Enter'))stop();if(!leftTouch&&/^(Key[WASD]|Arrow)/.test(e.code))rest()});
+window.addEventListener('blur',()=>{stop();rest()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();rest()}});
+g.scale(2,2);g.lineCap='round';background();init()
+})();
+</script>
+</div>
+</div>
+
+<p>用鼠标拖动右摇杆瞄准和开火。点一下左摇杆后，可用 WASD 移动。手机上可用双拇指操作。</p>
+</main>
+</body>
+</html>

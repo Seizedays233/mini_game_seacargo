@@ -1,0 +1,15 @@
+{
+  "description": "一口气送到 · 青屿港邮路",
+  "projectname": "一口气送到",
+  "compileType": "game",
+  "appid": "touristappid",
+  "setting": {
+    "es6": true,
+    "minified": false,
+    "postcss": false,
+    "urlCheck": true
+  },
+  "packOptions": {
+    "ignore": []
+  }
+}
