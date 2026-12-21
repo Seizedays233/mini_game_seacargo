@@ -4,6 +4,8 @@ const {visibleGate}=require('./seascape')
 const createSprites=require('./sprites')
 const createReef=require('./reef')
 const createPilot=require('./pilot')
+const createBattleView=require('./boss-view')
+const createTransit=require('./transit')
 const createGuide=require('./guidance')
 const createCollectionView=require('./collection-view')
 const {createBrand}=require('./brand')
@@ -12,6 +14,7 @@ function createPort(canvas,env){
  const brand=createBrand(c,s,art,{box,ring,line,label,register,gradient},env)
  const pilot=createPilot(c,s,art,map,{box,ring,label,line,register},env.layer)
  const collection=createCollectionView(c,s,{box,ring,line,label,register})
+ const battle=createBattleView(c,{box,line,label,ring,gradient}),transit=createTransit(c)
  const teach=createGuide(c,{box,ring,line,label,measure})
  const W=390,tau=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
  const navy='#06253b',mint='#69f2d2',gold='#ffc15c',white='#f5ffff',pale='#b3d6df'
@@ -44,6 +47,7 @@ function createPort(canvas,env){
    if(id==='check'){s.click();s.guideCheck=!s.guideCheck;return}
    if(id==='beginGame'||id==='skipIntro'){clear();s.optIn(id==='beginGame'&&s.guideCheck);return}
    if(id==='understood'){clear();s.understood();return}
+   if(id==='transit'){clear();s.skipTransit();return}
    if(id==='pause'){pause(false);return}
    if(id==='surveyNow'||id==='survey'){
      if(!s.exploration)return
@@ -62,7 +66,9 @@ function createPort(canvas,env){
    if(id==='library'||id.startsWith('tab')||id==='closebook'){book=id==='library'?0:id==='closebook'?-1:+id.slice(-1);s.click();return}
    if(id==='reset'||id==='next'||id.startsWith('stage')){
      s.click();clear();menu=false;book=-1
-     s.reset(id==='next'?s.level+1:id==='reset'?s.level:+id.slice(-1),id==='reset'&&s.replay);return
+     if(id==='next')s.next()
+     else s.reset(id==='reset'?s.level:+id.slice(-1),id==='reset'&&s.replay)
+     return
    }
    if(id==='map'||id==='back'){menu=id==='map';s.click();return}
    if(id==='resume'){clear();s.resume();return}
@@ -98,6 +104,7 @@ function createPort(canvas,env){
    if(on&&keys[code])return
    keys[code]=on
    if(s.adBusy)return
+   if(s.mode==='transit'){if(on&&(code==='Space'||code==='Escape'))act('transit');return}
    if(s.mode==='intro'||s.mode==='weapon'){
      if(on&&code==='Space')act(s.mode==='intro'?'beginGame':'understood')
      if(on&&code==='Escape'&&s.mode==='intro')act('skipIntro')
@@ -114,23 +121,37 @@ function createPort(canvas,env){
    if(code==='Space'){space=on;if(on)s.aim(Math.cos(s.p.angle),Math.sin(s.p.angle),41);else s.off()}
  }
  function arena(){
-   const p=s.p,t=s.clock,sea=s.sea
-   const left=sea?p.x-195+40*s.lookX:0
-   cam=sea?p.y-(top+80+(playBottom-top-80)*.50)+62*s.lookY:
+   const p=s.p,t=s.clock,sea=s.sea,boss=s.boss,active=boss&&boss.active
+   const follow=clamp(Math.hypot(p.x-s.home.x,p.y-s.home.y)/155,0,1)
+   const left=active?boss.cx-195:sea?p.x-195+(32+8*follow)*s.lookX:0
+   const mid=(top+80+playBottom)*.5
+   cam=sea?p.y-mid+62*s.lookY*follow-(1-follow)*Math.max(0,top+245-mid):
      Math.max(-top-102,p.y-(top+80+(playBottom-top-80)*.645))
-   c.save();c.translate(-left,-cam)
-   pilot.terrain(left,cam,H,t,row)
-   const show=y=>y>cam-160&&y<cam+playBottom+165
+   c.save()
+   if(active){
+     const z=Math.min(1,(playBottom-top-141)/426),center=battleCenter()
+     cam=boss.cy-center
+     c.fillStyle=gradient(top,playBottom,'#041427',boss.big?'#10152e':'#063445');c.fillRect(0,0,W,H)
+     c.translate(195,center);c.scale(z,z);c.translate(-boss.cx,-boss.cy)
+     battle.floor(boss,boss.clock)
+     c.beginPath();c.rect(boss.cx-193,boss.cy-211,386,422);c.clip()
+     battle.paint(s)
+   }else{
+     c.translate(-left,-cam)
+     pilot.terrain(left,cam,H,t,row)
+     if(boss&&Math.abs(boss.cx-p.x)<420&&Math.abs(boss.cy-p.y)<playBottom+225)battle.floor(boss,t)
+   }
+   const show=y=>active||y>cam-160&&y<cam+playBottom+165
    if(!sea)for(let i=0;i<=8;i++){
      const y=s.startY-221-i*261
      if(!show(y)||y<s.endY+135||s.items.some(a=>!a.gone&&Math.abs(a.y-y)<42))continue
      for(let j=0;j<2;j++){line(186,y+j*7,195,y+j*7-6,'rgba(195,251,224,.39)',2.7);line(195,y+j*7-6,204,y+j*7,'rgba(195,251,224,.39)',2.7)}
    }
-   for(const w of s.walls)if(!w.gone&&show(w.y)&&w.x<left+W+100&&w.x+(w.w||100)>left-100){
+   if(!active)for(const w of s.walls)if(!w.gone&&show(w.y)&&w.x<left+W+100&&w.x+(w.w||100)>left-100){
      if(w.k==='net'){if(visibleGate(s,w))pilot.barrier(w)}
      else map.crate(w.x,w.y,w.w,w.h,w.k)
    }
-   for(const m of s.pumps){
+   if(!active)for(const m of s.pumps){
      // 即使机身出了屏幕，也要保留吹进画面的水流。
      const reach=m.rest>0?0:250,x=m.x-reach*m.axis.ux,y=m.y-reach*m.axis.uy
      if(Math.max(x,m.x)<left-80||Math.min(x,m.x)>left+W+80||
@@ -141,6 +162,16 @@ function createPort(canvas,env){
    for(const a of s.items)if(!a.gone&&!a.hidden&&Math.abs(a.x-p.x)<375&&show(a.y)){
      if(a.axis&&!visibleGate(s,a)||a.inCut&&!s.visible(a))continue
      if(a.kind==='relic'){collection.pickup(a,t);continue}
+     if(a.dropped){
+       const k=a.gun,x=a.x,y=a.y-22+Math.sin(t*3+a.age)*2
+       c.save();c.translate(x,y)
+       if(a.reinforcement&&a.age>13)c.globalAlpha=.6+.35*Math.cos(t*12)
+       box(-22,-13,44,26,9,'#062436',s.colors[k],1.6)
+       art.gun(0,0,k)
+       const gain=Math.min(a.amount,s.capacity[k]-s.ammo[k])
+       box(10,4,23,15,5,s.colors[k]);label(gain?'+'+gain:'满',21,12,10,navy,true)
+       c.restore();continue
+     }
      if(a.kind==='gun'){
        if(a.y-cam<top+84)continue
        art.cache(a.x,a.y,t,a.gun)
@@ -149,14 +180,26 @@ function createPort(canvas,env){
        label(s.weapons[a.gun]+' ×'+s.capacity[a.gun],center,a.y+36,12,s.colors[a.gun],true)
      }else if(a.kind==='bubble'){
        c.save();c.translate(a.x,a.y)
-       const k=clamp(.4+a.age*3.6,.4,1);c.scale(k,k);art.bubble(0,0,t);c.restore()
+       const k=clamp(.4+a.age*3.6,.4,1)*(a.reinforcement?1.32:1);c.scale(k,k);art.bubble(0,0,t);c.restore()
      }else art.bottle(a.x,a.y,t)
    }
    for(const e of s.enemies){
      if(e.freeze>0||(e.state!=='wind'&&e.state!=='burst')||!show(e.y)||Math.abs(e.x-p.x)>410||!s.visible(e))continue
-     const burst=e.type===4,ux=Math.cos(e.angle),uy=Math.sin(e.angle)
-     let len=burst?e.lane:[144,126,308,190][e.type]
+     const burst=e.type===4,armed=e.gun!=null,ux=Math.cos(e.angle),uy=Math.sin(e.angle)
+     let len=(burst||armed)?e.lane:[144,126,308,190][e.type]
      if(e.inCut)len=Math.min(len,Math.hypot(e.x-p.x,e.y-p.y)+25)
+     if(armed){
+       const col=s.colors[e.gun],x=e.x+ux*len,y=e.y+uy*len
+       const charge=e.state==='wind'?clamp(1-e.wait/e.charge,0,1):1
+       line(e.x,e.y,x,y,'rgba(247,55,53,.34)',e.gun===2?11:17)
+       line(e.x,e.y,e.x+ux*len*charge,e.y+uy*len*charge,'#ff785b',3)
+       if(e.gun===3&&len===e.lane){
+         ring(x,y,44,'rgba(255,64,87,.20)','#ff877d',1.6)
+         ring(x,y,44*charge,null,col,1.7)
+       }
+       for(let j=29;j<len-2;j+=12)line(e.x+ux*j,e.y+uy*j,e.x+ux*(j+4),e.y+uy*(j+4),col,1.7)
+       continue
+     }
      line(e.x,e.y,e.x+ux*len,e.y+uy*len,burst?'rgba(255,165,46,.24)':'rgba(249,77,54,.23)',burst?30:24)
      c.beginPath()
      for(let k=16;k<len;k+=13){
@@ -167,6 +210,13 @@ function createPort(canvas,env){
    }
    for(const e of s.enemies)if(e.x>left-42&&e.x<left+W+42&&show(e.y)&&s.visible(e))art.enemy(e,t)
    for(const b of s.darts){
+     if(b.gun!=null){
+       const trail=b.gun===2?28:14,col=s.colors[b.gun]
+       line(b.x-Math.cos(b.a)*trail,b.y-Math.sin(b.a)*trail,b.x,b.y,'#ff5d3d',b.gun===2?7:5)
+       ring(b.x,b.y,b.r+1,col,'#ff3729',2)
+       if(b.gun===3)ring(b.x,b.y,b.r+5,null,'#f8bbff',1.3)
+       continue
+     }
      line(b.x-Math.cos(b.a)*15,b.y-Math.sin(b.a)*15,b.x,b.y,b.burst?'#ff9b37':'#ff70bb',4)
      ring(b.x,b.y,5,b.burst?'#fff7b5':'#ffe9fa',b.burst?'#ff7827':'#f743a4',2.4)
    }
@@ -182,7 +232,7 @@ function createPort(canvas,env){
      const y=cam+((i*193-t*(8+i%5)*1.6)%H+H)%H
      ring(left+27+(i*109)%328+5*Math.sin(t+i),y,i%4+1,null,'rgba(205,253,255,.34)',.7)
    }
-   if(s.aiming||s.shooting||s.mode==='ready'){
+   if((s.aiming||s.shooting||s.mode==='ready')&&(!active||boss.state==='fight')){
      const a=p.angle,color=s.colors[s.weapon],dx=Math.cos(a),dy=Math.sin(a)
      for(let d=28;d<154;d+=12)line(p.x+dx*d,p.y+dy*d,p.x+dx*(d+4),p.y+dy*(d+4),'rgba(245,255,236,.86)',1.55)
      const x=p.x+dx*157,y=p.y+dy*157
@@ -294,35 +344,42 @@ function createPort(canvas,env){
    label(loading?'装填中':s.weapon!==0?'限弹':s.ammo[0]===12?'换弹 · 满':'换弹',x,row+48,usable?16:13,q,true)
    register('reload',298,row-1,84,65)
  }
+ function battleCenter(){return (top+141+playBottom)/2}
  function hud(){
    const t=top+9,nav=s.nav(),progress=clamp(nav.d/s.route.length,0,1),low=s.air<=20,shade=s.air<=10?'#ff765a':low?'#ffbc53':mint
    c.fillStyle=gradient(0,top+118,'rgba(2,22,36,.90)','rgba(2,30,43,0)');c.fillRect(0,0,W,top+118)
    box(13,t+1,44,44,15,'rgba(3,31,47,.89)','#76b5be')
    line(31,t+17,31,t+29,white,3.8);line(39,t+17,39,t+29,white,3.8);register('pause',9,t-3,52,51)
-   label('第 '+(s.level+1)+' 关',87,t+11,11,pale,true)
+   box(59,t+1,57,44,10,'rgba(3,28,44,.82)')
+   label(s.route.chapter.id+' - '+s.route.number,87,t+11,13,mint,true)
    label(s.route.name,87,t+30,s.level===0?12:10,white,true)
    box(118,t-2,154,53,17,'#052438','#75adba',1.6)
    label('O₂',147,t+19,17,shade,true);label(Math.ceil(s.air)+'%',207,t+19,25,low?shade:white,true)
    box(133,t+36,124,6,3,'#254c5d');box(133,t+36,124*s.air/100,6,3,shade)
-   label('剩余路程',338,t+11,11,'#d0ecec',true);label(Math.ceil(nav.remain/10)+' m',338,t+32,16,white,true)
-   box(22,t+62,346,4,2,'#143e4b');box(22,t+62,Math.max(5,346*progress),4,2,mint)
-   ring(22+346*progress,t+64,4.5,gold,navy,1.3)
-   pilot.mini(top);collection.toast(top)
-   if(s.mode==='ready'&&s.noticeTime<=0){
-     const y=top+87
-     box(19,y,352,88,18,'rgba(4,32,49,.95)','#669eaa',1.2)
-     art.portrait(56,y+44,24,'dispatch')
-     label('邮局调度员 · 阿波',92,y+19,13,mint,true,'left')
-     for(let j=0;j<2;j++)label(s.route.call[j],92,y+43+22*j,14.4,j?white:'#d4e9ea',true,'left')
-     for(let j=0;j<5;j++){const h=2+Math.abs(Math.sin(s.clock*5+j*.9))*4;line(328+j*5,y+19-h,328+j*5,y+19+h,mint,2)}
-   }else if(['ready','play'].includes(s.mode)&&s.noticeTime>0){
-     box(42,t+77,306,31,13,'rgba(4,31,47,.94)');label(s.notice,195,t+93,14,white,true)
-   }else if(s.mode==='play'&&s.elapsed<1.8&&nav.d<146){
-     const y=top+86
-     box(46,y,298,48,16,'rgba(3,32,46,.93)','#9a946c')
-     brand.portrait(73,y+24,18);label(s.route.reply,211,y+25,14,'#ffe1a2',true)
+   if(s.boss&&s.boss.active){
+     label('守卫补氧',332,t+11,11,pale,true);label('+'+s.battleGain+'%',332,t+32,16,mint,true)
+     battle.hud(s,t,battleCenter())
+   }else{
+     label('剩余路程',338,t+11,11,'#d0ecec',true);label(Math.ceil(nav.remain/10)+' m',338,t+32,16,white,true)
+     box(22,t+62,346,4,2,'#143e4b');box(22,t+62,Math.max(5,346*progress),4,2,mint)
+     ring(22+346*progress,t+64,4.5,gold,navy,1.3)
+     pilot.mini(top);collection.toast(top)
+     if(s.mode==='ready'&&s.noticeTime<=0){
+       const y=top+87,compact=H-top-bottom<690
+       box(19,y,352,compact?68:88,18,'rgba(4,32,49,.95)','#669eaa',1.2)
+       art.portrait(56,y+(compact?34:44),24,'dispatch')
+       label('邮局调度员 · 阿波',92,y+(compact?13:19),13,mint,true,'left')
+       for(let j=0;j<2;j++)label(s.route.call[j],92,y+(compact?34+19*j:43+22*j),14.4,j?white:'#d4e9ea',true,'left')
+       for(let j=0;j<5;j++){const h=2+Math.abs(Math.sin(s.clock*5+j*.9))*4;line(328+j*5,y+19-h,328+j*5,y+19+h,mint,2)}
+     }else if(['ready','play'].includes(s.mode)&&s.noticeTime>0){
+       box(42,t+77,306,31,13,'rgba(4,31,47,.94)');label(s.notice,195,t+93,14,white,true)
+     }else if(s.mode==='play'&&s.elapsed<1.8&&nav.d<146){
+       const y=top+86
+       box(46,y,298,48,16,'rgba(3,32,46,.93)','#9a946c')
+       brand.portrait(73,y+24,18);label(s.route.reply,211,y+25,14,'#ffe1a2',true)
+     }
+     c.fillStyle=gradient(row-64,108,'rgba(2,30,44,0)','rgba(3,28,44,.85)');c.fillRect(0,row-64,W,H-row+64)
    }
-   c.fillStyle=gradient(row-64,108,'rgba(2,30,44,0)','rgba(3,28,44,.85)');c.fillRect(0,row-64,W,H-row+64)
    const guided=guide&&guide.step
    for(let i=0;i<4;i++){
      const x=slotX+(3-i)*slotW,sel=s.weapon===i,clr=s.colors[i],locked=!s.owned[i],empty=i&&!s.ammo[i],mark=guided&&guide.control==='gun'+i
@@ -352,7 +409,7 @@ function createPort(canvas,env){
    }
    if(guide&&guide.step)teach(guide,{row,cy,R,slotX,slotW,cam,top,H,bottom,clock:s.clock,left:s.left,right:s.right,player:s.p})
    else if(guide)coach(guide)
-   else if(s.mode==='ready'){
+   else if(s.mode==='ready'&&!s.previewBoss){
      box(79,row-46,232,32,14,'rgba(4,31,47,.94)','#5e9a9e')
      label(s.sea?(['','向上','向右','向左','向上'][s.level]+'拖动左摇杆，游出舱门'):'拖动左摇杆，开始投递',195,row-29,14,mint,true)
    }
@@ -386,12 +443,12 @@ function createPort(canvas,env){
    label('潜航图鉴',195,y+28,21,mint,true)
    ;['敌人','武器','补氧','收集品'].forEach((n,i)=>button('tab'+i,51,n,i===book,42+i*78,73,41))
    if(book===3){collection.album(albumPage,y);button('closebook',338,'返回暂停菜单',false);return}
-   const guns=['12 发无限备弹，可提前换弹，打空自动换。','100 发高速连射，短按能节省弹药。',s.capacity[2]+' 发，松手再滑或回中再推，均可开火。',s.capacity[3]+' 发，中心伤害 '+s.sonic.peak+' 点，边缘 1 点，附带震晕。']
+   const guns=['每秒 5 发，12 发一匣，打空自动换弹。','100 发高速连射，短按能节省弹药。',s.capacity[2]+' 发，松手再滑或回中再推，均可开火。',s.capacity[3]+' 发，中心伤害 '+s.sonic.peak+' 点，边缘 1 点，附带震晕。']
    const sub=['近战 · 机械钳','重甲 · 缓慢','远程 · 毒刺','高速 · 突袭','远程 · 三连发']
    const list=book===0?s.units.map((e,i)=>[e[0]+'   /   '+sub[i],e[3]]):book===1?s.weapons.map((n,i)=>[n+'   /   '+(i?'沿途拾取':'初始装备'),guns[i]]):
-     [['氧气瓶   /   回满氧气','沿途、清场后和侧舱内都可能找到。'],['氧气气泡   /   +'+s.bubbleGain+'%','击败任意敌人都会掉落，靠近吸收。']]
+     [['氧气瓶   /   回满氧气','沿途、清场后和侧舱内都可能找到。'],['氧气气泡   /   +'+s.bubbleGain+'%','击败普通敌人后掉落，靠近吸收。'],['守卫气泡   /   +'+s.battleGain+'%','首领战优先击倒守卫，靠近气泡补氧。']]
    list.forEach(([name,desc],i)=>{
-     const h=book===2?105:book===0?46:55,a=y+103+i*h
+     const h=book===2?76:book===0?46:55,a=y+103+i*h
      box(39,a,312,h-4,11,'#103b50')
      const v=a+h/2-2
      if(book===0){
@@ -442,11 +499,11 @@ function createPort(canvas,env){
      return
    }
    if(menu){
-     label('青屿港邮路',195,y+32,21,mint,true)
+     label('第一章 · '+s.route.chapter.name,195,y+32,21,mint,true)
      s.routes.forEach((r,i)=>{
        const t=y+55+55*i,open=i<=s.unlocked
        box(48,t,294,49,14,open?'#10465b':'#092438',open?'#5d9da8':'#204559')
-       label('0'+(i+1),76,t+25,18,open?mint:'#7492a3',true)
+       label(r.chapter.id+'-'+r.number,76,t+25,16,open?mint:'#7492a3',true)
        label(r.name,104,t+15,14,open?white:pale,true,'left')
        label(!open?'通过上一关后解锁':s.bests[i]?'最佳 '+s.bests[i].toFixed(1)+' 秒':'目标 '+r.par+' 秒内送达',104,t+34,11,pale,false,'left')
        if(open){
@@ -460,10 +517,10 @@ function createPort(canvas,env){
      button('back',336,'返回',false);return
    }
    if((paused||win)&&s.exploration){
-     label('0'+(s.level+1)+'  '+s.route.name,48,y+30,14,mint,true,'left')
+     label(s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,48,y+30,14,mint,true,'left')
      button('survey',10,'地图  '+s.exploration.percent()+'%  ›',false,225,119,39)
-   }else label((win?'安全屋已存档':'青屿港邮路')+'     /     0'+(s.level+1)+'  '+s.route.name,195,y+31,13,mint,true)
-   label(paused?'航程暂停':win?(last?'渡船已回港':s.level%2?'航标已点亮':'安全屋已抵达'):'氧气耗尽',195,y+(win?64:76),win?26:29,win?gold:white,true)
+   }else label('第一章 · 青屿港邮路    /    '+s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,195,y+31,13,mint,true)
+   label(paused?'航程暂停':win?(last?'第一章 · 渡船回港':'抵达'+s.goal.name):'氧气耗尽',195,y+(win?64:76),win?26:29,win?gold:white,true)
    if(paused){
      label('左手移动，右盘轻推瞄准、推远开火。',195,y+117,14,pale)
      const q=s.progress()
@@ -489,18 +546,18 @@ function createPort(canvas,env){
        label(s.route.ending,195,y+100,13.5,white,true)
        collection.result(y)
      }else{
-       label('距安全屋还有 '+Math.max(1,Math.ceil(s.nav().remain/10))+' 米',195,y+115,14,white,true)
+       label(s.boss&&s.boss.active?s.boss.name+'还剩 '+Math.ceil(100*s.boss.hp/s.boss.max)+'% 生命':'距'+s.goal.name+'还有 '+Math.max(1,Math.ceil(s.nav().remain/10))+' 米',195,y+115,14,white,true)
        label('用时 '+s.elapsed.toFixed(1)+' 秒    ·    击退 '+s.kills+' 只    ·    补氧 '+Math.round(s.bonus)+'%',195,y+148,14,pale)
        label('本关可复活 '+(2-s.revives)+' / 2 次',195,y+184,15,mint,true)
        label(s.adStatus||(s.revives>=2?'复活次数已用完':s.rewardType==='none'?'暂时没有可用视频':'看完视频可满氧复活，保留弹药'),195,y+211,13,pale)
        if(s.revives<2&&s.rewardType!=='none')button('ad',236,s.rewardType==='demo'?'模拟激励视频 · 原地复活':'看视频原地复活',true)
-       button('reset',301,'从安全屋重试',false,53,182)
+       button('reset',301,s.previewBoss?'重新挑战':'从补给站重试',false,53,182)
        button('map',301,'关卡',false,245,92)
-       label('免费重新出发，只携带铆钉枪',195,y+376,12,pale)
+       label(s.previewBoss?'试玩不会改变正式存档':'免费重新出发，只携带铆钉枪',195,y+376,12,pale)
        return
      }
      if(win&&!last){
-       button('next',272,'下一关 · '+s.routes[s.level+1].name,true)
+       button('next',272,(s.level===2?'搭潜艇前往':s.level===3?'乘升降舱前往':'继续前往')+s.routes[s.level+1].name,true)
        button('reset',334,'再跑一次',false,53,136)
        button('map',334,'选择关卡',false,201,136)
      }else{
@@ -512,7 +569,17 @@ function createPort(canvas,env){
  function draw(){
    c.setTransform(ratio,0,0,ratio,0,0);c.lineCap='round';c.lineJoin='round';c.globalAlpha=1;buttons=[]
    if(s.mode==='intro'){brand.intro(H,top,bottom);return}
-   c.fillStyle=navy;c.fillRect(0,0,W,H);guide=s.getHint();arena();hud()
+   c.fillStyle=navy;c.fillRect(0,0,W,H);guide=s.getHint();arena()
+   if(s.mode==='transit'){
+     transit(s,W,H,top,bottom)
+     register('transit',0,0,W,H)
+     if(s.level===3){
+       box(132,H-bottom-66,126,32,16,'rgba(2,22,38,.76)','#528394')
+       label('轻触跳过  ›',195,H-bottom-49,13,pale,true)
+     }
+     return
+   }
+   hud()
    if(s.mode==='win'&&s.clock-s.screenStart<1.35){
      buttons=[]
      box(57,row-59,276,44,15,navy,mint,1.5)

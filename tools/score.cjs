@@ -88,8 +88,63 @@ function song(){
  }
  return mix(.069,.263)
 }
+// 逆流警报。D 小调，160 BPM，16 小节。尾音绕回首拍，整段恰好 24 秒。
+function battle(){
+ const step=60/160/4,{put,wash,glass,mix}=track(16*16*step,true)
+ const dm=[38,57,62,65],bb=[34,53,58,62],g=[31,55,58,62],a=[33,52,57,61],c=[36,55,60,64]
+ const changes=[dm,bb,g,a,dm,c,bb,a,bb,c,dm,dm,g,bb,a,a]
+ // 每行是一个小节的铜管旋律，按十六分音符标注起拍、音高和时值。
+ const melody=[
+   [[0,62,6],[6,69,3],[10,69,2],[12,72,4]],[[0,70,10],[10,69,2],[12,65,4]],
+   [[0,67,6],[6,62,4],[10,67,2],[12,70,4]],[[0,69,8],[8,64,4],[12,61,3]],
+   [[0,62,6],[6,69,3],[10,69,2],[12,74,4]],[[0,72,7],[8,67,4],[12,64,4]],
+   [[0,65,6],[6,70,4],[10,69,2],[12,65,4]],[[0,64,9],[12,69,2],[14,73,2]],
+   [[0,74,10],[10,72,2],[12,70,4]],[[0,72,6],[6,67,3],[10,72,2],[12,76,4]],
+   [[0,77,6],[6,76,4],[10,74,6]],[[0,69,6],[6,65,2],[8,69,4],[12,72,4]],
+   [[0,70,7],[8,67,4],[12,62,4]],[[0,65,6],[6,70,3],[10,74,2],[12,77,4]],
+   [[0,76,6],[6,74,4],[10,73,6]],[[0,69,7],[8,64,2],[10,67,2],[12,69,2],[14,73,2]]
+ ]
+ for(let b=0;b<changes.length;b++){
+   const at=i=>(b*16+i)*step,[root,...chord]=changes[b],fill=b%4===3,rise=b>=8
+   for(const [i,m,d] of melody[b]){
+     const f=hz(m)
+     put(at(i),d*step+.09,.138,(t,p)=>{
+       const z=f*t+.026*sin(5.3*t)-.08*Math.exp(-48*t)
+       return (sin(z)+.42*sin(2*z)+.24*sin(3*z)+.24*sin(.5*z)+.28*sin(z*1.005))*
+         (.74+.26*Math.exp(-5*t))*Math.min(1,(1-p)*5)
+     },.026)
+     glass(at(i+3),.48,.03,f*2)
+   }
+   // 切分低音与跳弓弦乐，后半段加八度应答。
+   for(const i of [0,3,6,8,11,14]){
+     const f=hz(root+(i===11||i===3?12:0))
+     put(at(i),step*(i%8===6?2:3),i%8===0?.25:.16,(t,p)=>
+       (sin(f*t)+.54*sin(2*f*t)+.23*sin(3*f*t))*Math.exp(-1.85*p),.006)
+   }
+   for(let i=0;i<16;i+=2){
+     const f=hz(chord[[0,1,2,1,0,2,1,2][i/2]])
+     put(at(i),step*2,.086,(t,p)=>{
+       const z=f*t
+       return (sin(z)+.71*sin(1.008*z)+.59*sin(2*z)+.36*sin(3.005*z)+.21*sin(4*z))*(1-p)**1.4
+     },.016)
+     if(rise&&i%4===2)glass(at(i+1),.29,.051,f*2)
+   }
+   for(const i of (fill?[0,6,8]:[0,3,6,8,10,14])){
+     put(at(i),.35,i%8===0?.41:.23,(t,p)=>sin(59*t+2.51*(1-Math.exp(-52*t)))*Math.exp(-5.5*p))
+     wash(at(i),.058,.21,520,2780,(t,p)=>Math.exp(-6*p))
+   }
+   for(const i of (fill?[4,10,12,13,14,15]:[4,12])){
+     wash(at(i),.18,.36,580,5100,(t,p)=>Math.exp(-4.6*p))
+     put(at(i),.19,.21,(t,p)=>sin(t*(206-i*4)+.46*(1-Math.exp(-70*t)))*Math.exp(-5*p))
+   }
+   for(let i=2;i<16;i+=4)wash(at(i),.12,.126,2800,6860,(t,p)=>Math.exp(-5*p))
+   if(!(b%4))wash(at(0),.93,.182,1870,6480,(t,p)=>Math.exp(-4*p))
+   if(fill)wash(at(8),step*8,.21,690,3980,(t,p)=>p*p)
+ }
+ return mix(.093,.39)
+}
 function soundBank(){
- const bank={tide:song()}
+ const bank={tide:song(),battle:battle()}
  const fx=(name,len,render,rms=.091,peak=.37)=>{const clip=track(len);render(clip);bank[name]=clip.mix(rms,peak)}
  const notes=(pitches,step,dur)=>({glass})=>pitches.forEach((m,i)=>glass(i*step,dur,1,hz(m)))
  fx('start',.69,notes([57,62,69,76],.078,.45))
@@ -121,6 +176,28 @@ function soundBank(){
    put(0,1.68,v,(t,p)=>{const x=hz(m)*t+.08*sin(t*1.4)-.26*Math.exp(-18*t);return (sin(x)+.39*sin(x*2.003)+.18*sin(x*3))*Math.min(1,(1-p)*2.32)**2},.086)
  }})
  fx('lose',1.33,notes([69,65,64,57],.183,.78),.086)
+ fx('bossCall',1.14,({put,wash,chirp})=>{
+   chirp(0,.39,.88,178,49,4)
+   wash(.04,.86,1.1,90,1460,(t,p)=>Math.sin(Math.PI*p)**2)
+   for(const [i,m] of [53,50].entries())put(.035+i*.27,i?.83:.28,.72,(t,p)=>{
+     const z=hz(m)*t+.086*sin(t*6)-.36*Math.exp(-16*t)
+     return (sin(z)+.58*sin(z*1.503)+.35*sin(z*2)+.23*sin(z*3))*Math.min(1,3*(1-p))
+   },.043)
+ },.122,.45)
+ fx('barrage',.225,({wash,chirp})=>{
+   for(const t of [0,.055,.11]){
+     wash(t,.109,.85,380,3540,(t,p)=>Math.exp(-5*p))
+     chirp(t,.112,.74,479-990*t,69,4)
+   }
+ },.076,.31)
+ fx('bossFall',1.83,({put,wash,chirp,glass})=>{
+   put(0,.93,.63,(t,p)=>sin(t*(208-85*p)+.51*sin(18*t))*(1-p))
+   for(const i of [0,.19,.37,.46]){
+     wash(i,1.13,1.95,86,2310,(t,p)=>Math.exp(-5*p))
+     chirp(i,.74,.79,134-101*i,32,4)
+   }
+   for(const [i,m] of [50,57,62,65,69,76].entries())glass(.6+.073*i,.85,.41,hz(m))
+ },.118,.47)
  return bank
 }
 module.exports={RATE,soundBank}

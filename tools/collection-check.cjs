@@ -8,7 +8,11 @@ function dive(st,i){
  g.reset(i);g.begin()
  return g
 }
-function at(g,p){g.p.x=p.x;g.p.y=p.y;g.tick(1/60)}
+function at(g,p){
+ // 本组只测收藏结算，进舱前使用战后场景。实战通关另由 balance 和 boss-check 验证。
+ if(p===g.goal&&g.boss)g.boss.state='dead'
+ g.p.x=p.x;g.p.y=p.y;g.tick(1/60)
+}
 assert.equal(new Set(albums.flat().map(k=>k.name)).size,12)
 let gates=0
 for(let i=0;i<5;i++){

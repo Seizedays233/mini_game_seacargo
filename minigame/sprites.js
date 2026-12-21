@@ -95,9 +95,10 @@ function createSprites(c){
      if(i<left)dot(x-.5,y-.5,active?1.9:1,'#fffbd4')
    }
  }
- function enemy(e,t){
+ function enemyBody(e,t){
    const {x,y,type}=e
-   if(type<2)return crab(x,y,e.angle,t,e.state,type===1,e.hp/e.max,e.freeze>0,e.flash>0)
+   // 所有种类的血条都留在装枪后画，避免与枪口重叠。
+   if(type<2)return crab(x,y,e.angle,t,e.state,type===1,1,e.freeze>0,e.flash>0)
    c.save();shadow(x,y,18,10);c.translate(x,y);const flash=e.flash>0,wind=e.state==='wind'
    if(wind)dot(0,0,23,'rgba(255,68,80,.2)','#ff916a',2)
    if(type===4)squid(e,t)
@@ -117,7 +118,42 @@ function createSprites(c){
    }
    if(e.freeze>0)dot(0,0,20,'rgba(118,247,255,.47)','#c7fff7',1.5)
    c.restore()
-   if(e.hp<e.max){line(x-12,y-24,x+12,y-24,ink,4);line(x-12,y-24,x-12+24*e.hp/e.max,y-24,'#ff875c',2)}
+ }
+ // 解除本体的旋转和伸缩后再装枪。枪口在碰撞半径外 15–16 像素，开火时有轻微后坐。
+ function enemy(e,t){
+   enemyBody(e,t)
+   const {x,y,gun:i}=e
+   let bar=y-24
+   if(i===0||i===1||i===2||i===3){
+     const a=e.angle==null?Math.PI/2:e.angle,k=tint[i],fire=e.fireFlash>0
+     const muzzle=e.r+(fire?15:16)
+     // 随瞄准角度平滑抬起血条，为朝上开火的枪焰留出空间。
+     bar-=Math.min(1,Math.max(0,(-Math.sin(a)-.54)*3))*(e.r+5)
+     c.save();c.translate(x,y);c.rotate(a)
+     if(Math.cos(a)<0)c.scale(1,-1)
+     // 炮座握爪与枪管底色，浅色水道上也能看清轮廓。
+     line(e.r-3,6,e.r+3,3,ink,6)
+     line(e.r-3,6,e.r+3,3,'#789aa8',3.5)
+     line(e.r-1,0,muzzle-(i===3?9:1),0,ink,i===0?6:4.4)
+     c.save()
+     // 图鉴图标自带倾角，抵消倾角，并按每把枪的实际枪口对齐。
+     c.translate(muzzle-[16,18,18,15][i]*.58,[1.5,2,0,0][i]*.76)
+     c.scale(.58,.76);c.rotate(.23);gun(0,0,i)
+     c.restore()
+     dot(e.r+1,4,2.1,k,ink,1.1)
+     c.translate(muzzle,0)
+     if(fire){
+       halo(12,k)
+       plate([-2,0,3,-5,4,-2,11,0,4,2,3,5],k,'#fff5c6',1)
+       dot(2,0,2.3,'#fff')
+     }else if(e.state==='wind'){
+       const pulse=Math.sin(t*23)
+       halo(10+pulse*2,k)
+       dot(0,0,3.2+.6*pulse,'#fffce0',k,1.6)
+     }
+     c.restore()
+   }
+   if(e.hp<e.max){line(x-12,bar,x+12,bar,e.type<2?'#052436':ink,4);line(x-12,bar,x-12+24*e.hp/e.max,bar,'#ff875c',2)}
  }
  function diver(x,y,angle,t,moving,weapon,inv,dash){
    const k=['#ffa51d','#41efcf','#69cafa','#c585ff'][weapon]

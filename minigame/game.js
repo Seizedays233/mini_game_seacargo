@@ -2,25 +2,33 @@
 // 微信小游戏入口。无需 DOM，无网络请求，不调用生产广告。
 const createPort=require('./port')
 const canvas=wx.createCanvas()
-let track=null,hidden=false,unlocked=false,wantMusic=false,playing=false
+let track=null,musicName='tide',hidden=false,unlocked=false,wantMusic=false,playing=false
 const effects=new Map(),recent={}
-function channel(k){
+function channel(k,loop=false){
  if(!wx.createInnerAudioContext)return null
  let a
  try{
-   try{a=k==='tide'?wx.createInnerAudioContext():wx.createInnerAudioContext({useWebAudioImplement:true})}
+   try{a=loop?wx.createInnerAudioContext():wx.createInnerAudioContext({useWebAudioImplement:true})}
    catch(e){a=wx.createInnerAudioContext()}
-   a.loop=k==='tide';a.src='audio/'+k+'.wav';return a
+   a.loop=loop;a.src='audio/'+k+'.wav';return a
  }catch(e){if(a&&a.destroy)a.destroy();return null}
 }
-function music(enabled){
+function music(enabled,trackName=musicName){
  wantMusic=enabled
+ if(trackName!==musicName){
+   const old=track
+   musicName=trackName;track=null;playing=false
+   if(old){try{old.stop()}catch(e){}try{old.destroy()}catch(e){}}
+ }
  try{
    if(!enabled||hidden||!unlocked){
      if(track&&playing)track.pause()
      playing=false
    }else if(!playing){
-     if(!track){track=channel('tide');if(track&&track.onError)track.onError(()=>{playing=false})}
+     if(!track){
+       const next=track=channel(musicName,true)
+       if(next&&next.onError)next.onError(()=>{if(track===next)playing=false})
+     }
      if(track){track.play();playing=true}
    }
  }catch(e){playing=false}
@@ -29,7 +37,7 @@ function sound(k){
  if(hidden||!unlocked)return
  try{
    const now=Date.now()
-   if(now-recent[k]<(k==='attack'||k==='hurt'?135:35))return
+   if(now-recent[k]<(k==='attack'||k==='hurt'||k==='barrage'?135:35))return
    recent[k]=now
    if(['lose','clear','horn'].includes(k)&&track&&!playing)track.stop()
    let a=effects.get(k)

@@ -15,7 +15,7 @@ let js='const tones='+JSON.stringify(tones)+',pcmRate='+RATE+';\nconst localModu
 const illustrations={}
 for(const file of Object.values(brand.files))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'
-for(const id of ['channels','voyage','collection','sonic','exploration','core','reef','sprites','guidance','seascape','cabin','pilot','collection-view','brand','port']){
+for(const id of ['channels','voyage','collection','sonic','exploration','armed','boss','core','reef','sprites','guidance','seascape','cabin','pilot','transit','boss-art','boss-view','collection-view','brand','port']){
  const code=fs.readFileSync(path.join(game,id+'.js'),'utf8')
  if(!/module\.exports\s*=/.test(code))throw new Error('Missing export in '+id)
  js+="localModules['./"+id+"']=(function(module,require){\n"+code+"\nreturn module.exports;})({},requireLocal);\n"

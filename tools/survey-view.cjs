@@ -1,7 +1,7 @@
 'use strict'
 // 在打包后的游戏里跑主路、走捷径、点开放大图，刷新后再校验本地探索存档。
 const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict')
-const {drive,path}=require('./balance.cjs')
+const {drive,path,battleFrames}=require('./balance.cjs')
 async function run(){
  const b=await chromium.launch({channel:'chrome',headless:true})
  try{
@@ -21,16 +21,16 @@ async function run(){
   async function travel(alt,events){
    await p.evaluate(alt=>{window.route=path(g,alt,false)},alt)
    for(const [d,name] of events.concat([[Infinity,'']])) {
-     await p.evaluate(d=>{
+     await p.evaluate(([d,battleFrames])=>{
        let frames=0
        while(route.length&&g.nav().d<d&&g.mode!=='win'){
-         if(g.mode==='lost'||++frames>23000)throw Error('Route interrupted '+g.mode)
+         if(g.mode==='lost'||++frames>23000+battleFrames)throw Error('Route interrupted '+g.mode)
          const pt=route[0]
-         if(Math.hypot(pt.x-g.p.x,pt.y-g.p.y)<=2)route.shift()
+         if(!g.boss?.active&&Math.hypot(pt.x-g.p.x,pt.y-g.p.y)<=2)route.shift()
          else drive(g,pt)
        }
        paint()
-     },d)
+     },[d,battleFrames])
      if(name)await snap(name)
    }
    await p.evaluate(()=>{for(let j=0;j<95;j++)g.tick(1/60);paint()})
@@ -61,6 +61,8 @@ async function run(){
   await tap(190,580);assert.equal((await stats()).mode,'play')
   await p.evaluate(()=>g.reset(4))
   await travel(true,[[2170,'航标塔入口'],[4080,'航标塔捷径']])
+  assert.equal((await stats()).mode,'win')
+  assert.equal(await p.evaluate(()=>g.boss.state),'dead')
   await tap(284,248);await snap('航标塔放大图')
   assert.equal((await stats()).nets,3)
   assert.deepEqual(errors,[])

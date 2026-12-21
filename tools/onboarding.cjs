@@ -39,6 +39,7 @@ for(let i=0;i<5;i++){
   s.begin();s.air=30;r.run(1);assert.equal(s.air,100)
   const a=s.home;s.move(-a.uy,a.ux);r.run(120);assert(Math.hypot(s.p.x-a.x,s.p.y-a.y)<65)
   assert.equal(s.tanks,0);assert.deepEqual(s.ammo,[12,0,0,0])
+  if(s.boss)s.boss.state='dead' // 已开闸，从最后 14.1 米测试入舱
   s.p.x=s.goal.x+141*s.goal.ux;s.p.y=s.goal.y+141*s.goal.uy
   s.air=22;s.move(-s.goal.ux,-s.goal.uy);r.run(20)
   assert.equal(s.mode,'play');assert(s.air<22);r.run(23);assert.equal(s.mode,'win');assert.equal(s.air,100)
@@ -47,8 +48,8 @@ for(let i=0;i<5;i++){
 console.log('PASS first-run opt-in/out, no repeated steps, one intro per gun, cabin walls and 5 entry saves')
 const z=harness({'harbor-v1-guide':'on','harbor-v1-intros':14}),u=z.g
 u.move(0,-1);z.run(170);assert.equal(u.lesson,'aim');u.move(0,0)
-u.aim(1,0,40);z.run(90);u.off();assert.equal(u.ammo[0],2)
-z.run(10);u.aim(0,-1,40);z.run(12);u.off();z.run(91)
+u.aim(1,0,40);z.run(108);u.off();assert.equal(u.ammo[0],2)
+z.run(12);u.aim(0,-1,40);z.run(12);u.off();z.run(91)
 assert.equal(u.ammo[0],12);assert.equal(u.lesson,'practice')
 u.aim(0,-1,40);u.off();assert.equal(u.lesson,'reload')
 assert(u.reloadGun());assert(!u.reloadGun());assert.equal(u.lesson,'loading')

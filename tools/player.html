@@ -18,7 +18,7 @@ aside{display:none}#rotate{display:none}
 'use strict';
 /*GAME_BUNDLE*/
 const surface=document.querySelector('canvas')
-let audio,musicNode,musicOffset=0,musicStart=0,musicEnabled=false
+let audio,musicNode,musicGain,musicOffset=0,musicStart=0,musicEnabled=false,musicName='tide'
 const buffers={},activeSounds=new Set(),recent={}
 function clip(key){
  if(buffers[key])return buffers[key]
@@ -29,19 +29,27 @@ function clip(key){
  }
  return buffers[key]=buf
 }
-function music(enabled){
+function music(enabled,trackName=musicName){
+ const changed=trackName!==musicName
+ musicName=trackName
  musicEnabled=enabled
  if(!audio)return
  try{
-   if(!enabled||document.hidden){
-     if(musicNode){
-       musicOffset=(musicOffset+audio.currentTime-musicStart)%musicNode.buffer.duration
-       musicNode.stop();musicNode.disconnect();musicNode=null
-     }
-   }else if(!musicNode){
-     const node=audio.createBufferSource()
-     node.buffer=clip('tide');node.loop=true;node.connect(audio.destination)
-     musicStart=audio.currentTime;node.start(0,musicOffset);musicNode=node
+   if(musicNode&&(changed||!enabled||document.hidden)){
+     const now=audio.currentTime,gain=musicGain.gain
+     musicOffset=(musicOffset+now-musicStart)%musicNode.buffer.duration
+     gain.cancelScheduledValues(now);gain.setValueAtTime(gain.value,now)
+     gain.linearRampToValueAtTime(0,now+.026)
+     musicNode.stop(now+.026);musicNode=musicGain=null
+   }
+   if(changed)musicOffset=0
+   if(enabled&&!document.hidden&&!musicNode){
+     const node=audio.createBufferSource(),gain=audio.createGain()
+     node.buffer=clip(musicName);node.loop=true;node.connect(gain);gain.connect(audio.destination)
+     node.onended=()=>{node.disconnect();gain.disconnect()}
+     musicStart=audio.currentTime
+     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(1,musicStart+.026)
+     node.start(0,musicOffset);musicNode=node;musicGain=gain
    }
  }catch(e){}
 }
@@ -62,7 +70,7 @@ function sound(k){
  try{
    if(k==='clear'||k==='lose'||k==='horn')musicOffset=0
    const t=audio.currentTime
-   if(t-recent[k]<(k==='attack'||k==='hurt'?.135:.035))return
+   if(t-recent[k]<(k==='attack'||k==='hurt'||k==='barrage'?.135:.035))return
    recent[k]=t
    if(activeSounds.size>=12)activeSounds.values().next().value.stop()
    const node=audio.createBufferSource()
@@ -71,8 +79,8 @@ function sound(k){
    node.start();activeSounds.add(node)
  }catch(e){}
 }
-// 仅局域网/离线评测页可从指定关卡起步，测试进度只在当前页面有效。
-const params=new URLSearchParams(location.search),previewLevel=Number(params.get('preview'))
+// 网页试玩可指定关卡或首领，试玩存档只保留在当前页面。
+const params=new URLSearchParams(location.search),bossPreview=Number(params.get('boss')),previewLevel=[3,5].includes(bossPreview)?bossPreview:Number(params.get('preview'))
 const trial=Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=5?
   {'harbor-v1-open':4,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
 // 离线页不依赖资源服务器。优先从内存解码，兼容已运行的旧版扫码服务。
@@ -95,7 +103,7 @@ const port=requireLocal('./port')(surface,{
    layer.width=width;layer.height=height
    return layer
  },
- tutorial:params.get('tutorial')==='1',
+ bossPreview,tutorial:params.get('tutorial')==='1',
  read(k){if(trial)return trial[k];try{return localStorage.getItem(k)}catch(e){}},
  write(k,v){if(trial){trial[k]=v;return}try{localStorage.setItem(k,v)}catch(e){}},
  vibrate(){try{if(navigator.vibrate)navigator.vibrate(18)}catch(e){}},

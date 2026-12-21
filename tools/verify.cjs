@@ -12,7 +12,7 @@ const pauseTest=()=>{
 }
 tick(90);g.aim(0,-1,12);tick(30);assert.equal(g.mode,'ready');assert.equal(g.ammo[0],12)
 g.choose(1);assert.equal(g.weapon,0);assert.deepEqual(g.ammo,[12,0,0,0])
-fire();tick(110);assert.equal(g.ammo[0],0);assert(g.reload>1.1);g.off();tick(72);assert.equal(g.ammo[0],12)
+fire();tick(11);assert.equal(g.ammo[0],11);tick(1);assert.equal(g.ammo[0],10);tick(120);assert.equal(g.ammo[0],0);assert(g.reload>1.1);g.off();tick(72);assert.equal(g.ammo[0],12)
 assert.equal(g.air,100);pauseTest();g.reset()
 g.move(0,-1);tick(160);g.move(0,0);fire();tick(15);g.off();tick(20)
 const bubble=g.items.find(i=>i.kind==='bubble');assert(bubble)
@@ -46,6 +46,7 @@ for(const k of tracks){
  assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.length-44,b.readUInt32LE(40))
  let peak=0;for(let j=44;j<b.length;j+=2)peak=Math.max(peak,Math.abs(b.readInt16LE(j)))
  assert(peak>1000&&peak<30000)
+ if(k==='battle.wav')assert.equal((b.length-44)/b.readUInt32LE(28),24)
  if(k==='tide.wav')assert.equal((b.length-44)/b.readUInt32LE(28),40)
 }
 console.log('PASS',tracks.length,'non-silent generated WAVs')

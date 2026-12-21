@@ -5,9 +5,17 @@ const createCabin=require('./cabin')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
- function sign(x,y,v,col,w=80){
-   box(x-w/2,y-11,w,22,8,'rgba(4,30,45,.93)',col,1.1)
-   label(v,x,y+1,12,col,true)
+ function sign(x,y,v,id,state){
+   const col=createCabin.colors[id],nameWidth=v.length*13
+   const w=nameWidth+50+(state?state.length*12+10:0),l=x-w/2
+   box(l,y-13,w,26,8,'#041e2d',col,1.3)
+   box(l+4,y-9,25,18,5,col)
+   label('0'+id,l+16.5,y+1,12,navy,true)
+   label(v,l+35+nameWidth/2,y+1,13,white,true)
+   if(state){
+     line(l+40+nameWidth,y-6,l+40+nameWidth,y+6,'#456f79')
+     label(state,l+47+nameWidth+state.length*6,y+1,12,mint,true)
+   }
  }
  function arrows(x,y,angle,color,z=1){
    c.save();c.translate(x,y);c.rotate(angle);c.scale(z,z)
@@ -42,13 +50,15 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
      const start=room===s.home,inRoom=start?s.protected:s.mode==='win'
-     cabin(room.x,room.y,room.angle,start,t,inRoom)
+     const id=room.station==null?s.level+(start?0:1):room.station
+     cabin(room.x,room.y,room.angle,start,t,inRoom,id)
      const x=room.x,y=room.y
      const out=start?room.angle:room.angle+Math.PI
      arrows(x+room.ux*102,y+room.uy*102,out,mint,1.14)
-     const info=start?'安全屋 · 已存档':'安全屋 · 游入'
-     const fy=y+(room.uy===1?-62:room.uy===-1?62:-54)
-     if(fy-top<row-22&&s.mode!=='win'&&x>left+42&&x<left+348)sign(x,fy,info,mint,122)
+     const fy=y+(room.uy===1?-54:room.uy===-1?54:room.ux>0?-61:61)
+     if(fy-top<row-17&&x>left+75&&x<left+315){
+       sign(x,fy,room.name||'安全屋',id,start||inRoom?'已存档':'游入')
+     }
    }
  }
  function barrier(b){
@@ -117,7 +127,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    label('首次拾取',195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
-   label(info[0]+'   ·   '+s.capacity[k]+' 发   ·   不可换弹',195,y+192,15,col,true)
+   label(info[0]+'   ·   '+s.ammo[k]+' 发   ·   不可换弹',195,y+192,15,col,true)
    label(info[1],195,y+229,14.5,white);label(info[2],195,y+254,14.5,white)
    box(53,y+278,284,54,15,col)
    label('知道了',195,y+306,17,navy,true)

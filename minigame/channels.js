@@ -139,6 +139,11 @@ function cabin(x,y,angle){
 function local(a,x,y){return {x:Math.abs((x-a.x)*a.uy-(y-a.y)*a.ux),y:(x-a.x)*a.ux+(y-a.y)*a.uy}}
 function inside(a,x,y){const v=local(a,x,y);return v.y<92&&v.y>=-70&&v.x<=(v.y>62?54:67)}
 function base(s,x,y,r,actor){
+ const b=s.boss
+ if(b&&(b.active||b.state==='dead')){
+   const inRoom=Math.abs(x-b.cx)<=b.halfX-r&&Math.abs(y-b.cy)<=b.halfY-r
+   if(inRoom||b.active)return inRoom
+ }
  for(const a of [s.home,s.goal]){
    if(Math.abs(a.x-x)>190||Math.abs(a.y-y)>190)continue
    const v=local(a,x,y)

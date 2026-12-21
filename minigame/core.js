@@ -1,4 +1,6 @@
 'use strict'
+const armed=require('./armed')
+const createEncounter=require('./boss')
 const createExploration=require('./exploration')
 const {sonic,blastDamage}=require('./sonic')
 const {cutView}=require('./channels')
@@ -9,27 +11,42 @@ function createDive(env){
   const weapons=['铆钉枪','潮汐步枪','穿甲枪','声爆炮'],colors=['#ffbf50','#6effcf','#88dbff','#da9dff']
   const tips=['点换弹补满，打空自动装填','推住连射，每秒 12 发','可贯穿重甲和多个目标','一推一发，爆心伤害最高']
   const capacity=[12,100,10,8],save=(k,v)=>env.write('harbor-v1-'+k,v),load=k=>env.read('harbor-v1-'+k)
-  const cadence=[1/6,1/12,.36,.88]
-  const s={W,endY,bubbleGain:2,sonic,cadence,weapons,colors,tips,capacity,routes,units,clock:0,sound:env.read('port-sound')!=='off',
+  const cadence=[1/5,1/12,.36,.88],salvage=[12,42,3,3]
+  const bestKey=i=>(i===2||i===4?'bestBoss':i?'bestB':'best')+i
+  const s={W,endY,bubbleGain:2,battleGain:12,sonic,cadence,weapons,colors,tips,capacity,routes,units,clock:0,sound:env.read('port-sound')!=='off',
     music:load('music')!=='off',guide:load('guide')!=='off',guideCheck:true,optedOut:load("skip")==="yes",
     taught:+load('taught')||0,intros:+load('intros')||0,album:loadAlbum(load),
     hints:+load('hints')||0,
     unlocked:clamp(Math.floor(+load('open')||0),0,routes.length-1),
-    bests:routes.map((_,i)=>+load((i?'bestB':'best')+i)||0),stamps:routes.map((_,i)=>+load('stamps'+i)||0)}
+    bests:routes.map((_,i)=>+load(bestKey(i))||0),stamps:routes.map((_,i)=>+load('stamps'+i)||0)}
   const sound=k=>{if(s.sound&&env.sound)env.sound(k)}
-  function music(){if(env.music)env.music(s.music&&s.mode==='play')}
+  function music(){if(env.music)env.music(s.music&&s.mode==='play',s.boss&&s.boss.active?'battle':'tide')}
   const notice=(msg,sec=1.6)=>{s.notice=msg;s.noticeTime=sec}
   const effect=(type,x,y,color,life,size,more={})=>s.effects.push({type,x,y,color,life,max:life,size,...more})
+  const encounter=createEncounter(s,{sound,music,notice,hurt,controlsOff,effect})
+  function next(){
+    if(s.mode!=='win'||s.level+1>s.unlocked)return
+    reset(s.level+1)
+    s.mode='transit';s.transit=0
+  }
+  function skipTransit(){
+    if(s.mode==='transit'){s.transit=1;s.mode='ready';s.screenStart=s.clock}
+  }
   function reset(level=s.level,replay=false){
     if(s.adBusy||!Number.isInteger(level)||level<0||level>s.unlocked)return
     if(s.exploration)s.exploration.flush()
     const route=routes[level],startY=endY+route.length
     Object.assign(s,{findLeft:0,findName:'',lesson:'',replay,catchup:level===0&&!replay&&s.guide&&s.taught<11,tipKey:'',tipLeft:0,mode:'ready',level,route,startY,best:s.bests[level],elapsed:0,air:100,revives:0,protected:true,adBusy:false,adStatus:'',rewardType:env.reward?env.reward.type:'demo',darts:[],screenStart:s.clock,hits:0,kills:0,bonus:0,arrivalAir:0,
-      weapon:0,ammo:[12,0,0,0],owned:[true,false,false,false],reload:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
+      weapon:0,salvaged:0,ammo:[12,0,0,0],owned:[true,false,false,false],reload:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
       p:{x:195,y:startY,r:13,angle:-Math.PI/2,face:-Math.PI/2,inv:0,dash:0,boost:0},goal:{x:195,y:endY},
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,seen:{},medals:[],record:false,
       timeLow:11,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
-    layout(s);placeRelics(s);s.exploration=createExploration(s,load,save);s.lookX=s.home.ux;s.lookY=s.home.uy;controlsOff();music()
+    layout(s);placeRelics(s);encounter.setup()
+    s.home.station=level;s.home.name=route.from
+    s.goal.station=level+1;s.goal.name=route.to
+    s.transit=1;s.previewBoss=!!(s.boss&&env.bossPreview===level+1)
+    if(s.previewBoss)encounter.enter(true)
+    s.exploration=createExploration(s,load,save);s.lookX=s.home.ux;s.lookY=s.home.uy;controlsOff();music()
     if(!level&&(!s.chosen&&!load('guide')&&!s.unlocked&&!replay||env.tutorial&&replay&&!s.chosen)){s.mode='intro';s.guideCheck=true}
     else if(!level&&(replay||s.guide&&!s.taught))lesson('move')
     if(!replay)save('last',s.level)
@@ -48,7 +65,7 @@ function createDive(env){
   }
   function off(){s.shooting=false;s.aiming=false;s.aimLock=false}
   function controlsOff(){s.mx=s.my=0;off();s.left=s.right=null}
-  function begin(){if(s.mode==='ready'){s.mode='play';s.noticeTime=0;sound('start');music()}}
+  function begin(){if(s.mode==='ready'){s.mode='play';s.noticeTime=0;sound(s.previewBoss?'bossCall':'start');music()}}
   function pause(quiet=false){
     if(s.exploration)s.exploration.flush()
     if(s.mode==='play'||s.mode==='ready'){s.before=s.mode;s.mode='pause';controlsOff();music();if(!quiet)sound('click')}
@@ -133,6 +150,7 @@ function createDive(env){
     const p=s.p
     if(!['ready','play'].includes(s.mode))return
     if(s.lesson&&!['dash','fight','tank','exit'].includes(s.lesson))return
+    if(s.boss&&s.boss.active&&s.boss.state!=='fight')return
     if(p.boost>0||s.air<=2){sound('empty');notice(s.air<=2?'氧气不足，冲刺需要 2%':'冲刺冷却中',.8);return}
     begin();s.air-=2;p.dash=.22;p.boost=3;p.inv=Math.max(.34,p.inv)
     // 教学网前停住或斜着推摇杆，都能顺利向前破网。
@@ -189,7 +207,11 @@ function createDive(env){
         for(const item of s.items)if(item.hidden&&item.group===e.group){item.hidden=false;notice('前方发现满氧瓶',1.6)}
       }
       sound('pop')
-      s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,inCut:e.inCut})
+      s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,inCut:e.inCut,reinforcement:e.reinforcement})
+      if(e.gun!=null){
+        s.items.push({kind:'gun',gun:e.gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
+          inCut:e.inCut,reinforcement:e.reinforcement})
+      }
       for(let i=0;i<10;i++)effect('spark',e.x,e.y,i%2?'#ffca62':'#aaffef',.37+(i%4)*.06,2+i%3,{a:i*2.4,v:60+i*6})
     }
   }
@@ -205,10 +227,13 @@ function createDive(env){
       if(!power||!visible(e))continue
       damage(e,power);e.rounds=0;e.freeze=Math.max(e.freeze,.3+power*.15);e.state='rest';e.wait=.4
     }
+    const boss=s.boss
+    if(boss&&boss.active)encounter.hit(blastDamage(Math.max(0,hypot(boss.x-x,boss.y-y)-boss.r)))
     for(const m of s.pumps)if(hypot(m.x-x,m.y-y)<sonic.radius)stopPump(m)
   }
   function shoot(){
     const {p,weapon:k}=s
+    if(s.boss&&s.boss.active&&s.boss.state!=='fight')return
     if(p.dash||s.aimLock||!s.ammo[k]||(!k&&s.reload>0)||s.cd[k]>0)return
     const a=p.angle
     s.ammo[k]--;s.flash=.068;s.fired++;sound(['nail','rifle','spear','wave'][k])
@@ -238,7 +263,15 @@ function createDive(env){
           b.done=true;break
         }
       }
+      const target=s.boss
+      if(!b.done&&target&&target.active&&!b.hit.includes('boss')&&hypot(b.x-target.x,b.y-target.y)<=b.r+target.r){
+        b.hit.push('boss')
+        if(b.k!==3)encounter.hit(b.k===2?12:1)
+        effect('pop',b.x,b.y,colors[b.k],.13,12)
+        b.done=b.k!==2
+      }
       if(b.done&&b.k===3)shock(b.x,b.y)
+      if(target&&target.active&&target.state!=='fight')return
     }
     s.shots=s.shots.filter(b=>!b.done)
   }
@@ -252,8 +285,25 @@ function createDive(env){
   function blocked(b){
     return !base(s,b.x,b.y,b.r)||s.walls.some(w=>!w.gone&&collide(b,w))
   }
+  function enemyShot(b,dt){
+    const step=Math.min(b.range,b.v*dt)
+    b.x+=Math.cos(b.a)*step;b.y+=Math.sin(b.a)*step;b.life-=dt;b.range-=step
+    if(!visible(b)){b.life=0;return}
+    const p=s.p,dist=hypot(p.x-b.x,p.y-b.y),wall=blocked(b),hit=!wall&&dist<p.r+b.r
+    if(!wall&&!hit&&b.range>0&&b.life>0)return
+    b.life=0
+    if(b.gun===3){
+      effect('wave',b.x,b.y,'#ff816e',.34,44);effect('wave',b.x,b.y,'#ffcef6',.22,32)
+      if(dist>44+p.r)return
+      // 声爆碰壁后只伤及爆点这一侧的玩家。
+      for(let i=1;i<6;i++)if(blocked({x:b.x+(p.x-b.x)*i/6,y:b.y+(p.y-b.y)*i/6,r:1}))return
+      hurt(Math.max(1,Math.ceil(b.damage*(1-Math.max(0,dist-p.r-b.r)/44))))
+    }else if(hit)hurt(b.damage)
+    else effect('pop',b.x,b.y,'#ffaf67',.13,8)
+  }
   function dartStep(dt){
     for(const b of s.darts){
+      if(b.gun!=null){enemyShot(b,dt);continue}
       const speed=b.burst?200:178
       b.x+=Math.cos(b.a)*dt*speed;b.y+=Math.sin(b.a)*dt*speed;b.life-=dt
       if(blocked(b)||!visible(b))b.life=0
@@ -287,19 +337,22 @@ function createDive(env){
     sound('sting');e.rounds--
     e.state=e.rounds?'burst':'rest';e.wait=e.rounds?.3:2.2
   }
+  const hostileActions={blocked,slide,sound}
   function enemyStep(e,dt){
     if(e.hp<=0)return
     e.flash=Math.max(0,e.flash-dt)
+    if(e.fireFlash)e.fireFlash=Math.max(0,e.fireFlash-dt)
     if(e.training||s.protected)return
     if(e.freeze>0){e.freeze-=dt;return}
     const p=s.p,dx=p.x-e.x,dy=p.y-e.y
     if(dx*dx+dy*dy>430*430||!visible(e)){
-      if((e.inCut||e.type===4)&&(e.state==='wind'||e.state==='burst')){e.state='patrol';e.rounds=0}
+      if((e.inCut||e.type===4||e.gun!=null)&&(e.state==='wind'||e.state==='burst')){e.state='patrol';e.rounds=0}
       return
     }
     const dist=hypot(dx,dy),range=e.type===2,fast=e.type===3
     e.wait-=dt;e.phase+=dt
-    if(e.type===4)squidStep(e,dist,dx,dy)
+    if(e.gun!=null)armed(e,s,dt,hostileActions)
+    else if(e.type===4)squidStep(e,dist,dx,dy)
     else if(e.state==='wind'){
       if(e.wait<=0){
         if(range){
@@ -317,7 +370,7 @@ function createDive(env){
       if(e.wait<=0)e.state='patrol'
     }else{
       e.angle=Math.atan2(dy,dx)
-      let sight=Math.abs(dx)<(s.sea?215:290)&&dist<(range?298:fast?238:213)
+      let sight=e.reinforcement||Math.abs(dx)<(s.sea?215:290)&&dist<(range?298:fast?238:213)
       if(sight)for(let i=1;i<18;i++){
         const x=e.x+dx*i/18,y=e.y+dy*i/18
         if(!base(s,x,y,3)||s.walls.some(w=>!w.gone&&collide({x,y,r:4},w))){sight=false;break}
@@ -332,7 +385,7 @@ function createDive(env){
     if(dist<p.r+e.r&&!p.inv){
       hurt(e.elite?14:fast?10:8)
       if(e.type===4)return
-      e.state='rest';e.wait=1.55
+      e.state='rest';e.wait=1.55;e.rounds=0
       const away=Math.atan2(-dy,-dx)
       for(let j=0;j<13;j++)if(slide(e,Math.cos(away)*3.5,Math.sin(away)*3.5))break
     }
@@ -354,7 +407,7 @@ function createDive(env){
   }
   function closeDemo(){if(s.adBusy&&s.demoDone){const grant=s.demoTime<=0;s.demoDone(grant,false);s.demoDone=null}}
   function collect(item,dt){
-    if(item.gone||item.hidden)return
+    if(item.gone||item.hidden||item.inCut&&!visible(item))return
     const p=s.p,dist=hypot(p.x-item.x,p.y-item.y)
     if(item.kind==='relic'){
       if(dist<=34){
@@ -363,6 +416,27 @@ function createDive(env){
         s.findName=item.name;s.findLeft=2.25;s.findNumber=q.found
         sound('pickup');effect('pop',item.x,item.y,'#ffde78',.55,55)
       }
+      return
+    }
+    if(item.dropped){
+      item.age+=dt
+      const k=item.gun
+      if(item.age<.24||s.ammo[k]>=capacity[k])return
+      if(dist>28){
+        if(dist<(item.reinforcement?110:66)){
+          item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7
+        }
+        return
+      }
+      const gain=Math.min(item.amount,capacity[k]-s.ammo[k])
+      item.gone=true;s.salvaged++;s.ammo[k]+=gain;s.owned[k]=true
+      if(!k)s.reload=0
+      if(k&&!item.reinforcement&&!(s.intros&(1<<k))){
+        s.lastGun=k;s.intros|=1<<k;save('intros',s.intros)
+        s.mode='weapon';controlsOff();music()
+      }
+      sound('pickup');effect('pop',p.x,p.y,colors[k],.3,37)
+      notice(weapons[k]+'  +'+gain+' 发',1.25)
       return
     }
     if(item.kind==='gun'){
@@ -383,17 +457,18 @@ function createDive(env){
     if(bubble){
       item.age+=dt
       if(item.age<.23)return
-      if(dist>27&&dist<66){item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7}
+      if(dist>27&&dist<(item.reinforcement?110:66)){item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7}
     }
     const teaching=bubble?s.lesson==='drop':s.lesson==='tank'
     if(dist>(bubble?27:32)||s.air>=99.95&&!teaching)return
-    const gain=Math.min(100-s.air,bubble?s.bubbleGain:100)
+    const value=item.reinforcement?s.battleGain:s.bubbleGain
+    const gain=Math.min(100-s.air,bubble?value:100)
     item.gone=true;s.air+=gain;s.bonus+=gain
     if(bubble)s.bubbles++;else s.tanks++
     if(teaching)lesson(bubble?'approach':'exit')
     sound('oxygen');effect('pop',p.x,p.y,'#6efbf2',.5,55)
     s.effects=s.effects.filter(f=>f.type!=='text')
-    effect('text',p.x,p.y,'#a4ffec',1.2,14,{text:bubble?(s.air>=99.95?'气泡 · 满氧':'气泡 +'+s.bubbleGain+'%'):'氧气瓶 · 满氧'})
+    effect('text',p.x,p.y,'#a4ffec',1.2,14,{text:bubble?(s.air>=99.95?'气泡 · 满氧':'气泡 +'+value+'%'):'氧气瓶 · 满氧'})
   }
   function finish(win){
     if(s.exploration)s.exploration.flush()
@@ -402,7 +477,7 @@ function createDive(env){
       s.berth={x:s.p.x,y:s.p.y};s.p.dash=0;sound('oxygen')
       s.arrivalAir=s.air;s.air=100;s.protected=true
       s.medals=[true,s.elapsed<=s.route.par&&!s.revives,!s.hits&&!s.revives];s.record=!s.best||s.elapsed<s.best
-      if(s.record){s.bests[s.level]=s.best=s.elapsed;save((s.level?'bestB':'best')+s.level,s.best)}
+      if(s.record){s.bests[s.level]=s.best=s.elapsed;save(bestKey(s.level),s.best)}
       s.stamps[s.level]|=1|(s.medals[1]?2:0)|(s.medals[2]?4:0)
       save('stamps'+s.level,s.stamps[s.level])
       // 进舱结算，收藏和三枚邮戳分别累计，重玩不会抹掉已取得的成绩。
@@ -452,7 +527,7 @@ function createDive(env){
       case 'burst':return hint(9,'fire','推住右摇杆，步枪连射','right',s.enemies.find(e=>e.hp>0))
       case 'fight':return hint(9,'fight','边游边射，避开红色冲撞线','both')
       case 'tank':return hint(10,'tank','靠近蓝色氧气瓶，回满氧气','left',item('tank'))
-      case 'exit':return hint(11,'exit','游进绿色安全屋，完成投递','left',s.goal)
+      case 'exit':return hint(11,'exit','游进中途补给舱，完成投递','left',s.goal)
     }
   }
   function nav(){
@@ -471,10 +546,14 @@ function createDive(env){
     if(nearNet()&&!s.p.dash)return {bit:1,key:'dash',text:'点橙色冲刺键，撞破拦网'}
     if(remain<228)return {bit:2,key:'exit',text:'游进绿色舱门，补满氧气并存档'}
     if(s.pumps.some(current))return {bit:4,key:'fire',text:'瞄准橙色阀门开火，暂时关掉水流'}
+    if(!(s.hints&16)||s.tipLeft>0&&s.tipKey==='loot'){
+      if(s.items.some(a=>a.dropped&&!a.gone&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:'靠近掉落的枪，补充同款弹药'}
+    }
     if(s.level===1&&d>96&&d<240&&!s.owned[2])return {bit:8,key:'cache',text:'靠近亮起的武器箱，拾取穿甲枪'}
     return null
   }
   function getHint(){
+    if(s.boss&&s.boss.active)return null
     if(s.lesson&&['ready','play'].includes(s.mode))return lessonHint()
     if(s.mode!=='play')return null
     const h=optionalTip()
@@ -485,6 +564,11 @@ function createDive(env){
   }
   function tick(dt){
     s.clock+=dt
+    if(s.mode==='transit'){
+      s.transit+=dt/(s.level===3?4:1.2)
+      if(s.transit>=1-1e-8)skipTransit()
+      return
+    }
     if(s.adBusy&&s.demoDone)s.demoTime=Math.max(0,s.demoTime-dt)
     if(s.mode==='win'){
       const k=clamp((s.clock-s.screenStart)/.62,0,1),q=1-(1-k)**2
@@ -494,6 +578,11 @@ function createDive(env){
     if(s.mode!=='play')return
     for(const k of ['findLeft','tipLeft','noticeTime','attackDelay','pickupTime','flash','knock'])s[k]=Math.max(0,s[k]-dt)
     const p=s.p
+    const boss=s.boss
+    if(boss&&boss.active){
+      if(!encounter.step(dt))return
+      if(s.air<=0){finish(false);return}
+    }
     const hold=waiting(),free=hold||s.lesson&&!['fight','tank','exit'].includes(s.lesson)&&!s.mx&&!s.my&&!p.dash
     if(!free)s.elapsed+=dt
     s.protected=inside(s.home,p.x,p.y)
@@ -534,11 +623,14 @@ function createDive(env){
         if(b.reserve)b.reserve.hidden=false
       }
     }
-    if(inside(s.goal,p.x,p.y)){finish(true);return}
+    if(boss&&boss.state==='waiting'&&nav().remain<=535){encounter.enter();return}
+    if((!boss||boss.state==='dead')&&inside(s.goal,p.x,p.y)){finish(true);return}
     s.protected=inside(s.home,p.x,p.y);if(s.protected)s.air=100
     lessonStep()
     for(const item of s.items){collect(item,dt);if(s.mode==='weapon')return}
+    if(boss&&boss.active)s.items=s.items.filter(a=>!a.gone&&a.age<15)
     bulletStep(dt)
+    if(boss&&boss.active&&boss.state!=='fight')return
     if(!hold){dartStep(dt);for(const e of s.enemies)enemyStep(e,dt)}
     s.enemies=s.enemies.filter(e=>e.hp>0)
     s.effects=s.effects.filter(f=>(f.life-=dt)>0)
@@ -547,6 +639,6 @@ function createDive(env){
   }
   if(env.tutorial)reset(0,!!load('guide')||!!s.unlocked)
   else reset(clamp(Math.floor(+load('last')||0),0,s.unlocked))
-  return Object.assign(s,{visible,progress:(i=s.level,live=true)=>progress(s,i,live),reset,begin,aim,off,move,choose,optIn,understood,nav,canReload,nearNet,dash,tick,pause,resume,controlsOff,notice,toggle,skip,training,reloadGun:()=>reloadGun(false),getHint,revive,closeDemo,click:()=>sound('click')})
+  return Object.assign(s,{next,skipTransit,visible,progress:(i=s.level,live=true)=>progress(s,i,live),reset,begin,aim,off,move,choose,optIn,understood,nav,canReload,nearNet,dash,tick,pause,resume,controlsOff,notice,toggle,skip,training,reloadGun:()=>reloadGun(false),getHint,revive,closeDemo,click:()=>sound('click')})
 }
 module.exports=createDive

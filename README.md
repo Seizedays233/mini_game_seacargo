@@ -1,18 +1,26 @@
 # 一口气送到
 
-竖屏双摇杆潜水射击游戏。带上灯芯，穿过五段水下航道，赶在氧气耗尽前点亮三号航标塔。
+竖屏双摇杆潜水射击游戏。第一章「青屿港邮路」从旧港邮局出发，穿过五段水下航道，赶在氧气耗尽前点亮三号航标塔。
 
 [在线试玩](https://seizedays233.github.io/mini_game_seacargo/) · [手机操作和关卡说明](文档/手机试玩说明.md)
 
 ## 试玩与发布
 
-- 在线试玩链接在 GitHub Pages 启用后生效。手机竖屏操作，电脑可用 WASD 移动、鼠标拖动右摇杆射击、左 Shift 冲刺、Esc 暂停。
+- 手机竖屏操作，电脑可用 WASD 移动、鼠标拖动右摇杆射击、左 Shift 冲刺、Esc 暂停。
 - 下载仓库并解压，直接用浏览器打开根目录的 index.html 即可离线玩。页面已内嵌游戏所需的代码、图像和声音。
 - 在 [Settings → Pages](https://github.com/Seizedays233/mini_game_seacargo/settings/pages) 选择 Deploy from a branch，再选择 main 和 / (root)，保存后在 [Actions](https://github.com/Seizedays233/mini_game_seacargo/actions) 查看部署结果。
 - 更新游戏源码后，在根目录运行 `node tools/build.cjs`，将源码和生成的 index.html 一起提交并推送到 main。Pages 会沿用原网址。
 - 需要直接测试后续关卡时，可在网址后附加 `?preview=3` 进入第三关。该入口使用临时存档，刷新后清除。普通入口会保存本机进度。
 
 Windows 上也可安装 Node.js 后运行“启动手机试玩.cmd”，让同一 Wi-Fi 下的手机扫描程序在“试玩”目录生成的二维码。GitHub Pages、局域网、离线文件和微信客户端分别存档，进度不会自动互通。
+
+## 第一章 · 青屿港邮路
+
+[试打礁甲钳王](https://seizedays233.github.io/mini_game_seacargo/?boss=3) · [试打深渊灯母](https://seizedays233.github.io/mini_game_seacargo/?boss=5)
+
+两个试打入口用临时存档，拖动左摇杆后开始战斗。普通入口从上次保存的补给站出发。通过分拣桥后进入珊瑚窄峡，击退礁甲钳王才能乘潜艇去沉船船坞。乘船坞升降舱上行后，前往三号航标塔迎战深渊灯母。上一段水道在关闭的闸门后仍可见。
+
+守卫会从场地两侧持续增援。普通气泡补氧 2%，首领战守卫气泡补氧 12%。持枪敌人被击败时还会留下对应武器，靠近即可补弹，不会强制切枪。灯母在 60% 和 20% 生命时切换攻击方式，第三阶段会发射旋转弹幕。
 
 ## 名称和美术
 
@@ -29,7 +37,9 @@ Windows 上也可安装 Node.js 后运行“启动手机试玩.cmd”，让同�
 - 文档、原型、美术保留早期设计和首版试玩，早期武器与数值以本次实装和手机操作说明为准。
 - 测试为开发验证截图和日志，均在小游戏上传目录之外。当前未接入生产 AppID、真实广告位、登录或在线服务。
 - reward.js 为微信激励视频适配。unitId 默认为空。实际使用时应填写本游戏的激励视频广告单元 ID。仅在 onClose 事件中 isEnded 为 true 时发放真实视频奖励。未配置时，网页和微信开发版模拟，正式版隐藏入口。
-- tools/score.cjs 合成 40 秒循环曲《青屿夜航》及 21 个音效，构建时同时生成微信 WAV 和浏览器离线音频。
+- tools/score.cjs 合成 40 秒探索曲、24 秒首领战循环曲及 24 个音效，构建时同时生成微信 WAV 和浏览器离线音频。
+
+minigame/transit.js 负责水闸和潜艇动画。boss.js 管理战斗场地、召唤、弹幕和阶段切换，boss-art.js 与 boss-view.js 分别绘制首领和场地。armed.js 管理持枪敌人的预警和射击，拾取、弹药与伤害结算在 core.js。
 
 ## 连射与支路布防
 
@@ -57,7 +67,10 @@ node tools/guards-check.cjs
 node tools/pierce-check.cjs
 node tools/exploration-check.cjs
 node tools/sight-check.cjs
+node tools/armed-check.cjs
+node tools/boss-check.cjs
 node tools/pressure-check.cjs 20 42 all
+node tools/pressure-check.cjs 20 42 boss
 node tools/survey-view.cjs
 node tools/route-check.cjs
 node tools/mobile-check.cjs

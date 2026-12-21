@@ -1,12 +1,14 @@
 'use strict'
 const {charts,measure,chart,cabin,inside,base,pos}=require('./channels')
+const stations=['旧港邮局','中途补给舱','分拣中继站','潜艇补给舱','船坞升降站','三号航标塔']
+const chapters=[{id:1,name:'青屿港邮路',stations}]
 const routes=[
- ['旧港邮局',2220,45,1.7,'青屿港沉没六年了。今晚有船要回家。','带上灯芯，先到旧邮局的安全屋！','收到！我从旧邮路出发。','邮船收到信号了，下一站分拣桥。'],
- ['水下分拣桥',0,54,2,'桥下有重甲蟹，穿甲枪能打穿它。','桥头右转，看看有没有遗落的邮件。','我会把它们引到一条线上。','一号航标亮了，渡船正驶进海峡。'],
- ['珊瑚窄峡',0,100,2.18,'前方有逆流，瞄准橙色阀门开火。','趁螺旋桨停转，穿过窄峡！','沿着旧管道，我能找到下一座站。','渡船穿过了暗礁，二号航标就在前方。'],
- ['沉船船坞',0,164,2.32,'闪电鳐冲得快，重甲蟹又很耐打。','从左舷进去，再向右下潜入船腹。','明白，先清快的，再打重甲。','二号航标点亮了。现在只差最后一盏。'],
- ['三号航标塔',0,248,2.44,'螺旋桨搅乱了水道，留意沿途补给。','打阀门停水，最后向下游进安全屋。','等灯亮起，大家就能回家了。','三盏灯全亮了。听，渡船回港了！']
-].map(([name,length,par,drain,a,b,reply,ending],i)=>({name,length:i?measure(charts[i].path):length,par,drain,call:[a,b],reply,ending}))
+ ['旧港邮局',2220,45,1.7,'青屿港沉没六年了。今晚有船要回家。','带上灯芯，游到前面的中途补给舱。','收到！我从旧邮路出发。','氧气已补满，沿旧管道去分拣桥。'],
+ ['水下分拣桥',0,54,2,'补给舱后闸已关，前面是分拣桥。','桥下有重甲蟹，用穿甲枪打穿它。','我会把它们引到一条线上。','一号航标亮了，右侧水道通往珊瑚窄峡。'],
+ ['珊瑚窄峡',0,126,2.18,'前方有逆流，瞄准橙色阀门开火。','礁甲钳王堵住了潜艇的出航口。','我去清出航道，叫潜艇等我！','出航口已清空，搭潜艇穿过深沟吧。'],
+ ['沉船船坞',0,164,2.32,'潜艇靠岸了，二号航标在船坞底部。','从左舷进去，再向右下潜入船腹。','明白，先清快的，再打重甲。','二号航标亮了，乘升降舱去最后一座塔。'],
+ ['三号航标塔',0,318,2.44,'升降舱到顶了。灯母缠住了塔基！','避开弹幕，击退守卫就有氧气泡。','等灯亮起，大家就能回家了。','三盏灯全亮了。听，渡船回港了！']
+].map(([name,length,par,drain,a,b,reply,ending],i)=>({name,chapter:chapters[0],number:i+1,from:stations[i],to:stations[i+1],length:i?measure(charts[i].path):length,par,drain,call:[a,b],reply,ending}))
 const units=[
  ['机械蟹',4,14,'抬钳后沿红线冲撞，往两侧游开。'],
  ['重甲蟹',12,18,'厚甲能扛住 12 发铆钉，一发穿甲弹就够。'],
@@ -16,6 +18,9 @@ const units=[
 ]
 const posts=[[],[],[[5200,8,true]],[[4085,-9,true],[6800,12],[10430,-10,true]],
   [[3524,-14],[6390,12,true],[10025,-9,true],[15840,15],[18735,-15,true]]]
+// 每组至多一名持枪手。步枪与声爆炮只放在能侧移的宽水道。
+const patrolGuns=[[],[0,1],[1,0,2,3],[0,1,2,3,1,0,2,3,1],
+  [1,3,2,1,0,2,3,1,2,1,3,0,2,1]]
 function layout(s){
  const {startY,level}=s
  const add=(d,x,w,h=68,k='cargo')=>s.walls.push({x,y:startY-d,w,h,k})
@@ -48,7 +53,18 @@ function layout(s){
  // 每个补给点对应连续两波，前锋与后卫之间没有弹药补给。
  data.waves.forEach(([d,k],i)=>{
    place(...pnt(d,0),k)
-   function mob(delta,offset,type){spawn(...pnt(d+delta,offset),type,i)}
+   function mob(delta,offset,type){
+     // 塔前最后一队只守入口，闸内的追兵由首领战负责。
+     if(level===4&&sea.length-d-delta<600)return
+     const e=spawn(...pnt(d+delta,offset),type,i)
+     if(delta===(level===1&&!i?308:594)){
+       const gun=patrolGuns[level][i]
+       if(gun!=null){
+         e.gun=(gun===1||gun===3)&&sea.locate(e).edge.r<96?0:gun
+         e.angle=section(d+delta).angle+Math.PI
+       }
+     }
+   }
    const quiet=i%3===1,quick=level>=3&&!quiet?3:0,guard=k===2?1:0
    if(level===1&&i===0){
      for(const [u,h,t] of [[240,0,1],[308,0,0],[387,0,1],[380,-68,0],[412,66,0],[555,-54,1],[638,41,0]])mob(u,h,t)
@@ -85,12 +101,18 @@ function layout(s){
    const edge=section(d)
    sentry(edge,d-edge.a.d,side,cover)
  }
- function patrol(route){
+ function patrol(route,index){
+   let armed=false
    for(const [d,type,side,cover] of route.guards){
      const edge=route.parts.find(e=>d>=e.offset&&d<e.offset+e.len)
      const u=d-edge.offset
      const e=type===4?sentry(edge,u,side,cover):spawn(...atPoint(pos(edge,u,side)),type)
      e.inCut=route.kind==='cut'
+     if(!armed&&type!==4&&type!==3){
+       const wide=edge.r>=96
+       e.gun=wide?(index%2?3:1):level>=3&&index%2?2:0
+       e.angle=edge.angle+Math.PI;armed=true
+     }
    }
  }
  for(const [index,b] of sea.branches.entries()){
@@ -104,10 +126,10 @@ function layout(s){
      s.items.push(b.reserve)
    }
    place(...atPoint(b.at(188)),[level===4?2:1,3,2][index])
-   patrol(b)
+   patrol(b,index)
  }
  for(const [i,cut] of sea.cuts.entries()){
-   patrol(cut)
+   patrol(cut,i)
    if(level===1||level===4&&i===0)continue
    const p=cut.at(cut.len*(level===4?.4:level===3&&i===0?.63:.58))
    const axis=sea.locate(p).edge
@@ -115,4 +137,4 @@ function layout(s){
  }
 
 }
-module.exports={routes,layout,units,inside,base}
+module.exports={chapters,routes,layout,units,inside,base}
