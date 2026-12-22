@@ -18,6 +18,43 @@ function fallback(){
  s.enemyCounts[1]++
  assert.equal(file.step(1,1),3);assert.equal(file.step(1,-1),3)
 }
+function firstEncounter(){
+ const noop=()=>{},ctx=new Proxy({},{get:()=>noop}),store=new Map(),writes=[]
+ const account={load:k=>store.get(k),save(k,v){store.set(k,v);writes.push(v)}}
+ const s={units,clock:0,mode:'play',p:{},dock:{},account,elapsed:3,exploration:{},weapons:['铆钉枪']}
+ const labels=[]
+ const create=()=>createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,label:text=>labels.push(text)})
+ let file=create()
+ const meet=(type,props={},x=190,y=180)=>file.observe({type,r:14,hp:30,...props},x,y,0,450)
+ const advance=(n=4)=>{
+   for(let j=0;j<n;j++){s.clock+=.1;labels.length=0;file.firstSight(0)}
+   return labels.includes('初遇')
+ }
+ // 裁去预绘边缘、状态栏、小地图、操作区；练习靶和首领房间不算初遇。
+ meet(0,{training:true});meet(1,{reinforcement:true});meet(2,{hp:0})
+ for(const [x,y] of [[-1,190],[395,190],[180,65],[310,126],[180,451]])meet(0,{},x,y)
+ s.boss={active:true};meet(3);assert(!advance());s.boss=null
+ assert(!advance());assert.deepEqual(writes,[])
+ meet(0);meet(0);meet(1)
+ s.noticeTime=1;assert(!advance());s.noticeTime=0
+ assert(advance());assert(labels.includes('机械蟹'));assert.deepEqual(writes,[1])
+ s.mode='pause';assert(!advance(60));s.mode='play'
+ assert(advance());assert(labels.includes('机械蟹'))
+ assert(advance(53));assert(labels.includes('重甲蟹'))
+ assert(!advance(55));assert.deepEqual(writes,[1,3])
+ for(const i of [2,3,4]){
+   meet(i);assert(advance());assert(labels.includes(units[i][0]))
+   for(const text of entries[i].tip)assert(labels.includes(text))
+   assert(!advance(52))
+ }
+ file=create()
+ for(let i=0;i<units.length;i++)meet(i)
+ assert(!advance());assert.deepEqual(writes,[1,3,7,15,31])
+ store.clear();file=create()
+ meet(1,{gun:0});assert(advance());assert(labels.includes('携带铆钉枪'))
+ s.boss={active:true};assert(!advance());s.boss=null;assert(!advance())
+ console.log('PASS 初遇视野、同屏排队、持枪变种、暂停与首领互斥、五种小怪跨局只展示一次')
+}
 async function check(browser,desktop){
  const p=await browser.newPage(desktop?{viewport:{width:1280,height:800}}:
    {viewport:{width:320,height:568},hasTouch:true,isMobile:true,deviceScaleFactor:2})
@@ -167,6 +204,7 @@ async function check(browser,desktop){
 ;(async()=>{
  assert.deepEqual(thresholds,[5,3,5,5,2])
  fallback()
+ firstEncounter()
  const browser=await chromium.launch({headless:true,channel:'chrome'})
  try{await check(browser,false);await check(browser,true)}finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

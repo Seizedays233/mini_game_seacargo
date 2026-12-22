@@ -6700,9 +6700,10 @@ const oxygen=require('./oxygen')
 const createSprites=require('./sprites')
 const thresholds=[5,3,5,5,2]
 
-// 顺序对应 voyage.units。小传按行排版，末行为点睛句。仅图鉴读取，不向战斗添加台词或触发器。
+// 顺序对应 voyage.units。初遇只显示战斗情报，不提前解锁图鉴小传。
 const entries=[
  {
+   tip:['靠近后直线冲撞','扑空后停顿约 1 秒'],
    subtitle:'旧港 · 偷袭高手',style:'近战 · 机械钳',traits:['手劲大','容易得意'],
    story:[
      '机械蟹每次偷袭，都坏在那一声咔哒上。',
@@ -6715,6 +6716,7 @@ const entries=[
    facts:[['随身物品','一小瓶润滑油'],['拿手绝活','踮着八只脚走路'],['最近在找','一双消音手套']],
    colors:['#199795','#06536a'],scale:1.32
  },{
+   tip:['甲壳厚，游得慢','穿甲枪一发击破'],
    subtitle:'分拣桥下 · 轻装上阵',style:'重甲 · 缓慢',traits:['慢性子','讲礼貌'],
    story:[
      '每次赛跑垫底，重甲蟹都怪盔甲太沉。',
@@ -6727,6 +6729,7 @@ const entries=[
    facts:[['盔甲内衬','一层厚厚的软海绵'],['每月租金','三粒沙，包水费'],['房客唯一的要求','翻身前打声招呼']],
    colors:['#498fa2','#113b60'],scale:1.2
  },{
+   tip:['远距离发射毒刺','毒刺只走直线'],
    subtitle:'珊瑚窄峡 · 颁奖那天',style:'远程 · 毒刺',traits:['眼神好','爱整齐'],
    story:[
      '珊瑚窄峡办了场飞镖比赛。',
@@ -6739,6 +6742,7 @@ const entries=[
    facts:[['得意之作','钉住过一片浪花'],['最看不惯','翘起的海报角'],['颁奖新规','裁判须穿短袖出席']],
    colors:['#4771a1','#242e62'],scale:1.67
  },{
+   tip:['突然加速扑来','冲刺时不能转弯'],
    subtitle:'沉船船坞 · 顺路捎封回信',style:'高速 · 突袭',traits:['急性子','刹不住'],
    story:[
      '闪电鳐送信有个习惯。',
@@ -6751,6 +6755,7 @@ const entries=[
    facts:[['最快纪录','一秒经过三户人家'],['最怕的地址','出门左拐第一家'],['常驻地点','收件人家往前两条街']],
    colors:['#317b9a','#073758'],scale:1.3
  },{
+   tip:['瞄准你连射六发','掩体能打断连射'],
    subtitle:'珊瑚窄峡 · 六封家书',style:'远程 · 六连发',traits:['恋家','有信必回'],
    story:[
      '连珠乌贼第一次离家，寄了六封家书。',
@@ -6780,6 +6785,55 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
  function portrait(i,x,y,scale){
    c.save();c.translate(x,y);c.scale(scale,scale)
    art.enemy(model(i),s.clock)
+   c.restore()
+ }
+ // 使用独立的本机标记。多种小怪同时入镜时依次展示，未展示的提示不写入存档。
+ let seen=Number(s.account?.load('enemyTips'))||0,diver=null,card=null,coveredAt=-1
+ const waiting=[]
+ function observe(e,x,y,top,bottom){
+   if(card&&x<174+e.r&&y>top+83-e.r&&y<top+171+e.r)coveredAt=s.clock
+   if(s.mode!=='play'||s.replay||s.boss?.active||s.dock.aboard||s.dock.call||
+      e.training||e.reinforcement||e.hp<=0||!entries[e.type]||seen&(1<<e.type))return
+   // 场景绘制有预加载边距，等小怪真正游出顶部状态栏、右侧小地图和底部操作栏。
+   const above=x>246&&s.exploration&&s.elapsed>=1.8?156:78
+   if(x<e.r||x>390-e.r||y<top+above+e.r||y>bottom-e.r)return
+   if(diver!==s.p){diver=s.p;card=null;waiting.length=0}
+   if(card?.type!==e.type&&!waiting.some(item=>item.type===e.type))waiting.push({type:e.type,gun:e.gun})
+ }
+ function firstSight(top){
+   if(s.p!==diver||s.mode!=='play'||s.boss?.active||s.dock.call){
+     if(diver!==s.p||s.boss?.active){waiting.length=0;card=null}
+     return
+   }
+   // 拾取信息优先占用同一片空间，暂停和弹窗期间不消耗阅读时间。
+   if(s.noticeTime>0||s.findLeft>0)return
+   if(!card){
+     if(!waiting.length)return
+     card={...waiting.shift(),age:0,last:s.clock}
+   }
+   card.age+=Math.min(.15,s.clock-card.last);card.last=s.clock
+   const {type,gun,age}=card,duration=5
+   if(age>=duration){card=null;return}
+   if(age>=.23&&!(seen&(1<<type))){
+     seen|=1<<type
+     s.account.save('enemyTips',seen)
+   }
+   const entry=entries[type],arrive=Math.min(1,(age+.016)/.23),fade=Math.min(1,(duration-age)/.4)
+   const [trait,weakness]=gun==null?entry.tip:['携带'+s.weapons[gun],'趁射击间隙反击']
+   c.save()
+   c.translate(12-174*(1-arrive)**3,top+83)
+   c.globalAlpha=arrive*fade
+   box(0,0,162,88,13,coveredAt===s.clock?'rgba(3,29,44,.56)':'rgba(3,29,44,.82)','rgba(116,237,222,.7)',1.2)
+   ring(24,22,16,'rgba(6,29,47,.82)','#598e9d',1)
+   portrait(type,24,22,entry.scale*.45)
+   label(s.units[type][0],45,22,16,'#f2ffff',true,'left')
+   box(116,11,36,21,7,'rgba(59,226,199,.16)')
+   label('初遇',134,21,12,mint,true)
+   line(11,43,151,43,'rgba(155,219,229,.24)')
+   label('特点',11,55,12,mint,true,'left')
+   label(trait,43,55,13.5,'#f1fbff',false,'left')
+   label('弱点',11,75,12,gold,true,'left')
+   label(weakness,43,75,13.5,'#ffdf9b',true,'left')
    c.restore()
  }
  // 首次遇到锁定行时合绘五张剪影，着色只在离屏画布上操作。
@@ -6928,7 +6982,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    button('enemyList',481,'敌人列表',false,136,118,46)
    button('enemyNext',481,'下一只',false,261,91,46)
  }
- return {list,detail,unlocked,step}
+ return {list,detail,unlocked,step,observe,firstSight}
 }
 module.exports={createEnemyFile,entries,thresholds}
 
@@ -10077,7 +10131,10 @@ function createPort(canvas,env){
        art.bottle(x,y,t)
      }
    }
-   for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e))art.enemy(e,t)
+   for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
+     art.enemy(e,t)
+     enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
+   }
    if(guide&&guide.target&&show(guide.target.y)){
      const a=guide.target,k=guide.key==='fire'?gold:mint
      const rad=(a.kind==='gun'?35:24)+2*Math.cos(t*5)
@@ -10802,6 +10859,7 @@ function createPort(canvas,env){
      if(s.dock.arrival===1)radio()
      return
    }
+   enemyFile.firstSight(top)
    if(s.mode==='win'&&s.clock-s.screenStart<s.resultDelay){
      buttons=[]
      const t=s.clock-s.screenStart-s.dock.finaleAt

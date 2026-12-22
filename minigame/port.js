@@ -491,7 +491,10 @@ function createPort(canvas,env){
        art.bottle(x,y,t)
      }
    }
-   for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e))art.enemy(e,t)
+   for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
+     art.enemy(e,t)
+     enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
+   }
    if(guide&&guide.target&&show(guide.target.y)){
      const a=guide.target,k=guide.key==='fire'?gold:mint
      const rad=(a.kind==='gun'?35:24)+2*Math.cos(t*5)
@@ -1216,6 +1219,7 @@ function createPort(canvas,env){
      if(s.dock.arrival===1)radio()
      return
    }
+   enemyFile.firstSight(top)
    if(s.mode==='win'&&s.clock-s.screenStart<s.resultDelay){
      buttons=[]
      const t=s.clock-s.screenStart-s.dock.finaleAt
