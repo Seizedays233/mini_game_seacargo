@@ -16,7 +16,7 @@ fire();tick(11);assert.equal(g.ammo[0],11);tick(1);assert.equal(g.ammo[0],10);ti
 assert.equal(g.air,100);pauseTest();g.reset()
 g.move(0,-1);tick(160);g.move(0,0);fire();tick(15);g.off();tick(20)
 const bubble=g.items.find(i=>i.kind==='bubble');assert(bubble)
-g.air=40;g.p.y=bubble.y;tick(15);assert(g.air>41&&g.air<=42);assert.equal(g.bubbles,1)
+g.air=40;g.p.y=bubble.y;tick(15);assert(Math.abs(g.air-(43-g.route.drain*15/60))<1e-6);assert.equal(g.bubbles,1)
 g.p.y=g.startY-708;g.move(0,-1);tick(15);assert.equal(g.nets,0);g.dash();tick(12);assert.equal(g.nets,1)
 g.p.y=g.startY-1900;g.air=5;g.move(0,0);tick(1);assert.equal(g.air,100)
 g.p.y=g.endY;tick(1);assert.equal(g.mode,'win');assert.equal(g.air,100)
@@ -46,10 +46,14 @@ for(const k of tracks){
  assert.equal(b.toString('ascii',0,4),'RIFF');assert.equal(b.length-44,b.readUInt32LE(40))
  let peak=0;for(let j=44;j<b.length;j+=2)peak=Math.max(peak,Math.abs(b.readInt16LE(j)))
  assert(peak>1000&&peak<30000)
- if(k==='battle.wav')assert.equal((b.length-44)/b.readUInt32LE(28),24)
- if(k==='tide.wav')assert.equal((b.length-44)/b.readUInt32LE(28),40)
+
 }
-console.log('PASS',tracks.length,'non-silent generated WAVs')
+for(const key of ['harbor','tide','battle']){
+ const bytes=fs.readFileSync('minigame/audio/'+key+'.mp3')
+ assert(bytes.length>(key==='harbor'?450000:600000)&&bytes.includes('LAME'),key+' missing score')
+ assert(!tracks.includes(key+'.wav'))
+}
+console.log('PASS',tracks.length,'non-silent effects and three MP3 scores')
 async function checkAd(){
  const source=fs.readFileSync('minigame/reward.js','utf8')
  const mod={}

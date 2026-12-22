@@ -1,15 +1,14 @@
 'use strict'
-// 青屿夜航。96 BPM，16 小节原创循环，音符、鼓组与环境声离线合成为 PCM。
-const RATE=16000,beat=.625,bar=beat*4,TAU=Math.PI*2,hz=m=>440*2**((m-69)/12),sin=x=>Math.sin(TAU*x)
-function track(seconds,loop=false){
+// 音效用 PCM 离线生成。两首配乐由 orchestra.py 单独渲染。
+const RATE=16000,TAU=Math.PI*2,hz=m=>440*2**((m-69)/12),sin=x=>Math.sin(TAU*x)
+function track(seconds){
  const n=Math.round(RATE*seconds),a=new Float64Array(n)
  let seed=7519407
  const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1}
  function put(at,len,level,voice,attack=.003){
    const size=Math.round(len*RATE),start=Math.round(at*RATE)
    for(let i=0;i<size;i++){
-     let j=start+i
-     if(loop)j=(j+n)%n
+     const j=start+i
      if(j<0||j>=n)continue
      const t=i/RATE
      a[j]+=Math.min(1,t/attack,(size-i-1)/(RATE*.008))*level*voice(t,i/size)
@@ -43,110 +42,44 @@ function track(seconds,loop=false){
  }
  return {put,wash,chirp,glass,mix}
 }
-function song(){
- const {put,wash,glass,mix}=track(bar*16,true)
- const dm=[38,50,57,60,65,76],bb=[34,48,53,57,62,72],f=[41,48,57,60,64,67],c=[36,48,55,62,64,69]
- const gm=[31,46,53,57,62,67],am=[33,48,55,60,64,69],a=[33,49,55,57,64,69]
- const progression=[dm,bb,f,c,dm,bb,gm,a,bb,c,dm,am,gm,f,bb,a]
- const tune=[
-   [0,74,3,69,6,76,10,77,13,76],[0,74,6,69,10,65],
-   [2,69,4,72,7,76,12,67],[0,64,6,67,12,72,14,76],
-   [0,74,3,69,6,76,10,77,13,81],[0,77,4,74,10,72],
-   [0,70,6,69,10,67,12,65],[2,64,5,67,8,69,14,73],
-   [0,74,3,77,6,81,12,77,14,76],[0,79,6,76,10,72],
-   [2,69,4,72,6,74,10,76,13,77],[0,76,7,72,12,69],
-   [0,70,3,74,6,77,12,74],[0,72,6,69,11,67,14,65],
-   [0,62,4,65,7,69,10,74],[2,76,6,74,8,73,12,69]]
- for(let b=0;b<16;b++){
-   const at=b*bar,[root,...chord]=progression[b],step=i=>at+(i+(i%2?.1:0))*beat/4,rise=b>=4&&b<15
-   for(let j=0;j<chord.length;j++){
-     const base=hz(chord[j])
-     put(at-.10,bar+.84,.054-j*.005,(t,p)=>{
-       const x=base*t,swell=Math.min(1,t/.29,(1-p)*3.9),pump=.83-.17*Math.cos(TAU*(t-.10)/beat)
-       return swell*pump*(sin(x+.017*sin(.71*t))+.68*sin(x*1.003)+.23*sin(2*x))
-     })
-     if(j<4)put(at+j*.021,1.6,.044,(t,p)=>Math.exp(-4*p)*(sin(base*t+.14*sin(base*2*t)*Math.exp(-6*t))+.17*sin(base*3*t)),.015)
-   }
-   for(const [i,offset,vel] of [[0,0,1],[6,12,.63],[8,0,.8],...(rise?[[14,b%4===3?7:12,.42]]:[])]){
-     const v=hz(root+offset)
-     put(step(i),i===6||i===14?.27:.81,.146*vel,(t,p)=>Math.exp(-2.9*p)*(sin(v*t)+.66*sin(2*v*t)+.27*sin(3*v*t)*Math.exp(-4*t)),.012)
-   }
-   const line=tune[b]
-   for(let j=0;j<line.length;j+=2){
-     const v=hz(line[j+1]),t=step(line[j]),vol=j===0?.159:.125
-     glass(t,.92,vol,v);glass(t+beat*.75,1,.22*vol,v*.998);glass(t+beat*1.5,1.12,.085*vol,v*1.003)
-     put(t,.54,vol*.34,(z,p)=>sin(v*z/2)*Math.exp(-4*p),.02)
-   }
-   if(rise)for(let j=0;j<4;j++)glass(step(2+j*4),.31,b>=8?.048:.031,hz(chord[[1,2,0,3][j]]))
-   for(const i of (rise?[0,6,8,11]:[0,8]))put(step(i),.27,i%8===0?.225:.105,(t,p)=>sin(67*t+1.95*(1-Math.exp(-43*t)))*Math.exp(-5.8*p))
-   for(const i of [4,12]){
-     wash(step(i),.15,rise?.165:.096,930,4350,(t,p)=>Math.exp(-5.6*p))
-     put(step(i),.093,.054,(t,p)=>sin(285*t+.073*sin(t*413))*Math.exp(-5.9*p),.001)
-   }
-   for(const i of (rise?[2,5,7,10,13,14]:[2,10]))wash(step(i),i===10?.13:.069,i%4===2?.084:.046,2350,6300,(t,p)=>Math.exp(-5.4*p))
-   wash(at-1.1,4.17,.034,125,960,(t,p)=>Math.sin(Math.PI*p)**2)
- }
- return mix(.069,.263)
-}
-// 逆流警报。D 小调，160 BPM，16 小节。尾音绕回首拍，整段恰好 24 秒。
-function battle(){
- const step=60/160/4,{put,wash,glass,mix}=track(16*16*step,true)
- const dm=[38,57,62,65],bb=[34,53,58,62],g=[31,55,58,62],a=[33,52,57,61],c=[36,55,60,64]
- const changes=[dm,bb,g,a,dm,c,bb,a,bb,c,dm,dm,g,bb,a,a]
- // 每行是一个小节的铜管旋律，按十六分音符标注起拍、音高和时值。
- const melody=[
-   [[0,62,6],[6,69,3],[10,69,2],[12,72,4]],[[0,70,10],[10,69,2],[12,65,4]],
-   [[0,67,6],[6,62,4],[10,67,2],[12,70,4]],[[0,69,8],[8,64,4],[12,61,3]],
-   [[0,62,6],[6,69,3],[10,69,2],[12,74,4]],[[0,72,7],[8,67,4],[12,64,4]],
-   [[0,65,6],[6,70,4],[10,69,2],[12,65,4]],[[0,64,9],[12,69,2],[14,73,2]],
-   [[0,74,10],[10,72,2],[12,70,4]],[[0,72,6],[6,67,3],[10,72,2],[12,76,4]],
-   [[0,77,6],[6,76,4],[10,74,6]],[[0,69,6],[6,65,2],[8,69,4],[12,72,4]],
-   [[0,70,7],[8,67,4],[12,62,4]],[[0,65,6],[6,70,3],[10,74,2],[12,77,4]],
-   [[0,76,6],[6,74,4],[10,73,6]],[[0,69,7],[8,64,2],[10,67,2],[12,69,2],[14,73,2]]
- ]
- for(let b=0;b<changes.length;b++){
-   const at=i=>(b*16+i)*step,[root,...chord]=changes[b],fill=b%4===3,rise=b>=8
-   for(const [i,m,d] of melody[b]){
-     const f=hz(m)
-     put(at(i),d*step+.09,.138,(t,p)=>{
-       const z=f*t+.026*sin(5.3*t)-.08*Math.exp(-48*t)
-       return (sin(z)+.42*sin(2*z)+.24*sin(3*z)+.24*sin(.5*z)+.28*sin(z*1.005))*
-         (.74+.26*Math.exp(-5*t))*Math.min(1,(1-p)*5)
-     },.026)
-     glass(at(i+3),.48,.03,f*2)
-   }
-   // 切分低音与跳弓弦乐，后半段加八度应答。
-   for(const i of [0,3,6,8,11,14]){
-     const f=hz(root+(i===11||i===3?12:0))
-     put(at(i),step*(i%8===6?2:3),i%8===0?.25:.16,(t,p)=>
-       (sin(f*t)+.54*sin(2*f*t)+.23*sin(3*f*t))*Math.exp(-1.85*p),.006)
-   }
-   for(let i=0;i<16;i+=2){
-     const f=hz(chord[[0,1,2,1,0,2,1,2][i/2]])
-     put(at(i),step*2,.086,(t,p)=>{
-       const z=f*t
-       return (sin(z)+.71*sin(1.008*z)+.59*sin(2*z)+.36*sin(3.005*z)+.21*sin(4*z))*(1-p)**1.4
-     },.016)
-     if(rise&&i%4===2)glass(at(i+1),.29,.051,f*2)
-   }
-   for(const i of (fill?[0,6,8]:[0,3,6,8,10,14])){
-     put(at(i),.35,i%8===0?.41:.23,(t,p)=>sin(59*t+2.51*(1-Math.exp(-52*t)))*Math.exp(-5.5*p))
-     wash(at(i),.058,.21,520,2780,(t,p)=>Math.exp(-6*p))
-   }
-   for(const i of (fill?[4,10,12,13,14,15]:[4,12])){
-     wash(at(i),.18,.36,580,5100,(t,p)=>Math.exp(-4.6*p))
-     put(at(i),.19,.21,(t,p)=>sin(t*(206-i*4)+.46*(1-Math.exp(-70*t)))*Math.exp(-5*p))
-   }
-   for(let i=2;i<16;i+=4)wash(at(i),.12,.126,2800,6860,(t,p)=>Math.exp(-5*p))
-   if(!(b%4))wash(at(0),.93,.182,1870,6480,(t,p)=>Math.exp(-4*p))
-   if(fill)wash(at(8),step*8,.21,690,3980,(t,p)=>p*p)
- }
- return mix(.093,.39)
-}
 function soundBank(){
- const bank={tide:song(),battle:battle()}
+ const bank={}
  const fx=(name,len,render,rms=.091,peak=.37)=>{const clip=track(len);render(clip);bank[name]=clip.mix(rms,peak)}
  const notes=(pitches,step,dur)=>({glass})=>pitches.forEach((m,i)=>glass(i*step,dur,1,hz(m)))
+ // 拟声短音。用声带基频的整数倍模拟元音共振，轻微阶梯化保留像素颗粒。
+ // 每人四个不同口型，加上问句上扬、句尾收低两种尾音。
+ const vowels=[
+   [.090,.89,1.07,430,960],[.082,1.17,1.02,620,1720],
+   [.094,.97,.84,710,1220],[.081,1.04,1.22,345,1960],
+   [.135,.94,1.36,555,1510],[.129,1.03,.74,445,1040]
+ ]
+ for(const [actor,pitch,throat,volume] of [['Chi',225,1,.058],['Bo',317,1.13,.053],['Crab',139,.82,.045],['Queen',252,.94,.044]]){
+   vowels.forEach(([len,lo,hi,f1,f2],index)=>{
+     const crab=actor==='Crab',bo=actor==='Bo',queen=actor==='Queen'
+     fx('talk'+actor+index,len,({put,wash})=>{
+       let phase=0
+       const count=Math.min(19,Math.floor(3940/(pitch*Math.max(lo,hi))))
+       const waves=Array.from({length:count},(_,j)=>{
+         const f=(j+1)*pitch*(lo+hi)*.5
+         const resonance=(center,width)=>Math.exp(-(((f-center*throat)/width)**2))
+         return (.6/(j+1)+.94*resonance(f1,196)+.47*resonance(f2,242)+.13*resonance(2700,356))/Math.sqrt(j+1)
+       })
+       wash(0,.022,bo?.27:.17,920,3970,(_,p)=>(1-p)**2)
+       put(.003,len-.003,1,(t,p)=>{
+         const sweep=lo+(hi-lo)*p+.053*sin(.5*p)-.12*Math.exp(-t*190)
+         const f=pitch*sweep*(1+(queen?.038*sin(13*t):crab?.045*sin(41*t):.006*sin(19*t)))
+         phase+=f/RATE
+         let v=0
+         for(let i=0;i<waves.length;i++)v+=sin((i+1)*phase)*waves[i]
+         if(crab)v=v*(.76+.24*sin(phase*.5))+.36*sin(.5*phase)
+         if(bo)v+=.17*sin(phase*2.04)
+         if(queen)v=.67*v+.36*sin(phase*.5)+.18*sin(phase*1.49)
+         const steps=queen?64:bo?19:crab?12:24
+         return Math.round(Math.tanh(v*1.1)*steps)/steps*Math.min(1,(1-p)*2.7)*(.86+.14*sin(p*.82))
+       },.007)
+     },volume*(index===5?.86:1),.225)
+   })
+ }
  fx('start',.69,notes([57,62,69,76],.078,.45))
  fx('click',.108,({glass,chirp})=>{glass(.012,.096,.53,935);chirp(0,.043,1,650,436)},.067,.25)
  for(const [name,len,pitch,end,noise,vol] of [['nail',.125,349,60,520,.072],['rifle',.08,568,206,1120,.06],['spear',.47,1440,125,400,.11],['pop',.29,235,51,330,.075],['hurt',.32,208,56,225,.107]]){
@@ -157,6 +90,31 @@ function soundBank(){
      if(name==='pop')chirp(.08,.18,.42,236,690)
    },vol,.38)
  }
+ // 弹头敲击甲壳，短促的敲击和低沉的水压声先后抵达，连射时不叠尾音。
+ fx('impact',.105,({wash,put})=>{
+   wash(0,.041,1.3,780,3850,(t,p)=>Math.exp(-5*p))
+   put(0,.063,.53,(t,p)=>(sin(672*t)+.44*sin(1146*t)+.22*sin(1760*t))*Math.exp(-5.6*p),.0009)
+   put(.004,.101,.74,(t,p)=>sin(184*t+.86*(1-Math.exp(-212*t)))*Math.exp(-5*p))
+   wash(.008,.08,.94,120,770,(t,p)=>Math.exp(-4*p))
+ },.042,.19)
+ // 暴击时金属外壳共振，高频先退，留一点闷在水下的回响。
+ fx('critical',.23,({wash,put,chirp})=>{
+   // 给同帧的枪响和受击音让出最初的 8 毫秒。
+   wash(.008,.071,1.44,550,4010,(t,p)=>Math.exp(-6*p))
+   chirp(.011,.122,.83,344,111,4.7)
+   for(const [f,v,len] of [[784,.58,.22],[1263,.38,.165],[2098,.23,.11],[3065,.13,.074]]){
+     put(.010,len,v,(t,p)=>sin(f*t+.022*sin(9*t))*Math.exp(-4.6*p),.001)
+   }
+   wash(.037,.168,.67,155,1250,(t,p)=>Math.exp(-4*p))
+ },.063,.30)
+ // 徽章先裂开，再散成大小不一的冰晶。错开受击音的低频撞击。
+ fx('badgeBreak',.33,({wash,put})=>{
+   wash(.012,.062,1.55,950,4740,(t,p)=>Math.exp(-6*p))
+   for(const [at,f,v] of [[.015,898,1],[.032,1465,.68],[.059,1194,.61],[.096,1767,.37],[.123,1106,.38],[.181,1518,.22]]){
+     wash(at,.044,v,1090,3750,(t,p)=>Math.exp(-5*p))
+     put(at,.145,v*.64,(t,p)=>(sin(f*t)+.39*sin(f*1.891*t)*Math.exp(-7*p))*Math.exp(-5*p),.0012)
+   }
+ },.048,.24)
  fx('wave',.65,({chirp,wash})=>{chirp(0,.53,1,329,50,4);chirp(.04,.51,.54,658,103,4);chirp(.13,.52,.37,218,41);wash(.07,.46,.93,78,1750,(t,p)=>Math.sin(Math.PI*p)**2*Math.exp(-3*p))})
  fx('dash',.38,({wash,chirp})=>{wash(0,.38,1.45,306,3850,(t,p)=>Math.sin(Math.PI*p**.5)**2);chirp(.008,.36,.39,159,659,4,.017);chirp(.04,.25,.33,268,59,4,.012)},.078,.33)
  fx('net',.38,({wash,chirp})=>{for(let i=0;i<5;i++){wash(.044*i,.12,1.35,430,4060,(t,p)=>Math.exp(-6*p));chirp(i*.044,.168,.61,460-69*i,137-17*i,5)}})
@@ -172,10 +130,105 @@ function soundBank(){
  fx('sting',.32,({chirp})=>{chirp(0,.24,.84,890,282);chirp(.05,.27,.46,575,162)},.073)
  fx('pickup',.49,notes([64,71,76,81],.059,.31),.08)
  fx('empty',.139,({chirp})=>{chirp(0,.072,1,219,160);chirp(.066,.072,.8,165,100)},.06)
- fx('horn',1.68,({put})=>{for(const [m,v] of [[38,1],[45,.61],[50,.48],[57,.22]]){
-   put(0,1.68,v,(t,p)=>{const x=hz(m)*t+.08*sin(t*1.4)-.26*Math.exp(-18*t);return (sin(x)+.39*sin(x*2.003)+.18*sin(x*3))*Math.min(1,(1-p)*2.32)**2},.086)
- }})
+ // 渡船长鸣。气压升起时音高略抬，松阀后高频先退，留下较暗的岸壁回声。
+ fx('horn',2.76,({put,wash})=>{
+   wash(0,.33,.5,300,2380,t=>Math.exp(-15*t))
+   wash(.05,1.76,.28,135,1350,(t,p)=>Math.sin(Math.PI*p)**.5)
+   for(const [at,gain,bright] of [[.035,1,1],[.187,.36,.64],[.361,.24,.46],[.59,.16,.27],[.83,.095,.18]]){
+     let phase=0
+     put(at,1.93,gain,t=>{
+       const release=Math.max(0,t-1.46)
+       const pressure=(1-Math.exp(-21*t))*Math.exp(-59*release*release)
+       const drift=.56*sin(1.14*t)+.21*sin(4.2*t)+.33*sin(17*t)
+       phase+=(143.4-11*Math.exp(-18*t)-29*release+drift)/RATE
+       const bell=sin(phase)+.83*sin(2*phase+.08)+.61*sin(3*phase+.27+.045*sin(7.1*t))
+         +.45*sin(.5*phase)+.17*sin(2.523*phase)
+       const edge=.42*sin(4*phase-.03)+.23*sin(5*phase+.21)+.16*sin(6*phase)+.1*sin(8*phase)+.07*sin(9*phase)
+       return pressure*(bell+bright*pressure*edge)*(.92+.043*sin(2.1*t)+.038*sin(7.8*t)+.019*sin(23*t))
+     },.026)
+   }
+ },.105,.41)
  fx('lose',1.33,notes([69,65,64,57],.183,.78),.086)
+ // 左右链环交替滑过吊耳，面板落到最低点时收紧，随后轻响一次。
+ fx('chainDrop',.53,({put,wash,chirp})=>{
+   for(const [i,at] of [0,.059,.103,.139,.171,.20,.23,.267,.308,.35,.429].entries()){
+     const f=[734,956,813,1067][i%4],v=i===10?.14:i===9?1:.48+.18*sin(i*.38)
+     wash(at,.04,v,850,4650,(t,p)=>Math.exp(-6*p))
+     for(const m of [1,1.67,2.52])put(at,.1,v/m,(t,p)=>sin(f*m*t)*Math.exp(-(4+m)*p),.001)
+   }
+   chirp(.35,.15,.84,297,130,4)
+   chirp(.429,.098,.14,286,140,5)
+ },.058,.29)
+ // 开闸的泄压气流、气泡与滑轨，末尾门扇退到止挡处。
+ fx('hatchOpen',.5,({put,wash,chirp})=>{
+   wash(0,.32,1.2,690,3740,(t,p)=>Math.exp(-3.8*p))
+   wash(.048,.38,1.4,185,1030,(t,p)=>Math.sin(Math.PI*p)*(.8+.2*sin(30*t)))
+   put(.065,.35,.34,(t,p)=>sin(210*t+.95*sin(3*t))*Math.sin(Math.PI*p))
+   for(const [i,f] of [489,685,544,773].entries())chirp(.035+i*.064,.096,.26,f,f*1.83,4,.005)
+   wash(.398,.066,.85,520,2860,(t,p)=>Math.exp(-5*p))
+   chirp(.398,.102,.56,328,151,4)
+ },.057,.26)
+ // 叶片掠过时发动机谐波和尾流同步起伏，首尾平滑淡入淡出。
+ fx('subEngine',1.45,({put,wash})=>{
+   const surge=(t,p)=>Math.sin(Math.PI*p)**1.3*(.72+.28*sin(11*t-.71*sin(p)))
+   put(0,1.45,.58,(t,p)=>{
+     const z=142*t-6.5*sin(p)+.044*sin(4*t)
+     return surge(t,p)*(.47*sin(z)+sin(2*z)+.36*sin(3*z))
+   })
+   wash(0,1.45,1.52,156,1190,surge)
+   wash(.07,1.38,.39,710,3160,(t,p)=>Math.sin(Math.PI*p)**2)
+ },.053,.22)
+ // 闸门撞合后，锁销再落下。门板与销舌用不同的金属共振频率。
+ fx('gateLock',.62,({put,wash,chirp})=>{
+   for(const [at,f,weight] of [[0,142,1],[.091,436,.43],[.156,304,.70]]){
+     wash(at,.107,1.1*weight,450,3370,(t,p)=>Math.exp(-5*p))
+     chirp(at,.126,.67*weight,f*1.8,f*.44,5)
+     for(const [mode,vol] of [[1,.60],[1.49,.49],[2.68,.32],[4.13,.21]]){
+       put(at,.46,weight*vol,(t,p)=>sin(f*mode*t)*Math.exp(-(4+mode)*p),.001)
+     }
+   }
+   wash(.025,.55,1.25,56,560,(t,p)=>Math.exp(-4*p))
+ },.104,.41)
+ // 甲壳迸裂后压低音高，叠加不规则颤动和能在手机扬声器上听清的泛音。
+ fx('crabRage',1.08,({put,wash,chirp})=>{
+   for(const [at,f] of [[0,946],[.041,583],[.113,778],[.147,402]]){
+     wash(at,.124,1.46,770,4190,(t,p)=>Math.exp(-6*p))
+     chirp(at,.12,.73,f,f*.32,5)
+   }
+   put(.105,.96,.81,(t,p)=>{
+     const z=128*t-28*t*t+.14*sin(6*t)+.041*sin(35*t)
+     const growl=sin(z)+.65*sin(2*z)+.35*sin(3.01*z)+.28*sin(4.99*z)
+     return growl*(.77+.15*sin(21*t)+.08*sin(39*t))*Math.min(1,2.4*(1-p))**2
+   },.075)
+   wash(.08,1,1.3,110,1110,(t,p)=>Math.sin(Math.PI*Math.sqrt(p))**2)
+ },.123,.44)
+ // 钳击以低沉的撞击为主，随后是短促的碎礁声与水下回响。
+ fx('clawHit',.45,({put,wash,chirp})=>{
+   put(0,.44,.85,(t,p)=>{
+     const z=57*t+4.5*(1-Math.exp(-46*t))
+     return (sin(z)+.57*sin(2*z)+.33*sin(3.05*z))*Math.exp(-5*p)
+   })
+   wash(.002,.27,1.28,98,1630,(t,p)=>Math.exp(-4*p))
+   for(const at of [.028,.061,.114])wash(at,.082,.56,470,2980,(t,p)=>Math.exp(-5*p))
+   chirp(.082,.34,.37,195,58,4,.014)
+ },.091,.35)
+ // 引信两次急促金属音，爆炸接低频水压与破碎的气泡声。
+ fx('fuse',.31,({chirp,wash})=>{
+   for(const at of [0,.158]){
+     chirp(at,.093,.82,1260+at*1900,785+at*1600,3)
+     wash(at,.11,.66,1270,3930,(t,p)=>Math.exp(-3*p))
+   }
+ },.075,.29)
+ fx('detonate',.81,({put,wash,chirp})=>{
+   wash(0,.21,1.65,420,3900,(t,p)=>Math.exp(-6*p))
+   chirp(0,.23,1,202,44,5)
+   put(.01,.76,1.24,(t,p)=>{
+     const z=54*t+2.9*(1-Math.exp(-33*t))
+     return (sin(z)+.63*sin(2.07*z)+.31*sin(3.02*z))*Math.exp(-5.4*p)
+   })
+   wash(.018,.75,2.35,60,850,(t,p)=>Math.exp(-4*p))
+   for(const at of [.11,.17,.25,.32,.45])chirp(at,.11,.2,314+at*700,552+at*1230,3)
+ },.126,.45)
  fx('bossCall',1.14,({put,wash,chirp})=>{
    chirp(0,.39,.88,178,49,4)
    wash(.04,.86,1.1,90,1460,(t,p)=>Math.sin(Math.PI*p)**2)

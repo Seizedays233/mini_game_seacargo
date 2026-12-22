@@ -9,16 +9,31 @@ body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 1
 main{position:relative;overflow:hidden}canvas{display:block;outline:none}
 #safe{position:absolute;pointer-events:none;visibility:hidden;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 aside{display:none}#rotate{display:none}
-@media(min-width:930px) and (hover:hover){main{border-radius:18px;box-shadow:0 18px 80px #0017249e}aside{display:block;position:absolute;left:calc(50% + min(26vh,245px) + 35px);max-width:170px;line-height:2.2;font-size:13px;color:#aed1d8}b{display:block;color:#ffcc78;font-size:17px}}
+.keyboard main{border-radius:18px;box-shadow:0 0 0 2px #377288,0 20px 70px #001724aa}
+.keyboard canvas{cursor:crosshair}
+@media(min-width:1024px) and (min-height:460px){
+ .keyboard aside{display:grid;grid-template-columns:auto auto;align-items:center;gap:14px 16px;position:absolute;left:calc(50% + min(27vh,244px) + 26px);padding:20px;border-radius:17px;background:#092b3e;border:1px solid #376479;font-size:14px;color:#c2e2ef}
+ .keyboard aside b{grid-column:span 2;color:#70f3d8;font-size:17px;padding-bottom:12px;border-bottom:1px solid #326073}
+ .keyboard kbd{font:600 13px system-ui,sans-serif;color:#ffdb8c}
+}
 @media(orientation:landscape) and (max-height:500px) and (pointer:coarse){#rotate{position:absolute;inset:0;background:#062638;z-index:10;display:grid;place-content:center;text-align:center;font-size:18px}}
 </style></head>
 <body><div id="safe"></div><main><canvas aria-label="{{GAME_NAME}}。拖动左盘移动，轻推右盘瞄准，推到外圈开火。"></canvas></main>
-<aside><b>港口操作手册</b>WASD　移动<br>拖动右盘　瞄准射击<br>空格　沿枪口方向射击<br>1 至 4　切换武器<br>R　手动换弹<br>Shift　冲刺<br>Esc　暂停</aside><div id="rotate">请将手机竖过来继续投递</div>
+<aside><b>港口操作手册</b>
+<kbd>WASD / 方向键</kbd>移动
+<kbd>鼠标移动</kbd>瞄准
+<kbd>左键</kbd>开火
+<kbd>空格 / Shift / 右键</kbd>冲刺
+<kbd>1 至 4</kbd>切换武器
+<kbd>R</kbd>换弹
+<kbd>M</kbd>地图
+<kbd>Esc</kbd>暂停</aside><div id="rotate">请将手机竖过来继续投递</div>
 <script>
 'use strict';
 /*GAME_BUNDLE*/
+/*DESKTOP*/
 const surface=document.querySelector('canvas')
-let audio,musicNode,musicGain,musicOffset=0,musicStart=0,musicEnabled=false,musicName='tide'
+let audio,musicNode,musicGain,musicOffset=0,musicStart=0,musicEnabled=false,musicName='tide',backgrounded=document.hidden
 const buffers={},activeSounds=new Set(),recent={}
 function clip(key){
  if(buffers[key])return buffers[key]
@@ -29,26 +44,47 @@ function clip(key){
  }
  return buffers[key]=buf
 }
+// 长曲异步解码。并发请求同一首时共享一次解码，完成时重新核对播放状态。
+const decoding=new Set()
+function loadScore(name){
+ if(buffers[name]||decoding.has(name))return
+ decoding.add(name)
+ const raw=atob(musicTracks[name]),bytes=new Uint8Array(raw.length)
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
+ const failed=e=>{if(decoding.delete(name))console.warn('配乐解码失败',name,e)}
+ try{
+   audio.decodeAudioData(bytes.buffer,buffer=>{
+     decoding.delete(name);buffers[name]=buffer
+     if(musicEnabled&&name===musicName&&!document.hidden&&!backgrounded&&!musicNode)music(true)
+   },failed)?.catch(failed)
+ }catch(e){failed(e)}
+}
 function music(enabled,trackName=musicName){
  const changed=trackName!==musicName
  musicName=trackName
  musicEnabled=enabled
- if(!audio)return
+ const play=enabled&&!document.hidden&&!backgrounded
+ if(!audio){
+   // 已登录的玩家可能直接回到主页。能自动播放就直接开始，否则由首个按键或触摸解锁。
+   if(play&&trackName==='harbor')unlock()
+   return
+ }
  try{
-   if(musicNode&&(changed||!enabled||document.hidden)){
+   if(musicNode&&(changed||!play)){
      const now=audio.currentTime,gain=musicGain.gain
      musicOffset=(musicOffset+now-musicStart)%musicNode.buffer.duration
      gain.cancelScheduledValues(now);gain.setValueAtTime(gain.value,now)
-     gain.linearRampToValueAtTime(0,now+.026)
-     musicNode.stop(now+.026);musicNode=musicGain=null
+     gain.linearRampToValueAtTime(0,now+.09)
+     musicNode.stop(now+.09);musicNode=musicGain=null
    }
    if(changed)musicOffset=0
-   if(enabled&&!document.hidden&&!musicNode){
+   if(play&&!musicNode){
+     if(!buffers[musicName])return loadScore(musicName)
      const node=audio.createBufferSource(),gain=audio.createGain()
-     node.buffer=clip(musicName);node.loop=true;node.connect(gain);gain.connect(audio.destination)
+     node.buffer=buffers[musicName];node.loop=true;node.connect(gain);gain.connect(audio.destination)
      node.onended=()=>{node.disconnect();gain.disconnect()}
      musicStart=audio.currentTime
-     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(1,musicStart+.026)
+     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(1,musicStart+(musicName==='harbor'?.28:.065))
      node.start(0,musicOffset);musicNode=node;musicGain=gain
    }
  }catch(e){}
@@ -60,8 +96,14 @@ function unlock(){
    if(musicEnabled&&!musicNode)music(true)
  }catch(e){}
 }
+function wake(){
+ if(!backgrounded||document.hidden)return
+ backgrounded=false
+ if(musicEnabled)unlock()
+}
 function hush(){
- music(false)
+ backgrounded=true
+ music(musicEnabled)
  for(const node of activeSounds){try{node.stop();node.disconnect()}catch(e){}}
  activeSounds.clear()
 }
@@ -79,10 +121,10 @@ function sound(k){
    node.start();activeSounds.add(node)
  }catch(e){}
 }
-// 网页试玩可指定关卡或首领，试玩存档只保留在当前页面。
-const params=new URLSearchParams(location.search),bossPreview=Number(params.get('boss')),previewLevel=[3,5].includes(bossPreview)?bossPreview:Number(params.get('preview'))
-const trial=Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=5?
-  {'harbor-v1-open':4,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
+const params=new URLSearchParams(location.search),input=params.get('input')
+const keyboardInput=input==='mouse'||(input!=='touch'&&matchMedia('(pointer: fine)').matches)
+let desk
+/*ENTRY*/
 // 离线页不依赖资源服务器。优先从内存解码，兼容已运行的旧版扫码服务。
 function image(path,done){
  const mime=path.endsWith('.png')?'image/png':'image/jpeg',data=illustrations[path]
@@ -96,44 +138,82 @@ function image(path,done){
  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i)
  createImageBitmap(new Blob([bytes],{type:mime})).then(done,fallback)
 }
+function deviceRead(k){try{return localStorage.getItem(sandboxKey+k)}catch(_){}}
+function deviceWrite(k,v){try{localStorage.setItem(sandboxKey+k,v);return true}catch(_){return false}}
 const port=requireLocal('./port')(surface,{
+ ...playerOptions,
+ async copyText(text){
+   try{await navigator.clipboard.writeText(text);return true}catch(_){}
+   const field=document.createElement('textarea')
+   field.value=text;field.style.cssText='position:fixed;top:0;left:0;opacity:0'
+   document.body.appendChild(field)
+   try{field.select();return document.execCommand('copy')}catch(_){return false}finally{field.remove()}
+ },
  image,
  layer(width,height){
    const layer=document.createElement('canvas')
    layer.width=width;layer.height=height
    return layer
  },
- bossPreview,tutorial:params.get('tutorial')==='1',
- read(k){if(trial)return trial[k];try{return localStorage.getItem(k)}catch(e){}},
- write(k,v){if(trial){trial[k]=v;return}try{localStorage.setItem(k,v)}catch(e){}},
+ stopHorn(){for(const node of activeSounds)if(node.buffer===buffers.horn)node.stop()},
  vibrate(){try{if(navigator.vibrate)navigator.vibrate(18)}catch(e){}},
+ musicBlocked:()=>musicEnabled&&audio?.state==='suspended',
  sound,music
 })
 function fit(){
  const inset=getComputedStyle(document.getElementById('safe'))
- const h=innerWidth>=930?Math.min(954,innerHeight-24):innerHeight
- const w=Math.min(innerWidth,Math.floor(h*.642),488)
+ if(desk){
+   const [w,h]=desk.size()
+   surface.style.width=w+'px';surface.style.height=h+'px'
+   port.resize(w,h,devicePixelRatio||1)
+   return
+ }
+ const h=desktop?Math.min(900,innerHeight-24,Math.floor(innerWidth*720/390)):innerWidth>=930?Math.min(954,innerHeight-24):innerHeight
+ const w=Math.min(innerWidth,Math.floor(h*(desktop?390/720:.642)),488)
  surface.style.width=w+'px';surface.style.height=h+'px'
  port.resize(w,h,devicePixelRatio||1,parseFloat(inset.paddingTop)||0,parseFloat(inset.paddingBottom)||0)
 }
+/*MOUNT_DESKTOP*/
+if(desktop&&!desk){
+ document.body.classList.add('keyboard')
+ surface.setAttribute('aria-label','{{GAME_NAME}}，WASD 移动，鼠标瞄准，左键开火，空格冲刺')
+}
 fit()
+port.start({query:{relic:params.get('relic')}})
 addEventListener('resize',fit)
-document.addEventListener('visibilitychange',()=>{if(document.hidden){port.pause();hush()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){port.pause();hush()}else wake()})
+addEventListener('focus',wake)
+addEventListener('pageshow',wake)
 addEventListener('blur',()=>{port.pause();hush()})
 addEventListener('pagehide',()=>{port.pause();hush()})
 for(const [evt,op] of [['pointerdown','down'],['pointermove','motion'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
   surface.addEventListener(evt,e=>{
-    if(evt==='pointerdown'){if(e.button!==0)return;unlock();surface.setPointerCapture(e.pointerId)}
+    if(desk&&port.inspect().frozen)return
+    if(evt==='pointerdown'){if(e.button!==0&&!(desktop&&e.button===2))return;unlock();surface.setPointerCapture(e.pointerId)}
     e.preventDefault();const r=surface.getBoundingClientRect()
+    if(desktop&&e.pointerType==='mouse'){
+      // 鼠标有按键处于按下状态时，其余键的按下与抬起都经 pointermove 发送。
+      let action=op
+      if(evt==='pointermove'&&(e.button===0||e.button===2)){
+        const mask=e.button===2?2:1
+        action=(e.buttons&mask)?'down':'up'
+      }
+      if(port.point(action,e.pointerId,e.clientX-r.left,e.clientY-r.top,e.button))return
+      if(action!==op)return
+    }
     port[op](e.pointerId,e.clientX-r.left,e.clientY-r.top,evt==='pointercancel'||evt==='lostpointercapture')
   },{passive:false})
 }
+if(desktop)surface.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')port.point('leave',e.pointerId,0,0,e.button)})
 surface.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false})
 for(const name of ['keydown','keyup'])addEventListener(name,e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.repeat)return
- if(/^(Arrow|Key[WASDR]|ShiftLeft|Space|Escape|Digit[1-4])/.test(e.code)){
-   e.preventDefault();if(name==='keydown')unlock();port.key(e.code,name==='keydown')
+ if(desk&&desk.handle(e,name==='keydown'))return
+ const code=desktop&&e.key==='Shift'?(e.location===2?'ShiftRight':'ShiftLeft'):
+   desktop&&(e.key===' '||e.key==='Spacebar')?'Space':e.code
+ if(/^(Arrow|Key[WASDR]|ShiftLeft|Space|Enter|Escape|Digit[1-4])/.test(code)||desktop&&['KeyM','ShiftRight'].includes(code)){
+   e.preventDefault();if(name==='keydown')unlock();port.key(code,name==='keydown')
  }})
-function frame(t){port.frame(t);requestAnimationFrame(frame)}
+function frame(t){port.frame(t);if(desk)desk.refresh();requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
 </script></body></html>

@@ -20,19 +20,39 @@ for(let i=0;i<5;i++){
   for(const e of armed)if(e.gun===1||e.gun===3)assert(world.sea.locate(e).edge.r>=96)
 }
 for(let k=0;k<4;k++){
-  const {s,e}=scene(k)
-  tick(s,1);assert.equal(e.state,'wind');assert(e.charge>=.7)
-  const angle=e.angle
-  s.pause();tick(s,40);assert.equal(e.wait,e.charge);s.resume()
-  s.move(1,0);tick(s,43);s.move(0,0)
-  const rounds=new Set()
-  for(let i=0;i<122;i++){
-    tick(s,1)
-    for(const u of s.darts){
-      assert.equal(u.a,angle);assert.equal(u.gun,k);rounds.add(u)
+  for(const guard of [false,true]){
+    const {s,e}=scene(k)
+    e.reinforcement=guard
+    const angle=Math.atan2(s.p.y-e.y,s.p.x-e.x)
+    tick(s,1);assert.equal(s.darts.length,1);assert.equal(e.fireFlash,.08)
+    const first=s.darts[0],origin=first.range
+    assert.equal(first.muzzleRange,origin-e.r-16)
+    assert.equal(first.r,[4,4,5,7][k]);assert.equal(first.v,[170,195,230,155][k])
+    const wait=e.wait
+    s.pause();tick(s,40);assert.equal(e.wait,wait);assert.equal(e.fireFlash,.08);s.resume()
+    const shots=[],seen=new Set(),rest=[96,126,147,168][k]+(guard?60:0)
+    const next=rest+(k===1?24:0)
+    s.move(1,0)
+    for(let i=0;i<next;i++){
+      if(i===43)s.move(0,0)
+      if(i)tick(s,1)
+      if(s.darts.includes(first)){
+        const distance=first.v*i/60
+        assert(Math.abs(first.muzzleRange-first.range-(distance-e.r-16))<1e-6)
+        assert(Math.abs(Math.hypot(first.x-e.ox,first.y-e.oy)-distance)<1e-6)
+      }
+      for(const u of s.darts)if(!seen.has(u)){
+        seen.add(u);shots.push(i)
+        assert.equal(u.a,angle);assert.equal(u.gun,k);assert.equal(e.fireFlash,.08)
+        assert.equal(u.damage,(guard?[5,3,8,6]:[7,5,12,9])[k])
+      }
     }
+    assert.deepEqual(shots,k===1?[0,12,24]:[0])
+    assert.equal(s.hits,0);assert.equal(e.fireFlash,0)
+    tick(s,1);assert.equal(s.darts.length,1)
+    assert.equal(s.darts[0].a,Math.atan2(s.p.y-e.y,s.p.x-e.x))
+    assert.notEqual(s.darts[0].a,angle)
   }
-  assert.equal(rounds.size,k===1?3:1);assert.equal(s.hits,0)
   const stand=scene(k).s
   tick(stand,140)
   assert.equal(stand.hits,1)
@@ -54,4 +74,11 @@ for(let k=0;k<4;k++){
   const count=loot.ammo[k]
   tick(loot,25);assert.equal(loot.ammo[k],count);assert.equal(loot.salvaged,1)
 }
-console.log('PASS 4 gun types, encounter placement, warnings, fixed aim, hit, sidestep, cover, loot, ammo and first pickup')
+{
+  const {s,e}=scene(1)
+  tick(s,1);assert.equal(s.darts.length,1)
+  s.walls.push({x:s.p.x-35,y:s.p.y-84,w:70,h:30,k:'cargo'})
+  tick(s,12);assert.equal(e.rounds,0);assert.equal(s.darts.length,1)
+  tick(s,40);assert.equal(s.hits,0);assert.equal(s.darts.length,0)
+}
+console.log('PASS 4 gun types, encounter placement, instant fire, reinforcements, flash, fixed burst aim, cooldown, hit, sidestep, cover, loot, ammo and first pickup')

@@ -37,7 +37,12 @@ assert.equal(harness(q).g.getHint(),null)
 for(let i=0;i<5;i++){
   const s=r.g;s.reset(i)
   s.begin();s.air=30;r.run(1);assert.equal(s.air,100)
-  const a=s.home;s.move(-a.uy,a.ux);r.run(120);assert(Math.hypot(s.p.x-a.x,s.p.y-a.y)<65)
+  const a=s.home
+  if(i===3){
+    r.run(165);assert(!s.dock.aboard);assert(s.p.x<a.x-80)
+    s.move(-a.ux,-a.uy);r.run(54)
+  }
+  s.move(-a.uy,a.ux);r.run(120);assert(Math.hypot(s.p.x-a.x,s.p.y-a.y)<65)
   assert.equal(s.tanks,0);assert.deepEqual(s.ammo,[12,0,0,0])
   if(s.boss)s.boss.state='dead' // 已开闸，从最后 14.1 米测试入舱
   s.p.x=s.goal.x+141*s.goal.ux;s.p.y=s.goal.y+141*s.goal.uy
@@ -56,3 +61,33 @@ assert(u.reloadGun());assert(!u.reloadGun());assert.equal(u.lesson,'loading')
 u.pause();z.run(200);assert.equal(u.reload,1.2)
 u.resume();z.run(72);assert.equal(u.lesson,'drop');assert.equal(u.ammo[0],12)
 console.log('PASS last-round kill, automatic reload, extra practice shot, manual reload and pause')
+// 第一台风扇前拦下正常投递，读完后可直接射击。看过旧的水流短提示也能看到新版图解。
+{
+ const save={'harbor-v1-open':4,'harbor-v1-guide':'off','harbor-v1-intros':14,'harbor-v1-hints':4,'harbor-v1-stamps2':1}
+ const game=harness(save),s=game.g
+ function approach(g,challenge=false){
+   assert(g.reset(2,false,challenge));g.begin()
+   const d=g.sea.data.pumps[0]
+   Object.assign(g.p,g.sea.at(d-320));assert(!g.introduceFan())
+   Object.assign(g.p,g.sea.at(d-270))
+ }
+ const skipped=harness({...save,'harbor-v1-skip':'yes'}).g
+ approach(skipped);assert(!skipped.introduceFan())
+ approach(s,true);assert(!s.introduceFan());assert.equal(s.hints,4)
+ approach(s);s.move(0,-1);assert(!s.introduceFan(()=>false),'短屏中阀门未露出前不触发')
+ assert(s.introduceFan(()=>true));assert.equal(s.mode,'fan')
+ const m=s.pumps[0],snapshot=()=>[s.p.x,s.p.y,s.elapsed,s.air,s.ammo[0],s.fired,s.dashes,m.phase,m.rest]
+ const frozen=snapshot()
+ s.move(1,0);s.aim(0,-1,40);s.dash();game.run(300);assert.deepEqual(snapshot(),frozen)
+ s.understood();assert.equal(s.mode,'play');assert(!s.introduceFan());assert.equal(s.my,0)
+ s.aim(0,-1,40)
+ for(let n=0;n<90&&!m.rest;n++)game.run(1)
+ s.off();assert.equal(m.rest,6);assert.equal(s.fanStop,m.rest)
+ const stopped=m.phase
+ game.run(359);assert.equal(m.phase,stopped)
+ game.run(2);assert.equal(m.rest,0);assert(m.phase>stopped)
+ const after=harness(save).g
+ approach(after);assert(!after.introduceFan())
+ after.reset(4);after.begin();Object.assign(after.p,after.sea.at(after.sea.data.pumps[0]-150));assert(!after.introduceFan())
+ console.log('PASS 风扇首次教学、跳过与挑战隔离、停表、打中停转 6 秒及跨关与重登不重复')
+}

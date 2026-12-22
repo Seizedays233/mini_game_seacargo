@@ -1,13 +1,14 @@
 'use strict'
 // node tools/pressure-check.cjs [每组局数] [种子] [main|shortcut|room|all|boss] [关卡 1–5]
 // all 从起点跑完整航线；boss 单独用第三、五关的战场试玩入口，击败后仍需游进舱。
-const create=require('../minigame/core'),{path,drive,battleFrames}=require('./balance.cjs')
+const create=require('../minigame/core'),{path,drive,battleFrames,seeded}=require('./balance.cjs')
+const {routes:stages}=require('../minigame/voyage')
 const groups=[['正常失误',.10,.12],['频繁失误',.28,.38]]
 function simulate(level,route,seed,hesitation,error){
- const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+ const random=seeded(seed)
  const st={'harbor-v1-open':4,'harbor-v1-guide':'off','harbor-v1-last':level}
  const preview=route==='boss'
- const g=create({read:k=>st[k],write:(k,v)=>st[k]=v,bossPreview:preview?level+1:0})
+ const g=create({random:seeded(seed^0x92dfa1),read:k=>st[k],write:(k,v)=>st[k]=v,bossPreview:preview?level+1:0})
  if(preview){
    if(!g.boss?.active)throw Error('首领试玩入口未开启 '+(level+1))
    g.begin()
@@ -32,7 +33,7 @@ function simulate(level,route,seed,hesitation,error){
      if(frame-battle>g.route.length*5||battle>battleFrames)throw Error('stuck: '+[level+1,route,pt.x,pt.y,g.boss?.state])
      // 每 5 秒有一次随机迟疑，松开双摇杆，场景仍正常运行。
      if(frame%300===0)stop=frame+Math.floor(random()*(300-300*hesitation))
-     if(fighting&&g.boss.state!=='fight')g.tick(1/60)
+     if(fighting&&!g.canFight())g.tick(1/60)
      else if(frame>=stop&&frame<stop+300*hesitation){
        g.move(0,0);g.off();g.tick(1/60)
      }else drive(controls,pt)
@@ -43,7 +44,7 @@ function simulate(level,route,seed,hesitation,error){
    if(g.mode==='lost'||g.mode==='win')break
  }
  if(!['win','lost'].includes(g.mode))throw Error('incomplete route '+[level+1,route,g.mode])
- return {win:g.mode==='win',time:g.elapsed,low,hits:g.hits,tanks:g.tanks,battle:battle/60,bossHits,defeated:g.boss?.state==='dead'}
+ return {win:g.mode==='win',time:g.elapsed,approach:g.approachTime,low,hits:g.hits,tanks:g.tanks,battle:battle/60,bossHits,defeated:g.boss?.state==='dead'}
 }
 function main([n='4',seed='42',route='main',stage='0']){
  const routes=['main','room','shortcut']
@@ -59,6 +60,7 @@ function main([n='4',seed='42',route='main',stage='0']){
      const wins=all.filter(a=>a.win),avg=(a,k)=>a.length?(a.reduce((s,v)=>s+v[k],0)/a.length).toFixed(1):'–'
      const reached=all.filter(a=>a.battle),cleared=reached.filter(a=>a.defeated)
      const result=i===2||i===4?'首领击败/遇到 '+cleared.length+'/'+reached.length+'，战场耗时 '+avg(cleared,'battle')+'s，战斗受击 '+avg(reached,'bossHits'):''
+     if(i===4&&way!=='boss')console.log('首次抵达灯母 '+reached.length+'/'+n+'，平均 '+avg(reached,'approach')+'s，'+stages[i].par+'秒内 '+reached.filter(a=>a.approach!=null&&a.approach<=stages[i].par+1e-8).length+' 局')
      console.log(i+1,way,group,'胜 '+wins.length+'/'+n,Math.round(100*wins.length/n)+'%','用时 '+avg(wins,'time')+'s','最低氧 '+avg(wins,'low')+'%','受击 '+avg(all,'hits'),'拾瓶 '+avg(all,'tanks'),result)
    }
  }

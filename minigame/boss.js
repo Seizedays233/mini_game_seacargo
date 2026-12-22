@@ -1,60 +1,139 @@
 'use strict'
+const crab=require('./crab')
+const queen=require('./queen')
 // 关底场地与最后一段主路共用世界坐标。转阶段、登场和退场都按游戏帧计时。
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const tau=Math.PI*2
-function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect}){
+// 台词使用战斗时钟，每场共用一份不重复的台词池。转段立即让位给固定对白。
+function fixedEnd(b,spans){
+ if(b.phase===1)return spans.enter
+ if(!b.big)return b.rageAt+spans.rage
+ return (b.phaseAt||0)+(b.phase===2?spans.phase2:spans.rage)
+}
+function beamLine(b,key){
+ const chat=b.chat,{spans}=queen
+ // 每句每场最多一次。错过时机不补播，不抢入场、转段或已经说了一半的台词。
+ if(!chat||chat.phase!==b.phase||chat[key]!=null||b.time<fixedEnd(b,spans))return
+ if(chat.id>=0&&b.time-chat.at<spans.banter)return
+ chat[key]=b.time
+ chat.next=Math.max(chat.next,b.time+spans[key]+1.25)
+}
+function chatStep(b,s){
+ const {banter,spans}=b.big?queen:crab
+ const chat=b.chat||(b.chat={pool:banter.map((_,i)=>i)})
+ if(chat.phase!==b.phase){
+   chat.phase=b.phase;chat.id=-1
+   chat.next=fixedEnd(b,spans)+1.6+Math.random()*1.4
+ }
+ if(b.time<chat.next||!chat.pool.length||b.clawTargets.length||b.laneTargets.length||b.after>0)return
+ let pick
+ if(b.big){
+   if(b.flight>0&&b.hazards[0]?.kind==='lane')return
+   // 只在当帧有对应动作时抽取，不用战斗随机源，不改变出招顺序。
+   let n=0
+   for(let i=0;i<chat.pool.length;i++){
+     if(!queen.matches(chat.pool[i],b,s))continue
+     n++
+     if(Math.random()<1/n)pick=i
+   }
+   if(pick==null)return
+ }else{
+   if(b.flight>0)return
+   pick=Math.floor(Math.random()*chat.pool.length)
+ }
+ chat.id=chat.pool.splice(pick,1)[0]
+ chat.at=b.time
+ chat.next=b.time+6.5+Math.random()*2.5
+}
+function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBoss,random}){
  function setup(){
    const big=s.level===4
    if(!big&&s.level!==2){s.boss=null;return}
-   const dir=big?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=big?330:172
+   const dir=big?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=big?3300:2500
    s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:big?68:39,
-     name:big?'深渊灯母':'礁甲钳王',phase:1,hp:max,max,active:false,state:'waiting',
-     progress:0,time:0,clock:0,flash:0,wind:0,bolts:[],hazards:[],serial:0,spawn:1.45,step:0}
+     name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
+     progress:0,time:0,clock:0,flash:0,strike:0,bolts:[],hazards:[],clawTargets:[],laneTargets:[],serial:0,spawn:1.45,recent:[],
+     gate:0,doorTime:0,prep:0,flight:0,after:0,move:'',follow:false}
+   if(!big&&!s.items.some(a=>a.gateSupply))s.items.push({kind:'tank',gateSupply:true,group:-1,x:cx,y:cy+247})
+ }
+ // 只有击败动画锁住操作。进门和转阶段期间仍可移动、开火并造成伤害。
+ function canFight(){
+   const b=s.boss
+   return !b||!b.active||b.state==='fight'||b.state==='shift'
  }
  function cut(b,state,span){
-   b.state=state;b.progress=0;b.span=span;b.wind=0;b.volley=null;b.skill=''
-   b.bolts.length=b.hazards.length=0;s.shots=[];s.darts=[];s.effects=[]
-   s.p.dash=0;s.knock=0;s.noticeTime=0;s.flash=0
-   // 转阶段保留摇杆方向，让玩家不必重新按下。
-   if(state!=='shift')controlsOff()
-   sound(state==='dying'?'bossFall':'bossCall')
+   b.state=state;b.progress=0;b.span=span;b.strike=b.flight=b.after=0;b.volley=null;b.skill='';b.prep=0;b.move='';b.follow=false
+   b.bolts.length=b.hazards.length=b.clawTargets.length=b.laneTargets.length=0;s.darts=[]
+   if(state!=='shift'){
+     s.shots=[];s.effects=[];s.p.dash=s.p.shield=s.p.deflect=0;s.knock=0;s.noticeTime=0;s.flash=0
+     controlsOff()
+   }
+   sound(state==='dying'?'bossFall':state==='shift'&&!b.big?'crabRage':'bossCall')
  }
  function enter(preview=false){
    const b=s.boss
    if(!b||b.state!=='waiting')return
    b.active=true
-   b.route={items:s.items,enemies:s.enemies}
+   // 生成地图和站在门外都不算见过；实际开战时登记。
+   s.account.meetBoss(s.level)
+   s.bossMet[s.level]=true
+   // 单独试打没有经过身后的水道，胜利后不在出口旁突然刷出未交手的巡逻兵。
+   b.route={items:s.items,enemies:preview?[]:s.enemies}
    s.enemies=[];s.items=[]
    const p=s.p
-   Object.assign(p,{x:b.cx,y:b.cy-b.dir*150,face:b.dir*Math.PI/2,angle:b.dir*Math.PI/2,boost:0,inv:0})
-   s.air=100;s.protected=false;s.ammo=s.capacity.slice();s.owned.fill(true);s.weapon=1
-   s.cd.fill(0);s.reload=s.findLeft=s.pickupTime=0;s.lastGun=-1
-   cut(b,'intro',1.85)
-   if(!preview)music()
+   s.protected=false;s.ammo=s.capacity.slice();s.owned.fill(true)
+   s.reload=s.findLeft=s.pickupTime=0;s.lastGun=-1
+   if(preview){
+     Object.assign(p,{x:b.cx,y:b.cy-b.dir*150,face:b.dir*Math.PI/2,angle:b.dir*Math.PI/2,boost:0,inv:0})
+     s.air=100;s.weapon=1;s.cd.fill(0)
+   }
+   // 正常入场只关闭闸门。沿用玩家的位置、朝向、扳机、冲刺和在途子弹。
+   // 航标塔自动补氧，窄峡仍需拾取门前的瓶子。
+   if(b.big)s.air=100
+   b.state='fight';b.progress=1;b.cooldown=b.big?.72:.28
+   s.darts=[];s.noticeTime=0
+   if(!preview){sound('bossCall');music()}
  }
  function hit(n){
    const b=s.boss
-   if(!b||b.state!=='fight'||n<=0)return
-   const floor=b.big?[0,.6,.2,0][b.phase]*b.max:0
-   b.hp=Math.max(floor,b.hp-n);b.flash=.075
-   if(b.hp>floor)return
+   if(!b||!b.active||!canFight()||n<=0)return 0
+   const floor=b.max*(b.big?[0,.6,.2,0][b.phase]:b.phase===1?.4:0)
+   const before=b.hp
+   b.hp=Math.max(floor,b.hp-n)
+   const dealt=before-b.hp
+   b.trailHp=Math.max(before,b.trailHp||0);b.trailTime=.35
+   b.flash=.075
+   if(b.hp>floor)return dealt
    b.flash=0
    if(b.hp===0){
+     // 落点留在战场内，避开邮差当前的位置，战败动画结束后要亲自游近。
+     const side=b.x>b.cx?-1:1,y=b.y-b.dir*75
+     let x=b.x+side*57
+     if(Math.hypot(x-s.p.x,y-s.p.y)<68)x=clamp(b.x-side*65,b.cx-133,b.cx+133)
+     if(b.big){
+       if(!s.queenDrop)b.lampDrop={x,y}
+     }else if(s.crabMail){
+       if(!s.challenge)b.mailTank={kind:'tank',x,y,group:-1}
+     }else b.mailDrop={x,y}
+     recordBoss(Math.max(b.time,1/60))
      s.kills++;s.enemies=[];cut(b,'dying',b.big?2.55:1.95)
    }else{
-     b.phase++;b.step=0
-     cut(b,'shift',1.48)
+     if(b.big)b.phaseAt=b.time
+     else b.rageAt=b.time
+     b.phase++;b.recent.length=0
+     cut(b,'shift',b.big?1.48:1.1)
      // 射线消退，小兵取消冲撞，给下一轮留出反应时间。
      for(const e of s.enemies){e.state='rest';e.wait=1.3}
    }
+   return dealt
  }
  function leave(b){
-   b.active=false;b.state='dead'
+   b.active=false;b.state='dead';b.gate=0;b.release=1
    s.enemies=b.route.enemies;s.items=b.route.items;b.route=null
    s.p.inv=1.2;s.lookX=0;s.lookY=b.dir
-   s.air=Math.min(100,s.air+18)
+   s.air=Math.min(100,s.air+18/s.gear.tank)
    effect('pop',s.p.x,s.p.y,'#7affdf',.5,53)
-   notice('闸门已开，向'+(b.dir>0?'下':'上')+'游往'+s.goal.name,2.8)
+   notice(b.lampDrop?'灯母掉了一盏小夜灯，游近拾取':b.mailDrop?'蟹不让掉了一封信，游近拾取':'闸门已开，向'+(b.dir>0?'下':'上')+'游往'+s.goal.name,2.8)
    music();sound('oxygen')
  }
  function spawn(b){
@@ -70,114 +149,216 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect}){
    effect('pop',bx,by,'#76ffd8',.45,31)
  }
  const attacks={
-   claw:['钳击','碎礁散射','双钳重击','刺环'],
-   one:['扇形弹幕','落雷','星环','触须横扫'],
-   two:['雷幕','交错弹幕','连环落雷','双重星环'],
-   three:['螺旋弹幕','雷狱','追猎','暴雨']
+   claw:[['claw','钳击',.4],['fan','碎礁散射',.36],['double','双钳重击',.5],['ring','刺环',.44]],
+   rage:[['ring','三重刺环',.48],['claw','连环追击',.32],['fan','交错碎礁',.32],['double','双钳震海',.48]],
+   one:[['扇形弹幕',.42],['落雷',.48],['星环',.5],['触须横扫',.72]],
+   two:[['雷幕',.78],['交错弹幕',.44],['连环落雷',.48],['双重星环',.5]],
+   three:[['螺旋弹幕',.52],['雷狱',.8],['追猎',.4],['暴雨',.45]]
  }
- function windup(b){
-   const list=!b.big?attacks.claw:[null,attacks.one,attacks.two,attacks.three][b.phase]
-   b.skill=list[b.step++%list.length]
+ // 每次起手才抽招。排除上一招，压低来回交替的概率，给久未出现的技能更高权重。
+ function choose(b,list){
+   const h=b.recent
+   const weights=list.map((_,i)=>i===h[0]?0:i===h[1]?.45:h.length>=4&&!h.includes(i)?2:1)
+   let roll=random()*weights.reduce((sum,n)=>sum+n,0)
+   const index=weights.findIndex(n=>(roll-=n)<0)
+   h.unshift(index);if(h.length>5)h.pop()
+   return list[index]
+ }
+ function prepare(b){
+   if(b.big){
+     const [skill,span]=choose(b,[null,attacks.one,attacks.two,attacks.three][b.phase])
+     b.move=b.skill=skill;b.prep=b.prepare=span
+     if(skill==='雷幕'||skill==='雷狱'||skill==='触须横扫'){
+       lockLanes(b);beamLine(b,'laser')
+     }
+   }else{
+     const [move,skill,span]=choose(b,b.phase===1?attacks.claw:attacks.rage)
+     b.move=move;b.skill=skill;b.prep=b.prepare=span
+     if(move==='claw'||move==='double')lockClaws(b,false)
+   }
+ }
+ // 粗激光从蓄力第一帧锁定。外侧两束与主束分开，靠墙也有走得出去的空隙。
+ function lockLanes(b){
+   const p=s.p,dx=p.x-b.cx,side=dx>=0?1:-1
+   const lane=(x,w)=>b.laneTargets.push({kind:'lane',x,w,y:p.y})
+   b.travel=b.phase===3?.75:.85
+   if(b.skill==='触须横扫')return lane(p.x,76)
+   lane(p.x,54);lane(b.cx-side*116,54)
+   if(b.skill==='雷狱')lane(b.cx+side*(Math.abs(dx)>88?0:148),48)
+ }
+ function lockClaws(b,second){
+   const p=s.p,dual=b.move==='double'
+   if(second)b.prepare=b.after
+   b.travel=b.phase===2?.76:.85
+   function land(x,y,side,r){
+     b.clawTargets.push({kind:'blast',x,y,r,side,fromX:b.x+side*43,fromY:b.y-12})
+   }
+   land(p.x,p.y,second?1:-1,dual?45:44)
+   if(dual)land(b.cx+(p.x>=b.cx?-1:1)*88,Math.min(b.cy+162,p.y+34),1,43)
+ }
+ function castClaws(b,second=false){
+   b.hazards=b.clawTargets;b.clawTargets=[]
+   b.follow=b.phase===2&&b.move==='claw'&&!second
+   b.after=0;b.flight=1;b.strike=1
+   sound('barrage')
+ }
+ function attackCrab(b){
+   const rage=b.phase===2
+   b.cooldown=(rage?.68:.9)+(random()-.5)*.20
+   if(b.move==='claw'||b.move==='double')return castClaws(b)
+   const angle=Math.atan2(s.p.y-b.y,s.p.x-b.x)
+   b.volley=b.move==='ring'
+     ?{n:11,count:rage?3:1,gap:.34,spin:tau/33,spread:0,ring:true,i:0,angle}
+     :{n:rage?7:5,count:rage?2:1,gap:.35,spin:.14,spread:rage?.28:.31,ring:false,i:0,angle}
+   burst(b)
+ }
+ function attackQueen(b){
    const q=b.skill,p=s.p
-   b.aim=Math.atan2(p.y-b.y,p.x-b.x)
-   b.wind=b.telegraph=([0,.92,.84,.74][b.phase])
+   // 起手占用原有攻击间隔的一部分，为高压阶段留出反击时间。
+   b.cooldown=[0,1.38,1.08,.9][b.phase]+(random()-.5)*.24
    const blast=(x,y,r)=>b.hazards.push({kind:'blast',x,y,r})
-   const lane=(x,w)=>b.hazards.push({kind:'lane',x,w})
-   if(q==='钳击'||q==='落雷')blast(p.x,p.y,44)
-   if(q==='双钳重击'||q==='连环落雷'){
+   if(q==='落雷')blast(p.x,p.y,44)
+   if(q==='连环落雷'){
      blast(p.x,p.y,45)
      blast(b.cx+(p.x>=b.cx?-1:1)*88,p.y-b.dir*34,43)
    }
-   if(q==='触须横扫')lane(p.x,76)
-   if(q==='雷幕'||q==='雷狱'){
-     const sign=p.x>=b.cx?-1:1
-     lane(p.x,54);lane(b.cx+sign*104,54)
-     if(q==='雷狱')lane(b.cx-sign*136,48)
+   if(b.laneTargets.length){b.hazards=b.laneTargets;b.laneTargets=[]}
+   if(b.hazards.length){
+     // 激光沿原预警带推进，落雷只在实际出手时取一次位置。
+     b.strike=1;b.flight=1;b.travel=b.hazards[0].kind==='lane'?(b.phase===3?.75:.85):1.1
+     for(const h of b.hazards){
+       h.fromX=h.x
+       h.fromY=b.cy+(h.y>=b.cy?-1:1)*(b.halfY-16)
+     }
+     sound('barrage')
+     return
    }
-   if(b.hazards.length)b.wind=b.telegraph=b.phase===3 ? .96 : 1.13
+   // 弹数、波数、每波间隔、转角、扇面间距；环形弹按整圆等分。
+   const [n,count,gap,spin,spread]={
+     '扇形弹幕':[7,1,0,0,.24],'星环':[15,1,0,0,0],
+     '交错弹幕':[6,2,.48,.14,.31],'双重星环':[12,2,.55,.26,0],
+     '螺旋弹幕':[6,6,.21,.17,0],'追猎':[3,3,.28,-.16,.34],'暴雨':[9,2,.43,.15,.3]
+   }[q]
+   b.volley={n,count,gap,spin,spread,ring:!spread,i:0,angle:Math.atan2(p.y-b.y,p.x-b.x)}
+   burst(b)
  }
+ function damage(b){return b.big?[0,8,11,14][b.phase]:b.phase===2?10:7}
  function bolt(b,a,speed){
    const vx=Math.cos(a),vy=Math.sin(a)
-   b.bolts.push({x:b.x+vx*b.r*.77,y:b.y+vy*b.r*.77,vx:vx*speed,vy:vy*speed,r:b.phase===3?5.5:5})
+   b.bolts.push({x:b.x+vx*b.r*.77,y:b.y+vy*b.r*.77,vx:vx*speed,vy:vy*speed,r:b.phase===3?5.5:5,move:b.move,wave:b.volley.i-1})
  }
  function burst(b){
-   const v=b.volley,i=v.i++,a=b.aim,phase=b.phase
-   const speed=b.big?[0,122,143,161][phase]:119
+   const v=b.volley,i=v.i++,a=v.angle,phase=b.phase
+   b.strike=1
+   const speed=b.big?[0,114,130,146][phase]:phase===2?144:119
    if(v.ring){
      for(let j=0;j<v.n;j++)bolt(b,a+j*tau/v.n+i*v.spin,speed*.83)
    }else{
      for(let j=0;j<v.n;j++)bolt(b,a+(j-(v.n-1)/2)*v.spread+i*v.spin,speed)
    }
-   if(i===0||v.gap>=.35)sound('barrage')
+   if(!b.big||i===0||v.gap>=.35)sound('barrage')
    if(v.i===v.count)b.volley=null
    else v.wait=v.gap
  }
- function release(b){
-   const damage=b.big?[0,8,11,14][b.phase]:7
-   if(b.hazards.length){
-     for(const h of b.hazards){
-       const p=s.p
-       if(h.kind==='lane'?Math.abs(p.x-h.x)<h.w/2+p.r:dist(h,p)<h.r+p.r)hurt(damage+3)
+ function impact(b){
+   let inBeam=false
+   for(const h of b.hazards){
+     const p=s.p
+     if(h.kind==='lane'?Math.abs(p.x-h.x)<h.w/2+p.r:dist(h,p)<h.r+p.r){
+       if(h.kind==='lane')inBeam=true
+       hurt(damage(b)+3)
      }
-     b.after=.32;sound('barrage')
-   }else{
-     // 弹数、波数、每波间隔、转角、扇面间距；环形弹按整圆等分。
-     const [n,count,gap,spin,spread]={
-       '碎礁散射':[5,1,0,0,.31],'刺环':[11,1,0,0,0],
-       '扇形弹幕':[7,1,0,0,.24],'星环':[15,1,0,0,0],
-       '交错弹幕':[6,2,.48,.14,.31],'双重星环':[12,2,.55,.26,0],
-       '螺旋弹幕':[6,6,.21,.17,0],'追猎':[3,3,.28,-.16,.34],'暴雨':[9,2,.43,.15,.3]
-     }[b.skill]
-     b.volley={n,count,gap,spin,spread,ring:!spread,i:0};burst(b)
+     if(!b.big&&b.phase===2&&b.move==='double'){
+       // 两处重击各向外震出六枚碎片，彼此错开半个扇区。
+       for(let i=0;i<6;i++){
+         const a=tau*(i+(h.side>0?.5:0))/6
+         b.bolts.push({x:h.x,y:h.y,vx:112*Math.cos(a),vy:112*Math.sin(a),r:5,move:'double',wave:0})
+       }
+     }
    }
-   b.cooldown=b.big?[0,1.83,1.53,1.35][b.phase]:1.94
+   // 冲刺或受击保护可能免伤，只有离开全部光带才算激光落空。
+   if(!inBeam&&b.big&&b.hazards[0]?.kind==='lane')beamLine(b,'miss')
+   b.after=.32;sound(b.big?'barrage':'clawHit')
+   // 第一钳的余波和第二钳的预警同时显示，不额外延长连击间隔。
+   if(b.follow)lockClaws(b,true)
  }
  function step(dt){
    const b=s.boss
    b.clock+=dt
+   if(b.state!=='dying'){
+     const wasOpen=b.gate<1
+     b.doorTime+=dt
+     const q=clamp(b.doorTime/.72,0,1)
+     b.gate=q*q*(3-2*q)
+     if(wasOpen&&b.gate>=1)sound('gateLock')
+   }
+   if(canFight())b.time+=dt
+   b.flash=Math.max(0,b.flash-dt)
+   if(b.comboLeft)b.comboLeft=Math.max(0,b.comboLeft-dt)
+   // 以游戏时钟追上当前血量，连发时从上帧可见的余量续接，暂停时冻结。
+   if(b.trailTime>0){
+     const left=Math.max(0,b.trailTime-dt)
+     b.trailHp=b.hp+(b.trailHp-b.hp)*left/b.trailTime
+     b.trailTime=left
+   }
    if(b.state!=='fight'){
+     const shifting=b.state==='shift'
+     if(shifting)separate(b,false)
      b.progress=Math.min(1,b.progress+dt/b.span)
+     if(b.state==='dying'){
+       const q=clamp((b.progress-.57)/.4,0,1)
+       b.gate=1-q*q*(3-2*q)
+     }
      if(b.progress>=1-1e-8){
        if(b.state==='dying')leave(b)
        else{
-         b.state='fight';b.cooldown=.72;b.progress=1;s.p.inv=.85
+         b.state='fight';b.cooldown=b.big?.72:.14;b.progress=1;s.p.inv=Math.max(s.p.inv,.85)
          b.spawn=Math.min(b.spawn,1.5)
        }
      }
-     return false
+     return shifting
    }
-   b.time+=dt;b.flash=Math.max(0,b.flash-dt)
+   b.strike=Math.max(0,b.strike-dt/.28)
    if(b.after>0){b.after-=dt;if(b.after<=0)b.hazards.length=0}
    if(b.spawn>1&&b.spawn-dt<=1)b.side=s.p.x>b.cx?-1:1
    if((b.spawn-=dt)<=0){
      spawn(b)
-     b.spawn=b.big?[0,3.55,3.15,2.85][b.phase]:4.1
+     b.spawn=b.big?[0,3.9,3.55,3.2][b.phase]:b.phase===2?3.45:4.1
    }
-   if(b.wind>0){
-     b.wind=Math.max(0,b.wind-dt)
-     if(!b.wind)release(b)
+   if(b.prep>0){
+     b.prep-=dt
+     if(b.prep<1e-8){b.prep=0;if(b.big)attackQueen(b);else attackCrab(b)}
+   }else if(b.follow&&!b.flight){
+     if(b.after<=0)castClaws(b,true)
+   }else if(b.flight>0){
+     b.flight=Math.max(0,b.flight-dt/b.travel)
+     if(b.flight<1e-8){b.flight=0;impact(b)}
    }else if(b.volley){
      if((b.volley.wait-=dt)<=0)burst(b)
    }else{
-     b.motion=(b.motion||0)+dt*(b.big ? .83 : 1.23)
+     b.motion=(b.motion||0)+dt*(b.big?.83:b.phase===2?1.7:1.23)
      b.x=b.cx+Math.sin(b.motion)*(b.big?53:93)
      b.y=b.cy+b.dir*(96+Math.sin(b.motion*1.78)*13)
-     if((b.cooldown-=dt)<=0)windup(b)
+     if((b.cooldown-=dt)<=1e-8)prepare(b)
    }
    for(const u of b.bolts){
      u.x+=dt*u.vx;u.y+=dt*u.vy
-     if(dist(u,s.p)<s.p.r+u.r){hurt(b.big?[0,8,11,14][b.phase]:7);u.done=true}
+     if(dist(u,s.p)<s.bulletRadius+u.r){hurt(damage(b));u.done=true}
    }
    b.bolts=b.bolts.filter(u=>!u.done&&Math.abs(u.x-b.cx)<b.halfX&&Math.abs(u.y-b.cy)<b.halfY)
+   chatStep(b,s)
+   separate(b,true)
+   return true
+ }
+ function separate(b,contactDamage){
    const p=s.p,d=dist(p,b),radius=b.r+p.r
    if(d<radius){
-     hurt(b.big?8+b.phase*3:9)
+     if(contactDamage)hurt(b.big?8+b.phase*3:damage(b)+2)
      const a=Math.atan2(p.y-b.y,p.x-b.x)
      p.x=clamp(b.x+Math.cos(a)*radius,b.cx-b.halfX+p.r,b.cx+b.halfX-p.r)
      p.y=clamp(b.y+Math.sin(a)*radius,b.cy-b.halfY+p.r,b.cy+b.halfY-p.r)
    }
-   return true
  }
- return {setup,enter,step,hit}
+ return {setup,enter,step,hit,canFight}
 }
 module.exports=createEncounter

@@ -32,6 +32,14 @@ module.exports=function createExploration(s,load,save){
      }
    }
  }
+ // 合并其他设备已探索的区段，同时保留当前航程中还没写盘的足迹。
+ function importSurvey(){
+   const raw=load(key)
+   if(typeof raw!=='string'||!raw.startsWith(layout)||raw.length!==layout.length+count)return
+   let changed=false
+   for(let i=0;i<count;i++)if(raw[layout.length+i]==='1'&&bits[i]==='0'){bits[i]='1';changed=true}
+   if(changed)rebuild()
+ }
  function flush(){
    if(!dirty)return
    save(key,layout+bits.join(''));last=s.clock;dirty=false
@@ -63,5 +71,5 @@ module.exports=function createExploration(s,load,save){
    if(changed){dirty=true;rebuild()}
  }
  rebuild();visit()
- return {segments,visit,flush,percent:()=>Math.min(100,Math.floor(100*known/total+1e-6))}
+ return {segments,visit,flush,importSurvey,percent:()=>Math.min(100,Math.floor(100*known/total+1e-6))}
 }

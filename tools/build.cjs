@@ -3,6 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const base=path.resolve(__dirname,'..'),game=path.join(base,'minigame'),dir=path.join(base,'试玩')
 const {RATE,soundBank}=require('./score.cjs')
 const brand=require('../minigame/brand')
+fs.copyFileSync(path.join(game,'archive.js'),path.join(base,'cloudfunctions/harbor/archive.js'))
+fs.copyFileSync(path.join(game,'clear-record.js'),path.join(base,'cloudfunctions/harbor/clear-record.js'))
 const tones={},bank=soundBank()
 fs.mkdirSync(dir,{recursive:true});fs.mkdirSync(path.join(game,'audio'),{recursive:true})
 for(const [key,wav] of Object.entries(bank)){
@@ -11,18 +13,33 @@ for(const [key,wav] of Object.entries(bank)){
 }
 console.log('Audio:',Object.keys(tones).length,'tracks',Object.values(bank).reduce((n,w)=>n+w.length,0),'bytes')
 if(process.argv.includes('--audio-only'))process.exit(0)
-let js='const tones='+JSON.stringify(tones)+',pcmRate='+RATE+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
+const musicTracks=Object.fromEntries(['harbor','tide','battle'].map(k=>[k,fs.readFileSync(path.join(game,'audio',k+'.mp3')).toString('base64')]))
+let js='const musicTracks='+JSON.stringify(musicTracks)+',tones='+JSON.stringify(tones)+',pcmRate='+RATE+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
 const illustrations={}
 for(const file of Object.values(brand.files))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'
-for(const id of ['channels','voyage','collection','sonic','exploration','armed','boss','core','reef','sprites','guidance','seascape','cabin','pilot','transit','boss-art','boss-view','collection-view','brand','port']){
+for(const id of ['voice','brand','crab','queen','channels','voyage','collection','sonic','exploration','armed','boss','docking','product','archive','workshop','identity','clear-record','clear-log','profile','powder','explosives','powder-art','oxygen','rescue-snapshot','rescue','impact','core','reef','sprites','guidance','seascape','cabin','submarine','pilot','transit','boss-art','crab-file','enemy-file','crab-mail','boss-view','collection-view','controls','cabinet','relic-share','equipment-art','handbook','settings','hit-view','harbor-ui','lobby','port']){
  const code=fs.readFileSync(path.join(game,id+'.js'),'utf8')
  if(!/module\.exports\s*=/.test(code))throw new Error('Missing export in '+id)
  js+="localModules['./"+id+"']=(function(module,require){\n"+code+"\nreturn module.exports;})({},requireLocal);\n"
 }
-const html=fs.readFileSync(path.join(__dirname,'player.html'),'utf8').replaceAll('{{GAME_NAME}}',brand.name).replace('/*GAME_BUNDLE*/',()=>js).replace(/\r\n/g,'\n')
-new vm.Script(html.split('<script>')[1].split('</script>')[0])
-// Pages 与本地离线页使用同一份完整游戏，保留原文件路径以延续本地进度。
-fs.writeFileSync(path.join(base,'index.html'),html)
+const template=fs.readFileSync(path.join(__dirname,'player.html'),'utf8').replaceAll('{{GAME_NAME}}',brand.name)
+function bundle(local){
+ const source=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
+ const html=template.replace('/*ENTRY*/',()=>source(local?'preview.js':'pages.js'))
+   .replace('/*DESKTOP*/',()=>local?source('desktop.js'):'')
+   .replace('/*MOUNT_DESKTOP*/',local?'if(desktopTools)desk=createDesktop(port,surface,fit,illustrations,unlock)':'')
+   .replace('/*GAME_BUNDLE*/',()=>js).replace(/\r\n/g,'\n')
+ new vm.Script(html.split('<script>')[1].split('</script>')[0])
+ return html
+}
+const web=bundle(false),html=bundle(true)
+if(/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:boss|preview|upgrades|practice|tutorial)['"]\)/.test(web))throw Error('Local test mode included in Pages')
+fs.writeFileSync(path.join(base,'index.html'),web)
 fs.writeFileSync(path.join(dir,'深海急送_Demo.html'),html)
-console.log('Built index.html and offline demo:',Buffer.byteLength(html),'bytes')
+let desktop=html.replace('false/*OFFLINE_DESKTOP*/','true')
+// 本机可选的升级测试工具只修改离线电脑版，不参与 Pages 打包。
+if(fs.existsSync(path.join(__dirname,'upgrade-lab.cjs')))desktop=require('./upgrade-lab.cjs')(desktop)
+new vm.Script(desktop.split('<script>')[1].split('</script>')[0])
+fs.writeFileSync(path.join(dir,'一口气送到_电脑版.html'),desktop)
+console.log('Built index.html:',Buffer.byteLength(web),'bytes')

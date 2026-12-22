@@ -7,7 +7,7 @@ async function main(){
  const src=fs.readFileSync(file,'utf8')
   .replaceAll('requestAnimationFrame(frame)','void 0')
   .replace('return {resize,frame,down','window.bench={s,draw};return {resize,frame,down')
-  .replace("previewLevel=Number(params.get('preview'))","previewLevel=3")
+  .replace("new URLSearchParams(location.search)","new URLSearchParams('preview=3')")
  const b=await chromium.launch({headless:true,channel:'chrome'})
  try{
   const p=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true})

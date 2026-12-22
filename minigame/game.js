@@ -1,5 +1,5 @@
 'use strict'
-// 微信小游戏入口。无需 DOM，无网络请求，不调用生产广告。
+// 微信小游戏入口。正式服务需在 product.js 和 reward.js 中单独配置。
 const createPort=require('./port')
 const canvas=wx.createCanvas()
 let track=null,musicName='tide',hidden=false,unlocked=false,wantMusic=false,playing=false
@@ -10,7 +10,7 @@ function channel(k,loop=false){
  try{
    try{a=loop?wx.createInnerAudioContext():wx.createInnerAudioContext({useWebAudioImplement:true})}
    catch(e){a=wx.createInnerAudioContext()}
-   a.loop=loop;a.src='audio/'+k+'.wav';return a
+   a.loop=loop;a.src='audio/'+k+(loop?'.mp3':'.wav');return a
  }catch(e){if(a&&a.destroy)a.destroy();return null}
 }
 function music(enabled,trackName=musicName){
@@ -21,7 +21,7 @@ function music(enabled,trackName=musicName){
    if(old){try{old.stop()}catch(e){}try{old.destroy()}catch(e){}}
  }
  try{
-   if(!enabled||hidden||!unlocked){
+   if(!enabled||hidden||(!unlocked&&musicName!=='harbor')){
      if(track&&playing)track.pause()
      playing=false
    }else if(!playing){
@@ -52,7 +52,18 @@ function sound(k){
    if(a){effects.set(k,a);a.play()}
  }catch(e){}
 }
+const input=require('./wechat-input').createInput(wx,()=>{
+ unlocked=true
+ if(wantMusic&&!playing)music(true)
+})
 const env={
+ wx,lobby:true,desktop:input.desktop,
+ copyText(text){
+   return new Promise(resolve=>{
+     if(!wx.setClipboardData)return resolve(false)
+     wx.setClipboardData({data:text,success:()=>resolve(true),fail:()=>resolve(false)})
+   })
+ },
  layer(width,height){
    if(wx.createOffscreenCanvas){
      try{return wx.createOffscreenCanvas({type:'2d',width,height})}catch(e){}
@@ -67,29 +78,19 @@ const env={
    img.src=path
  },
  read(k){try{return wx.getStorageSync(k)}catch(e){}},
- write(k,v){try{wx.setStorageSync(k,v)}catch(e){}},
+ write(k,v){try{wx.setStorageSync(k,v);return true}catch(e){return false}},
  vibrate(){if(wx.vibrateShort)wx.vibrateShort({type:'light',fail(){}})},
+ stopHorn(){try{effects.get('horn')?.stop()}catch(e){}},
  sound,music,reward:require('./reward')(wx)
 }
 const port=createPort(canvas,env)
-function layout(){
- const v=wx.getWindowInfo?wx.getWindowInfo():wx.getSystemInfoSync()
- const w=v.windowWidth,h=v.windowHeight,sa=v.safeArea||{}
- let t=sa.top||0
- try{const a=wx.getMenuButtonBoundingClientRect();if(a&&a.bottom>0&&a.bottom<h/4)t=Math.max(a.bottom,t)}catch(e){}
- port.resize(w,h,v.pixelRatio,t,Math.max(0,h-(sa.bottom||h)))
-}
-layout()
-function bind(fn,method,cancel=false){
- fn(e=>{if(method==='down'&&!unlocked){unlocked=true;if(wantMusic)music(true)}
-   const a=e.changedTouches||e.touches||[]
-   for(let i=0;i<a.length;i++){const q=a[i];port[method](q.identifier,q.clientX==null?q.pageX:q.clientX,q.clientY==null?q.pageY:q.clientY,cancel)}
- })
-}
-bind(wx.onTouchStart,'down');bind(wx.onTouchMove,'motion');bind(wx.onTouchEnd,'up');bind(wx.onTouchCancel,'up',true)
-if(wx.onWindowResize)wx.onWindowResize(layout)
-
-wx.onHide(()=>{hidden=true;port.pause();music(false);for(const a of effects.values()){try{a.stop()}catch(e){}}})
-wx.onShow(()=>{hidden=false})
+input.connect(port)
+wx.onHide(()=>{hidden=true;input.hide();music(wantMusic);for(const a of effects.values()){try{a.stop()}catch(e){}}})
+const starting=port.start(wx.getLaunchOptionsSync?wx.getLaunchOptionsSync():{})
+wx.onShow(options=>{
+ hidden=false;input.show()
+ if(wantMusic)music(true)
+ starting.then(()=>port.enter(options))
+})
 function frame(){if(!hidden)port.frame(Date.now());requestAnimationFrame(frame)}
 requestAnimationFrame(frame)

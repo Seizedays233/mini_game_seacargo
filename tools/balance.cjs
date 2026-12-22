@@ -1,7 +1,17 @@
 'use strict'
 const assert=require('node:assert/strict'),create=require('../minigame/core')
 const {base}=require('../minigame/channels')
+// 仅用于回放测试。正常游戏由引擎在每次起手时独立抽取技能。
+function seeded(seed){
+ return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+}
 const battleFrames=300*60 // 失误频繁、耗尽特殊弹药后给铆钉枪留出装填时间。
+// 需要在水道中设置起点的独立试验，先正常经过停靠与出舱。
+function startDive(g){
+ g.begin()
+ for(let i=0;i<180&&g.dock.aboard;i++)g.tick(1/60)
+ assert(!g.dock.aboard,'潜艇未完成出舱')
+}
 function path(g,alt=false,rooms=false){
  if(!g.sea)return [g.goal]
  const {main,cuts,branches}=g.sea,r=[]
@@ -27,7 +37,7 @@ function path(g,alt=false,rooms=false){
  return r
 }
 // 每五次开火有一次瞄偏，手动点射、切枪，按实际碰撞走完主路、支路和捷径。
-function drive(g,target){
+function drive(g,target,dodge=true){
  const p=g.p
  if(g.mode==='weapon')g.understood()
  const boss=g.boss
@@ -36,9 +46,9 @@ function drive(g,target){
  const useful=o=>o.kind==='gun'&&o.dropped&&!o.gone&&!o.hidden&&
    (o.gun!==0||!g.weapon)&&g.capacity[o.gun]-g.ammo[o.gun]>=[6,20,2,2][o.gun]
  if(boss&&boss.active){
-   if(boss.state!=='fight'||p.dash)return g.tick(1/60)
+   if(!g.canFight()||p.dash)return g.tick(1/60)
    const short=g.ammo[1]<40&&g.ammo[2]<3
-   // 每 1/6 秒调整一次走位，在场地下半部或上半部横游，见到预警先让开。
+   // 每 1/6 秒调整一次走位，在场地下半部或上半部横游，看到袭来的钳击和落雷就让开。
    if(Math.round(boss.time*60)%10===0||!g.mx&&!g.my){
      const {cx,cy,dir,halfX,halfY}=boss,dx=p.x-cx
      let side=dx>halfX-50?-1:dx<50-halfX?1:Math.sign(g.mx)||1
@@ -47,7 +57,7 @@ function drive(g,target){
      const gun=nearest(g.items.filter(useful))
      const drop=air&&(g.air<50||!short)?air:gun||air
      if(drop&&dist(drop)>85){x=drop.x;y=drop.y}
-     for(const h of boss.hazards){
+     for(const h of boss.clawTargets.length?boss.clawTargets:boss.laneTargets.length?boss.laneTargets:boss.hazards){
        if(h.kind==='lane'&&Math.abs(p.x-h.x)<h.w/2+p.r+12){
          side=Math.abs(h.x-cx)+h.w/2+2*p.r>=halfX?Math.sign(cx-h.x):Math.sign(p.x-h.x)||side
          x=p.x+side*100;y=p.y
@@ -59,7 +69,7 @@ function drive(g,target){
      }
      g.move(x-p.x,y-p.y)
      // 只在实弹逼近且前方有冲刺空间时按冲刺，保留转向间隙和冷却。
-     if(!p.inv&&!p.boost&&g.air>10&&Math.abs(dx+g.mx*110)<halfX-15&&Math.abs(p.y-cy+g.my*110)<halfY-15&&
+     if(!g.immunity()&&!p.boost&&g.air>10&&Math.abs(dx+g.mx*110)<halfX-15&&Math.abs(p.y-cy+g.my*110)<halfY-15&&
        boss.bolts.some(a=>Math.hypot(a.x+a.vx*.18-p.x,a.y+a.vy*.18-p.y)<a.r+p.r+7))g.dash()
    }
    if(!p.dash){
@@ -91,6 +101,18 @@ function drive(g,target){
  }
  g.move(target.x-p.x,target.y-p.y)
  if(b&&!p.boost&&(b.x-p.x)*g.mx+(b.y-p.y)*g.my>0)g.dash()
+ // 只根据已经飞出的子弹侧移，让出弹道后沿原路前进。可关闭闪避，对照直游受击。
+ if(dodge&&!b&&!g.immunity()&&len>10){
+   for(const a of g.darts){
+     const x=p.x-a.x,y=p.y-a.y,v=a.v||(a.burst?200:178)
+     const vx=Math.cos(a.a)*v-96*g.mx,vy=Math.sin(a.a)*v-96*g.my
+     const t=(x*vx+y*vy)/(vx*vx+vy*vy)
+     if(t<=0||t>.42||Math.hypot(x-vx*t,y-vy*t)>p.r+a.r+4)continue
+     const sign=x*vy-y*vx>0?1:-1
+     g.move(.5*g.mx+sign*vy/v,.5*g.my-sign*vx/v)
+     break
+   }
+ }
  if(!p.dash){
    if(g.pickupTime>2.9&&g.lastGun>0&&g.lastGun!==g.weapon&&g.ammo[g.lastGun]){g.off();g.choose(g.lastGun)}
    const e=nearest(g.enemies.concat(g.pumps.filter(m=>!m.rest)).filter(a=>
@@ -109,7 +131,7 @@ function drive(g,target){
 }
 function go(level,alt,rooms){
  const st={'harbor-v1-open':4,'harbor-v1-guide':'off'}
- const g=create({read:k=>st[k],write:(k,v)=>st[k]=v});g.reset(level)
+ const g=create({read:k=>st[k],write:(k,v)=>st[k]=v,random:seeded(42)});g.reset(level)
  const log=[],seen=new Set(),phases=new Set()
  const boxes=new Set(g.items.filter(o=>o.kind==='gun'&&!o.dropped))
  let lo=100,travel=0,battle=0,bossHits=0,bossDrops=0,bossGuns=0
@@ -123,7 +145,7 @@ function go(level,alt,rooms){
        if(g.boss.state==='fight')phases.add(g.boss.phase)
      }else j++
      if(battle>battleFrames||j>1500)throw Error('stuck in '+level+' near '+JSON.stringify([g.p,pt,g.nav().d,g.mode,g.boss?.state]))
-     drive(g,pt)
+     drive(g,rooms&&g.boss?.state==='dead'&&g.boss.mailDrop||pt)
      if(fighting){bossHits+=g.hits-hits;bossDrops+=g.bubbles-bubbles;bossGuns+=g.salvaged-salvaged}
      travel+=Math.hypot(g.p.x-x,g.p.y-y)
      if(g.mode==='weapon'){assert(!seen.has(g.lastGun));seen.add(g.lastGun)}
@@ -138,17 +160,22 @@ function go(level,alt,rooms){
  console.log(level+1,alt?'shortcut':rooms?'room':'main',g.mode,g.elapsed.toFixed(1),'low',lo.toFixed(1),'hits',g.hits,'kills',g.kills,'nets',g.nets,'bubbles',g.bubbles,'tanks',g.tanks,'salvaged',g.salvaged,'box ammo',log.map(u=>[u.k,u.ammo]),...stats)
  assert.equal(g.mode,'win')
  if(level===2||level===4){
-   assert.deepEqual([...phases],level===4?[1,2,3]:[1],'skipped boss phase')
+   assert.deepEqual([...phases],level===4?[1,2,3]:[1,2],'skipped boss phase')
    assert.equal(g.boss.state,'dead')
+ }
+ if(!alt&&!rooms&&level>=3){
+   const seconds=g.route.parAtBoss?g.approachTime:g.elapsed
+   assert(seconds>0&&seconds<=g.route.par, '主路超过限时目标 '+seconds)
  }
  assert.equal(g.air,100)
  assert(log.length>0&&log.every(u=>u.ammo>0))
  if(level&&!alt)assert.equal(g.nets,0)
  if(alt)assert.equal(g.nets,alt===true?g.sea.cuts.length:1)
  if(rooms||!level){
-   assert.equal(g.progress().found,g.relics.length)
+   assert.equal(g.progress().found,g.progress().total)
    const read=create({read:k=>st[k],write(){}});read.reset(level)
    assert(read.relics.every(k=>k.gone))
+   assert.equal(read.progress().found,g.progress().total)
  }
  return g.elapsed
 }
@@ -161,4 +188,4 @@ if(require.main===module){
    }
  }
 }
-module.exports={drive,path,battleFrames}
+module.exports={drive,path,battleFrames,startDive,seeded}

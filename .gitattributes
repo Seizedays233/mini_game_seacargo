@@ -3,5 +3,6 @@
 *.jpg binary
 *.png binary
 *.wav binary
+*.mp3 binary
 *.pdf binary
 /index.html text eol=lf linguist-generated=true

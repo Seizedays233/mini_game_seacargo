@@ -1,7 +1,7 @@
 'use strict'
 // 只提供一份打包好的试玩页，不开放文件目录，不连接外网。
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),z=require('node:zlib')
-const dir=path.resolve(__dirname,'../试玩'),demo=path.resolve(__dirname,'../index.html'),qrPath=path.join(dir,'手机扫码试玩.png')
+const dir=path.resolve(__dirname,'../试玩'),demo=path.resolve(__dirname,'../试玩/深海急送_Demo.html'),qrPath=path.join(dir,'手机扫码试玩.png')
 fs.mkdirSync(dir,{recursive:true})
 const requestStop=path.join(dir,'.stop-preview')
 if(process.argv[2]==='stop'){fs.writeFileSync(requestStop,String(Date.now()));console.log('Stop signal sent.');process.exit(0)}

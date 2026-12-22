@@ -1,0 +1,126 @@
+'use strict'
+// 客户端、离线试玩和云函数共用同一份档案合并逻辑。只拷贝约定字段，不保留传入对象的引用。
+const slots=['left','right','gun0','gun1','gun2','gun3','dash','reload']
+// 只有沿途藏品可按位合并。第 1-3 关第 4 位单独由有效的拾信记录生成。
+const masks=[1,3,7,7,7],crabMailBit=8
+const record=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{}
+const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:0
+const seconds=v=>Number.isFinite(v)&&v>0&&v<=86400?v:0
+const fastest=(a,b)=>a&&b?Math.min(a,b):a||b
+
+function controls(v){
+ if(!v||v.v!==1||!v.points)return null
+ const points={}
+ for(const name of slots){
+   const p=v.points[name]
+   if(!Array.isArray(p)||p.length!==2||!p.every(n=>Number.isFinite(n)&&n>=0&&n<=1))return null
+   points[name]=[p[0],p[1]]
+ }
+ return {v:1,points}
+}
+function settings(source){
+ const layout=controls(source.layout)
+ // 只有显式保存 null 才表示恢复默认。坏数据或旧版无布局数据不能覆盖有效布局。
+ const layoutAt=layout||source.layout===null?integer(source.layoutAt,Number.MAX_SAFE_INTEGER):0
+ return {layout,layoutAt}
+}
+// 等级与插件是同一份可重配的方案，跨设备整份取最新，避免逐项取高导致重复花费。
+const modIds=['reserve','current','last']
+function workshop(raw){
+ const levels=Array.from({length:13},(_,i)=>integer(raw?.levels?.[i],5))
+ // 原八项方案的首项强化全部武器。改成按枪强化后，清零首项即可按实际花费全额退回。
+ if(raw?.levels?.length===8)levels[0]=0
+ const mods=Array.isArray(raw?.mods)?[...new Set(raw.mods.filter(k=>modIds.includes(k)))].slice(0,2):[]
+ return {at:integer(raw?.at,Number.MAX_SAFE_INTEGER),levels,mods}
+}
+function survey(raw){
+ if(typeof raw!=='string'||!raw||raw.length>16384)return ''
+ const at=raw.indexOf('|'),bits=raw.slice(at+1)
+ if(at<1||!/^[01]+$/.test(bits))return ''
+ let total=0
+ for(const edge of raw.slice(0,at).split(';')){
+   const m=/^[mcs](?:,-?\d{1,7}){4},([1-9]\d{0,4})$/.exec(edge)
+   if(!m)return ''
+   total+=Number(m[1])
+ }
+ return total===bits.length?raw:''
+}
+function mapUnion(a,b){
+ if(!b||a===b)return a
+ const at=b.indexOf('|')+1
+ if(!a||!a.startsWith(b.slice(0,at)))return b
+ let result=b.slice(0,at)
+ for(let i=at;i<b.length;i++)result+=a[i]==='1'?'1':b[i]
+ return result
+}
+// 每台设备只递增自己的计数，重试同一笔保存不会重复累计击破。
+function counters(a,b){
+ const out={}
+ for(const source of [record(a),record(b)])for(const key of Object.keys(source)){
+   if(!/^[A-Za-z0-9_-]{1,80}$/.test(key)||key in Object.prototype||key==='prototype')continue
+   const n=source[key]
+   if(n===0||integer(n,100000000))out[key]=Math.max(out[key]||0,n)
+ }
+ return out
+}
+// 与 voyage.units 的顺序一致。旧档的总击退数包含首领，无法据此分摊到小怪。
+function enemyLogs(a,b){
+ const left=Array.isArray(a)?a:[],right=Array.isArray(b)?b:[]
+ return Array.from({length:5},(_,i)=>counters(left[i],right[i]))
+}
+const bossLevels=[2,4],bossMask=bossLevels.reduce((n,i)=>n|(1<<i),0)
+const defeated=counts=>Object.values(counters(counts)).some(n=>n>0)
+function bossVisits(bits){
+ return integer(bits,31)&bossMask
+}
+function queenDropOwned(counts,flag){
+ return (flag===1||flag==='1')&&defeated(counts)
+}
+function stage(source,i){return Array.isArray(source.stages)?record(source.stages[i]):{}}
+// 老版本击破即解锁。先按各自的击破数还原权限，再合并，避免空档案把未捡的信解锁。
+function crabMailOwned(counts,flag){
+ const legacy=flag==null||flag===''
+ return (legacy||flag===1||flag==='1')&&defeated(counts)
+}
+function merge(saved,incoming){
+ const a=record(saved),b=record(incoming)
+ const left=settings(a),right=settings(b)
+ const layout=right.layoutAt>left.layoutAt||(!left.layoutAt&&!left.layout&&right.layout)?right:left
+ const stages=masks.map((mask,i)=>{
+   const x=stage(a,i),y=stage(b,i),boss=i===2||i===4
+   return {
+     best:fastest(seconds(x.best),seconds(y.best)),
+     album:(integer(x.album,0x7fffffff)|integer(y.album,0x7fffffff))&mask,
+     stamps:integer(x.stamps,7)|integer(y.stamps,7),
+     bossBest:boss?fastest(seconds(x.bossBest),seconds(y.bossBest)):0,
+     counts:boss?counters(x.counts,y.counts):{},
+     survey:i?mapUnion(survey(x.survey),survey(y.survey)):''
+   }
+ })
+ const result={open:Math.max(integer(a.open,4),integer(b.open,4)),stages,...layout}
+ if(a.workshop!==undefined||b.workshop!==undefined){
+   const l=workshop(a.workshop),r=workshop(b.workshop)
+   result.workshop=a.workshop===undefined||r.at>l.at?r:l
+ }
+ // 解锁属于永久进度，与可替换的改装方案单独合并。
+ if(a.started===1||b.started===1)result.started=1
+ if(a.pluginBits!==undefined||b.pluginBits!==undefined)result.pluginBits=integer(a.pluginBits,7)|integer(b.pluginBits,7)
+ const mail=crabMailOwned(stage(a,2).counts,a.crabMail)||crabMailOwned(stage(b,2).counts,b.crabMail)
+ if(mail)stages[2].album|=crabMailBit
+ // 两份旧档合并仍保留隐式解锁。出现手动拾取标记后，显式保留已拾取或漏拾。
+ if(a.crabMail!==undefined||b.crabMail!==undefined){
+   result.crabMail=Number(mail)
+ }
+ // 两份旧档都没有这些字段时维持原格式，兼容云函数对旧版 sync 的严格校验。
+ if(a.enemyCounts!==undefined||b.enemyCounts!==undefined)result.enemyCounts=enemyLogs(a.enemyCounts,b.enemyCounts)
+ if(a.bossMet!==undefined||b.bossMet!==undefined){
+   result.bossMet=bossVisits(a.bossMet)|bossVisits(b.bossMet)
+   for(const i of bossLevels)if(defeated(stages[i].counts))result.bossMet|=1<<i
+ }
+ // 灯母没有历史自动解锁规则。标记和击破记录必须来自同一份档案。
+ if(a.queenDrop!==undefined||b.queenDrop!==undefined){
+   result.queenDrop=Number(queenDropOwned(stage(a,4).counts,a.queenDrop)||queenDropOwned(stage(b,4).counts,b.queenDrop))
+ }
+ return result
+}
+module.exports={merge,workshop,modIds,crabMailOwned,crabMailBit,enemyLogs,bossLevels,bossVisits,defeated,queenDropOwned}

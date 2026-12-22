@@ -23,7 +23,7 @@ function arena(){
      assert.equal(g.mode,'play')
      for(const b of g.darts)if(!seen.has(b)){
        assert.equal(b.burst,true)
-       seen.add(b);shots.push({frame,a:b.a})
+       seen.add(b);shots.push({frame,a:b.a,aim:Math.atan2(p.y-e.y,p.x-e.x),dart:b})
      }
    }
  }
@@ -37,39 +37,45 @@ function arena(){
    g.aim(1,0,40);g.off()
    assert.equal(g.fired,1)
  }
- return {g,e,shots,step,until,cover,fire,frame:()=>frame}
-}
-function frames(actual,expected){
- assert(Math.abs(actual-expected)<=1,actual+' frames, expected '+expected)
+ return {g,e,shots,step,until,cover,fire}
 }
 {
- const {g,e,shots,step,until,frame}=arena()
- step();assert.equal(e.state,'wind')
- until(()=>shots.length===1,52)
- frames(shots[0].frame-1,48);assert.equal(e.state,'burst')
+ const {g,e,shots,step,until}=arena()
+ step();assert.equal(e.state,'burst')
+ assert.equal(shots.length,1);assert.equal(shots[0].frame,1,'进入射程的第一帧应立即发射')
  const wait=e.wait
  g.pause();for(let i=0;i<48;i++)g.tick(1/60)
  assert.equal(e.wait,wait);assert.equal(g.darts.length,1);g.resume()
- until(()=>shots.length===3,40)
- for(let i=1;i<3;i++)frames(shots[i].frame-shots[i-1].frame,18)
+ until(()=>shots.length===6,32)
+ for(let i=1;i<6;i++)assert.equal(shots[i].frame-shots[i-1].frame,6)
  assert.equal(e.state,'rest')
- until(()=>e.state!=='rest',136)
- frames(frame()-shots[2].frame,132)
- until(()=>e.state==='wind',2)
- const frameOfNextWind=frame()
- assert.equal(shots.length,3);assert.equal(g.hits,1)
- assert(Math.abs(100-g.air-g.elapsed*g.route.drain-8)<1e-6,'受击扣氧应为 8%，三发共用受击保护')
- until(()=>shots.length===4,53)
- frames(shots[3].frame-frameOfNextWind,48)
+ assert(new Set(shots.map(b=>b.a)).size>=4,'玩家不动时，弹道也应向左右展开')
+ step(59);assert.equal(e.state,'rest')
+ assert.equal(shots.length,6);assert.equal(g.hits,1)
+ assert(Math.abs(100-g.air-g.elapsed*g.route.drain-8)<1e-6,'受击扣氧应为 8%，密集连发共用受击保护')
+ step();assert.equal(shots.length,7)
+ assert.equal(shots[6].frame-shots[5].frame,60,'持续交战时两轮之间应间隔一秒')
 }
 {
- const {g,e,shots,step}=arena()
- step();assert.equal(e.state,'wind')
- const angle=e.angle
- g.move(0,1);step(32);g.move(0,0);step(143)
- assert.equal(shots.length,3)
- assert(shots.every(b=>Math.cos(b.a-angle)>1-1e-6),'锁定后不应追踪横移中的玩家')
- assert.equal(g.hits,0)
+ const {g,shots,step}=arena()
+ step();assert.equal(shots.length,1)
+ g.move(0,1);step(30)
+ assert.equal(shots.length,6)
+ for(let i=0;i<6;i++){
+   const shot=shots[i]
+   const offset=Math.atan2(Math.sin(shot.a-shot.aim),Math.cos(shot.a-shot.aim))
+   assert(Math.abs(offset-[0,-.085,-.16,0,.085,.16][i])<1e-6,'每发按主角当前位置甩射')
+   assert.equal(shot.dart.a,shot.a,'已经出膛的弹丸不能回头追踪')
+ }
+ assert(Math.cos(shots[3].a-shots[0].a)<.999,'同一轮内应重新瞄准移动目标')
+ step(32);g.move(0,0);step(21)
+ assert.equal(g.hits,0,'持续横移应可避开全部六发')
+}
+{
+ const {g,shots,step}=arena()
+ step();assert.equal(shots.length,1)
+ g.move(0,1);step(29);g.move(0,0);step(60)
+ assert.equal(g.hits,1,'只躲首发后在原地停留，应被后续追射命中')
 }
 {
  const {g,e,shots,cover,step}=arena()
@@ -78,24 +84,26 @@ function frames(actual,expected){
  assert.equal(e.state,'patrol')
 }
 {
- const {g,shots,cover,step,until}=arena()
- until(()=>shots.length===1,52)
+ const {g,shots,cover,step}=arena()
+ step();assert.equal(shots.length,1)
  cover();step(128)
  assert.equal(g.darts.length,0);assert.equal(g.hits,0)
 }
 {
  const {g,e,shots,fire,step,until}=arena()
- until(()=>shots.length===1,52)
- fire(2);step(52)
- assert(!g.enemies.includes(e));assert.equal(shots.length,1)
+ step();assert.equal(shots.length,1)
+ fire(2);until(()=>!g.enemies.includes(e),22)
+ const atKill=shots.length
+ assert(atKill>=1&&atKill<6);step(52);assert.equal(shots.length,atKill)
 }
 {
  const {g,e,shots,fire,step,until}=arena()
  // 把声爆弹打在近处的静止靶上，确保乌贼只受边缘伤害，能验证存活时被打断。
- g.enemies.push({...e,id:-1,type:0,x:e.x-60,training:true,r:14,hp:4,max:4})
- until(()=>shots.length===1,52)
+ g.enemies.push({...e,id:-1,type:0,x:e.x-60,training:true,r:14,hp:40,max:40})
+ step();assert.equal(shots.length,1)
  fire(3);until(()=>e.freeze>0,17)
  assert(g.enemies.includes(e));assert.equal(e.state,'rest')
- step(44);assert.equal(shots.length,1)
+ const atStun=shots.length
+ assert(atStun>=1&&atStun<6);step(44);assert.equal(shots.length,atStun)
 }
-console.log('PASS volley',counts.join('/'),'warning, three shots, cooldown, pause, damage, sidestep, cover, kill and stun')
+console.log('PASS volley',counts.join('/'),'instant fire, six aimed shots, 1s repeat gap, fixed projectile angles, pause, damage, sidestep, cover, kill and stun')

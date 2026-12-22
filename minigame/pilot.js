@@ -1,9 +1,9 @@
 'use strict'
-const {pos}=require('./channels')
 const createSeascape=require('./seascape')
 const createCabin=require('./cabin')
+const createSubmarine=require('./submarine')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
- const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c)
+ const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c),submarine=createSubmarine(c,art)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
  function sign(x,y,v,id,state){
    const col=createCabin.colors[id],nameWidth=v.length*13
@@ -24,37 +24,39 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    }
    c.restore()
  }
- function terrain(left,top,H,t,row){
+ // 船坞水道向左。潜艇从窄峡向左离港，从船坞右侧驶入，舱门停在角色中心。
+ function mooring(room,start,t,open){
+   const d=s.dock
+   if(!start&&d.depart>=1)return
+   const u=start?1-d.arrival:d.depart
+   const x=room.x+(start?1:-1)*422*u*u,y=room.y+Math.sin(u*Math.PI)*(start?21:-19)
+   const speed=Math.min(1,u*2.2),aboard=d.diver===0
+   c.save();c.translate(x,y);c.scale(-1,1)
+   c.rotate((start?-.09:.09)*Math.sin(u*Math.PI*1.5))
+   submarine(t,open,speed,aboard)
+   c.restore()
+ }
+ function terrain(left,top,H,t,row,width=390){
    const a=s.sea
-   const show=(x,y)=>x>left-162&&x<left+552&&y>top-160&&y<top+H+162
-   if(a){
-     field(s,left,top,390,H,t)
-     for(const e of a.edges){
-       const main=e.kind==='main',spur=e.kind==='spur'
-       // 只在主路画导航箭头。走进侧舱并取物后，用一对弱箭头提示返回。
-       if(!main&&!(spur&&e.branch.visited))continue
-       const clr=main?'#ffe598':gold
-       const n=Math.max(1,Math.round(e.len/158))
-       for(let i=0;i<n;i++){
-         const u=(i+.5)*e.len/n
-         if(e===a.main[0]&&u<144||e.b===a.end&&e.len-u<125)continue
-         const p=pos(e,u)
-         if(!show(p.x,p.y)||s.items.some(j=>!j.hidden&&!j.gone&&Math.hypot(p.x-j.x,p.y-j.y)<45))continue
-         const back=spur&&!e.branch.loop
-         c.globalAlpha=main?.72:.86
-         arrows(p.x,p.y,e.angle+(back?Math.PI:0),clr,.86)
-         c.globalAlpha=1
-       }
-     }
-   }else map.floor(top,H,t,Math.min(2,Math.floor(3*Math.max(0,s.startY-s.p.y)/s.route.length)))
+   const show=(x,y)=>x>left-162&&x<left+width+162&&y>top-160&&y<top+H+162
+   if(a)field(s,left,top,width,H,t)
+   else map.floor(top,H,t,Math.min(2,Math.floor(3*Math.max(0,s.startY-s.p.y)/s.route.length)))
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
      const start=room===s.home,inRoom=start?s.protected:s.mode==='win'
      const id=room.station==null?s.level+(start?0:1):room.station
-     cabin(room.x,room.y,room.angle,start,t,inRoom,id)
+     const open=start?s.dock.open:1-s.dock.close
+     cabin(room.x,room.y,room.angle,start,t,inRoom,id,open)
      const x=room.x,y=room.y
+     if(id===3){
+       mooring(room,start,t,open)
+       if(!start&&!inRoom&&y-top>214&&y-top<row-12){
+         sign(x,y-111,room.name,id,'登艇')
+       }
+       continue
+     }
      const out=start?room.angle:room.angle+Math.PI
-     arrows(x+room.ux*102,y+room.uy*102,out,mint,1.14)
+     if(open>.98&&!(inRoom&&!start))arrows(x+room.ux*102,y+room.uy*102,out,mint,1.14)
      const fy=y+(room.uy===1?-54:room.uy===-1?54:room.ux>0?-61:61)
      if(fy-top<row-17&&x>left+75&&x<left+315){
        sign(x,fy,room.name||'安全屋',id,start||inRoom?'已存档':'游入')
@@ -67,6 +69,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    map.net(-b.half,-7,2*b.half,14)
    c.restore()
  }
+ const chartInk='#ace6f7'
  // 小地图跟随玩家。暂停大图只按已发现水道取景，未到达前不画终点。
  function chart(x,y,w,h,local=false){
    if(!s.exploration)return
@@ -90,8 +93,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      const a=xx(e.a),b=yy(e.a),u=xx(e.b),v=yy(e.b)
      if(Math.max(a,u)<x-6||Math.min(a,u)>x+w+6||Math.max(b,v)<y-6||Math.min(b,v)>y+h+6)continue
      if(e.b===s.sea.end)goal=true
-     const color=e.kind==='main'?'#ace6f7':e.kind==='cut'?mint:'#ffac68'
-     line(a,b,u,v,color,e.kind==='main'?(local?4:5):3)
+     line(a,b,u,v,chartInk,local?4:5)
    }
    ring(xx(s.sea.start),yy(s.sea.start),local?3:4,navy,pale,1.8)
    if(goal)box(xx(s.sea.end)-4,yy(s.sea.end)-4,8,8,2,mint,'#effff6')
@@ -121,9 +123,9 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  function modal(y){
    const k=s.lastGun,col=s.colors[k]
    box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
-   const info=[null,['高速连射','右摇杆推到底，按住连续射击。','每秒 12 发，短点射能省下更多子弹。'],
-     ['穿透重甲','右摇杆滑到外圈开火。松手再滑，打下一发。','一发能打穿重甲，也能贯穿一排敌人。'],
-     ['范围震晕','瞄准怪群中央，直击造成 '+s.sonic.peak+' 点伤害。','越靠边伤害越低，震晕时间也越短。']][k]
+   const info=[null,['高速连射',s.keyboard?'移动鼠标瞄准，按住左键连续射击。':'右摇杆推到底，按住连续射击。','每秒 12 发，短点射能省下更多子弹。'],
+     ['穿透重甲',s.keyboard?'左键单击发射，再点一次打下一发。':'右摇杆滑到外圈开火。松手再滑，打下一发。','一发能打穿重甲，也能贯穿一排敌人。'],
+     ['范围震晕',(s.keyboard?'单击左键轰击怪群，':'瞄准怪群中央，')+'基础伤害 '+s.sonic.peak+' 点。','越靠边伤害越低，震晕时间也越短。']][k]
    label('首次拾取',195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
@@ -134,5 +136,5 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    register('understood',53,y+278,284,54)
    label('可随时在暂停菜单的「图鉴」里查看',195,y+355,12,pale)
  }
- return {terrain,barrier,mini,chart,modal}
+ return {terrain,barrier,mini,chart,chartInk,modal}
 }

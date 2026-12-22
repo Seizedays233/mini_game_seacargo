@@ -25,6 +25,10 @@ function shots(n){
 }
 port.resize(390,844,1)
 port.frame(10)
+for(let i=0;i<2;i++){
+  port.down(9,195,120);port.up(9,195,120);tick()
+}
+shots(0)
 port.down(1,79,765)
 port.motion(1,79,720)
 for(let i=0;i<180&&!sounds.includes('pickup');i++)tick()

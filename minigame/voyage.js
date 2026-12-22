@@ -1,33 +1,75 @@
 'use strict'
 const {charts,measure,chart,cabin,inside,base,pos}=require('./channels')
+const courier={name:'阿驰'}
 const stations=['旧港邮局','中途补给舱','分拣中继站','潜艇补给舱','船坞升降站','三号航标塔']
 const chapters=[{id:1,name:'青屿港邮路',stations}]
+// 三段收尾分别发生在灯母让路、点亮塔灯、码头接船。沿途物品独立拾取。
+const homecoming={
+  gate:[
+    ['阿波','阿驰？塔底下那道光在晃。','你那边怎么样了？'],
+    [courier.name,'她给我让路了。阿波，','你帮我盯着塔灯，一亮就喊我。']
+  ],
+  tower:[
+    ['阿波','亮了！阿驰，三号塔亮了！'],
+    [courier.name,'……这回您能放心歇着了。'],
+    ['阿波','咱俩什么时候这么客气了？','还用上“您”了。'],
+    [courier.name,'没跟你说。哎，刚才还闹哄哄的，','窗边那帮人呢？'],
+    ['阿波','一看见灯亮，全跑码头去了！','末班船快靠岸了，','阿驰，替我去接接他们吧。']
+  ],
+  pier:[
+    [courier.name,'阿波，你不来吗？'],
+    ['阿波','我走了，谁守着电台呀？'],
+    [courier.name,'那你不要挂断，我带你一起去听船笛。']
+  ],
+  // 船头与掌心的暗号，对应「蓝光珍珠」与「聚光镜」。
+  caption:'今晚，青屿港的末班船按时靠岸了。',
+  pierSpan:2.35,
+  get signalAt(){return this.pier.length*this.pierSpan},
+  get duration(){return this.signalAt+7.65}
+}
+// 各关入场通话共用单个对讲框，按顺序显示阿波和阿驰的发言。
 const routes=[
- ['旧港邮局',2220,45,1.7,'青屿港沉没六年了。今晚有船要回家。','带上灯芯，游到前面的中途补给舱。','收到！我从旧邮路出发。','氧气已补满，沿旧管道去分拣桥。'],
- ['水下分拣桥',0,54,2,'补给舱后闸已关，前面是分拣桥。','桥下有重甲蟹，用穿甲枪打穿它。','我会把它们引到一条线上。','一号航标亮了，右侧水道通往珊瑚窄峡。'],
- ['珊瑚窄峡',0,126,2.18,'前方有逆流，瞄准橙色阀门开火。','礁甲钳王堵住了潜艇的出航口。','我去清出航道，叫潜艇等我！','出航口已清空，搭潜艇穿过深沟吧。'],
- ['沉船船坞',0,164,2.32,'潜艇靠岸了，二号航标在船坞底部。','从左舷进去，再向右下潜入船腹。','明白，先清快的，再打重甲。','二号航标亮了，乘升降舱去最后一座塔。'],
- ['三号航标塔',0,318,2.44,'升降舱到顶了。灯母缠住了塔基！','避开弹幕，击退守卫就有氧气泡。','等灯亮起，大家就能回家了。','三盏灯全亮了。听，渡船回港了！']
-].map(([name,length,par,drain,a,b,reply,ending],i)=>({name,chapter:chapters[0],number:i+1,from:stations[i],to:stations[i+1],length:i?measure(charts[i].path):length,par,drain,call:[a,b],reply,ending}))
+ ['旧港邮局',2220,45,1.7,
+  [courier.name+'，新灯芯到了。能赶在天黑前','送到三号航标塔，把灯点上吗？'],
+  ['收到！阿波，记得早点去窗边','占个好位置，等着看我点灯啊！'],
+  '氧气已补满，沿旧管道去分拣桥。'],
+ ['水下分拣桥',0,54,2,
+  ['过分拣桥的时候，帮我把一号灯打开。','要是还不亮，照着左边拍两下，准管用。'],
+  ['上回是挺管用的。','你拍了两下，我焊了半宿。'],
+  '一号航标亮了，右侧水道通往珊瑚窄峡。'],
+ ['珊瑚窄峡',0,126,2.18,
+  ['峡口的逆流又起来了，你别急着赶路。','我跟潜艇船长打过招呼了，他等你。'],
+  ['那就好。上回我开枪打那个橙色阀门，','他以为是发船的信号。'],
+  '潜艇已驶离窄峡，正穿过海沟。'],
+ ['沉船船坞',0,120,2.32,
+  [courier.name+'！可算接通了！','你一进海沟就没了动静，','我差点把呼叫键按坏了。'],
+  ['平安到船坞了，','正准备去开二号灯呢。'],
+  '二号航标亮了，乘升降舱去最后一座塔。'],
+ ['三号航标塔',0,140,2.44,
+  [courier.name+'，瞧见三号塔了吗？','幸亏你提醒我早点占位置，','半个邮局的人都跑来等着看你点灯了！'],
+  ['瞧见了。阿波，','你让个子矮的往前站站。'],
+  '三号航标塔重新亮了。',
+  homecoming]
+].map(([name,length,par,drain,call,reply,ending,finale],i)=>({name,finale,chapter:chapters[0],number:i+1,parAtBoss:i===4,from:stations[i],to:stations[i+1],length:i?measure(charts[i].path):length,par,drain,call,reply,ending}))
 const units=[
- ['机械蟹',4,14,'抬钳后沿红线冲撞，往两侧游开。'],
- ['重甲蟹',12,18,'厚甲能扛住 12 发铆钉，一发穿甲弹就够。'],
- ['棘刺水母',5,14,'远距离发射毒刺，利用转角躲避。'],
- ['闪电鳐',3,13,'游速快，预警很短。提前侧移或连射。'],
- ['连珠乌贼',7,16,'侧移躲开三连发，趁橙灯熄灭反击。']
+ ['机械蟹',40,14,'冲撞时会伸出双钳，往两侧游开。'],
+ ['重甲蟹',120,18,'连射能打出暴击，穿甲枪一发就够。'],
+ ['棘刺水母',50,14,'远距离发射毒刺，利用转角躲避。'],
+ ['闪电鳐',30,13,'它会突然加速冲撞，保持侧移或连射。'],
+ ['连珠乌贼',70,16,'它会朝你连甩六发，持续横移或找掩体。']
 ]
-const posts=[[],[],[[5200,8,true]],[[4085,-9,true],[6800,12],[10430,-10,true]],
-  [[3524,-14],[6390,12,true],[10025,-9,true],[15840,15],[18735,-15,true]]]
+const posts=[[],[],[[5200,8,true]],[[3810,-9,true],[6460,12],[9030,10,true]],
+  [[1160,-14],[2310,12,true],[3335,9,true],[6520,15],[8680,-15,true]]]
 // 每组至多一名持枪手。步枪与声爆炮只放在能侧移的宽水道。
-const patrolGuns=[[],[0,1],[1,0,2,3],[0,1,2,3,1,0,2,3,1],
-  [1,3,2,1,0,2,3,1,2,1,3,0,2,1]]
+const patrolGuns=[[],[0,1],[1,0,2,3],[0,1,2,3,1,0,2],
+  [1,3,2,1,0,2,3,1]]
 function layout(s){
  const {startY,level}=s
  const add=(d,x,w,h=68,k='cargo')=>s.walls.push({x,y:startY-d,w,h,k})
  const net=d=>add(d,20,350,14,'net')
  const lane=(d,from,to,h=65,k='cargo')=>{add(d,20,from-20,h,k);add(d,to,370-to,h,k)}
  function spawn(d,x,type=0,group=-1,training=false){
-   const y=startY-d,hp=training?2:units[type][1]
+   const y=startY-d,hp=training?20:units[type][1]
    s.enemies.push({x,y,type,group,elite:type===1,training,ox:x,oy:y,r:units[type][2],hp,max:hp,angle:Math.PI/2,
      state:'patrol',phase:0,wait:0,freeze:0,flash:0,id:s.enemies.length})
    return s.enemies[s.enemies.length-1]
@@ -117,11 +159,12 @@ function layout(s){
  }
  for(const [index,b] of sea.branches.entries()){
    const last=b.parts[b.via.length-1],roomDistance=last.offset+last.len
-   const bottle=level===4&&index===1?825:level===3&&index===0?695:roomDistance-88
+   // 三号塔的支路较长，把补给分散到交火段和出口，避免在藏品旁边连续放瓶。
+   const bottle=level===4?[1325,865,1400][index]:level===3&&index===0?720:roomDistance-88
    place(...atPoint(b.at(bottle)))
    // 深处的侧舱接通回程补给，折返时只可取一次。
    if(!b.loop&&roomDistance>=1200||b.loop&&level===4){
-     const p=b.at(b.loop?b.len-450:level>=3?105:265)
+     const p=b.at(b.loop?b.len-(index===1?150:450):level>=3?105:265)
      b.reserve={kind:'tank',x:p.x,y:p.y,hidden:true,group:-1}
      s.items.push(b.reserve)
    }
@@ -130,11 +173,16 @@ function layout(s){
  }
  for(const [i,cut] of sea.cuts.entries()){
    patrol(cut,i)
-   if(level===1||level===4&&i===0)continue
-   const p=cut.at(cut.len*(level===4?.4:level===3&&i===0?.63:.58))
+   if(level===1)continue
+   const p=cut.at(cut.len*(level===4?(i===0?.72:.4):level===3&&i===0?.63:.58))
    const axis=sea.locate(p).edge
    s.items.push({kind:'tank',x:p.x,y:p.y,axis,group:-1})
  }
-
+ // 独立守卫不绑定武器箱或清场奖励，追加到末尾以保持其余敌人的巡逻相位。
+ for(const [d,type,side,gun] of data.guards||[]){
+   const e=spawn(...pnt(d,side),type)
+   e.angle=section(d).angle+Math.PI
+   if(gun!=null)e.gun=gun
+ }
 }
-module.exports={chapters,routes,layout,units,inside,base}
+module.exports={courier,chapters,routes,layout,units,inside,base}

@@ -59,11 +59,6 @@ module.exports=function createCabin(c){
      }
      c.restore()
    }
-   // 已经过的水道指示灯熄灭，箭头仍指向当前站。
-   for(let y=127;y<340;y+=82)for(let j=0;j<2;j++){
-     const v=y+9*j,d=start?1:-1,k=start?'#97c6ba':aqua
-     line(-10,v+d*7,0,v,k,3);line(10,v+d*7,0,v,k,3)
-   }
    const mist=c.createLinearGradient(0,104,0,384)
    mist.addColorStop(0,start?'rgba(4,19,39,.50)':'rgba(4,25,42,.12)')
    mist.addColorStop(.48,start?'rgba(4,19,39,.83)':'rgba(4,25,42,.54)')
@@ -96,6 +91,98 @@ module.exports=function createCabin(c){
    panel(-7,-2,14,10,2,'#fff3ca');dot(0,2,1.7,'#963625');rect(-1,3,2,3,'#963625')
    c.restore()
  }
+ // 门板滑进两侧的密封槽，锁舌在门板相接后才咬合。
+ function hatch(open,t,angle){
+   const moving=open>0&&open<1,lock=Math.max(0,1-8*open)
+   const light=moving?(Math.sin(20*t)>0?'#ffbd44':cream):open?aqua:'#ff674a'
+   c.save();c.translate(0,-92)
+   const plate=c.createLinearGradient(0,-12,0,12)
+   plate.addColorStop(0,'#b6d0d0');plate.addColorStop(.27,'#698797')
+   plate.addColorStop(.74,'#315064');plate.addColorStop(1,'#1e3549')
+   // 开门时露出与地板齐平的门槛。
+   rect(-51,-13,102,29,'#276366')
+   for(const y of [-11,12])line(-51,y,51,y,'#518787',1.7)
+   for(const side of [-1,1]){
+     c.save();c.scale(side,1)
+     if(open<1){
+       c.save();c.beginPath();c.rect(-1,-16,53,33);c.clip()
+       c.translate(open*52,0)
+       panel(0,-12,57,25,3,plate,ink,2)
+       line(3,-9,52,-9,'#b4d2d1',1)
+       panel(9,-6,45,13,2,'#18232e',ink,1)
+       for(let j=0;j<4;j++)line(13+j*11,4,18+j*11,-3,'#ffbf43',4.6)
+       panel(0,-14,9,29,2,'#405867',ink,2)
+       for(const y of [-10,11])dot(4.5,y,1.5,'#a5bdc8')
+       panel(1,-6,6,13,2,'#152736',ink,1)
+       if(lock>0){
+         panel(0,-5,6*lock,11,lock,'#e38c24',ink,1)
+         line(0,-2,4*lock,-2,cream,1.4)
+       }
+       c.restore()
+     }
+     panel(50,-17,17,38,4,'#47667b',ink,2)
+     panel(53,-10,11,22,3,ink,steel,1)
+     panel(56,-7,5,16,2,light)
+     for(const y of [-13,17])dot(58.5,y,1.5,'#a1c8ce',ink,1)
+     if(moving){
+       const pulse=Math.sin(Math.PI*open)
+       // 舱口朝向随航道改变，水泡始终向水面浮起。
+       c.translate(48,-10);c.rotate(-side*(angle+Math.PI/2))
+       for(let i=0;i<6;i++){
+         const k=(t*1.8+i/6)%1
+         const x=-k*(6+i*2)+Math.sin(9*k+i*3)*3
+         dot(x,-29*k,(1+i%3)*pulse,'rgba(155,237,245,.24)','#bcfffb',pulse)
+       }
+     }
+     c.restore()
+   }
+   c.restore()
+ }
+ // 潜艇停靠在水中，泊位只在水道这一面留出栈桥，不向对面延伸。
+ function berth(start,t){
+   const rail=start?'#fca05e':'#95d6bd',rim=start?'#3d6377':'#31636b'
+   panel(-108,-97,216,198,31,'#072335',ink,4)
+   panel(-104,-93,208,190,28,rim,rail,2)
+   const pool=c.createRadialGradient(0,0,8,0,0,99)
+   pool.addColorStop(0,'#155466');pool.addColorStop(1,'#06283f')
+   panel(-87,-75,174,152,16,pool,ink,3)
+   for(const r of [45,55,67])dot(0,0,r,null,'rgba(136,230,220,.16)',1.5)
+   // 远端止挡梁与橡胶缓冲块。
+   panel(-71,78,142,18,5,'#26455a',ink,2)
+   panel(-57,81,114,12,2,'#112938')
+   for(let j=-5;j<=5;j++)line(10*j-2,90,10*j+2,84,'#ffc352',4.2)
+   // 近端导向栈桥与水道齐平，沿护栏依次亮灯。
+   rect(-50,-103,100,50,'#244e5e')
+   for(let j=0;j<5;j++){
+     const v=-102+j*10
+     rect(-49,v,98,8,'#366775');rect(-49,v,98,1.5,'#50848c')
+     for(const x of [-41,41])dot(x,v+4,1.4,'#153248')
+   }
+   for(const side of [-1,1]){
+     c.save();c.scale(side,1)
+     panel(47,-106,14,58,4,'#294459',ink,2)
+     for(let j=0;j<4;j++){
+       const on=Math.cos(t*5+(start?1:-1)*j*1.28)>.14
+       panel(51,-101+j*13,6,9,2,on?aqua:'#47858a')
+     }
+     // 系缆柱和轮胎护舷。
+     for(const y of [-78,81]){
+       dot(85,y,11,'#183342',ink,2)
+       dot(85,y,8,steel,ink,1.4)
+       dot(85,y,5,'#233646')
+       line(82,y-4,88,y-4,'#c4e0d9',1.7)
+       dot(70,y,4,colors[3],ink,1.5)
+     }
+     panel(88,-58,13,116,5,'#1e3c51',ink,1.5)
+     for(const y of [-46,0,46]){
+       panel(79,y-15,24,30,9,'#102432',ink,2)
+       for(let i=-1;i<=1;i++)line(84,y+i*7,98,y+i*7,'#3f5361',3.5)
+       line(81,y-6,81,y+6,'#556875',1)
+     }
+     for(const y of [-23,23])panel(92,y-5,5,10,2,aqua)
+     c.restore()
+   }
+ }
  // 靠泊设施始终在壁龛内，避免和实际可拾取的补给混淆。
  function fixture(id,t){
    if(id===1){
@@ -111,17 +198,6 @@ module.exports=function createCabin(c){
        rect(-10,i*20-6,20,12,'#fff1bf')
        for(const j of [-1,1])line(j*10,i*20-6,0,i*20+1,'#c56338',1.6)
      }
-   }else if(id===3){
-     c.save();c.rotate(Math.PI/2)
-     line(-27,0,-19,0,steel,4);line(-28,-5,-28,5,'#bccaca',3)
-     line(-4,-10,-4,-16,steel,3);line(-4,-16,0,-16,cream,3)
-     line(-14,13,14,13,steel,3)
-     panel(-23,-11,50,22,11,'#ffbd22',ink,2)
-     line(-13,-7,4,-7,'#fff8a2',2)
-     line(-12,7,6,7,'#ce5a1f',3)
-     dot(11,-1,8,'#096384',ink,2);dot(9,-3,2.8,'#8efffa')
-     dot(-8,0,4,'#2a8dbd',ink);dot(25,2,2,cream)
-     c.restore()
    }else if(id===4){
      for(let j=-2;j<=2;j++)panel(-6,10*j-6,12,12,4,null,'#78a0bf',3)
      panel(-17,-12,34,24,3,'#283249','#e9883d')
@@ -133,8 +209,9 @@ module.exports=function createCabin(c){
      dot(0,0,6+2*Math.sin(4*t),'#fff')
    }
  }
- return function draw(x,y,angle,start,t,inside,id=0){
+ return function draw(x,y,angle,start,t,inside,id=0,open=1){
    c.save();c.translate(x,y);c.rotate(angle+Math.PI/2)
+   if(id===3){berth(start,t);c.restore();return}
    const tint=colors[id]
    if(id>0&&id<5)channel(id,start)
    panel(-123,-103,246,215,27,'#071f30',ink,4)
@@ -176,7 +253,7 @@ module.exports=function createCabin(c){
    }
    for(const y of [-18,6])panel(-105,y,39,5,2,steel,ink)
    gauge(-87,-71)
-   if(id===0||id===2||id===3)for(let j=0;j<2;j++){
+   if(id===0||id===2)for(let j=0;j<2;j++){
      const x=-94+j*16
      panel(x-5,22,10,20,4,'#173e52','#efbc50',2)
      c.beginPath();c.moveTo(x-4,35);c.lineTo(x-7,67);c.lineTo(x+7,67);c.lineTo(x+4,35);c.closePath()
@@ -189,7 +266,7 @@ module.exports=function createCabin(c){
    }
    if(id){
      c.save();c.translate(86,0);fixture(id,t);c.restore()
-     if(id!==2&&id!==3){
+     if(id!==2){
        c.save();c.translate(-86,45);fixture(id,t);c.restore()
      }
    }else{
@@ -206,6 +283,7 @@ module.exports=function createCabin(c){
      panel(-24,71,48,14,4,ink,steel)
      for(let i=0;i<7;i++)panel(-20+i*6,75,4,6,1,inside||i<=3?lamp:'#387a81')
    }
+   hatch(Math.max(0,Math.min(1,open)),t,angle)
    c.restore()
  }
 }
