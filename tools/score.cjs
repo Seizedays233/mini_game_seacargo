@@ -1,22 +1,22 @@
 'use strict'
 // 音效用 PCM 离线生成。两首配乐由 orchestra.py 单独渲染。
 const RATE=16000,TAU=Math.PI*2,hz=m=>440*2**((m-69)/12),sin=x=>Math.sin(TAU*x)
-function track(seconds){
- const n=Math.round(RATE*seconds),a=new Float64Array(n)
+function track(seconds,rate=RATE){
+ const n=Math.round(rate*seconds),a=new Float64Array(n)
  let seed=7519407
  const noise=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2147483648-1}
  function put(at,len,level,voice,attack=.003){
-   const size=Math.round(len*RATE),start=Math.round(at*RATE)
+   const size=Math.round(len*rate),start=Math.round(at*rate)
    for(let i=0;i<size;i++){
      const j=start+i
      if(j<0||j>=n)continue
-     const t=i/RATE
-     a[j]+=Math.min(1,t/attack,(size-i-1)/(RATE*.008))*level*voice(t,i/size)
+     const t=i/rate
+     a[j]+=Math.min(1,t/attack,(size-i-1)/(rate*.008))*level*voice(t,i/size)
    }
  }
  function wash(at,len,level,lo,hi,env){
    let u=0,v=0
-   const l=1-Math.exp(-TAU*lo/RATE),h=1-Math.exp(-TAU*hi/RATE)
+   const l=1-Math.exp(-TAU*lo/rate),h=1-Math.exp(-TAU*hi/rate)
    put(at,len,level,(t,p)=>{const e=noise();u+=l*(e-u);v+=h*(e-v);return (v-u)*env(t,p)},.0006)
  }
  function chirp(at,len,level,start,end,decay=5,attack=.0015){
@@ -34,7 +34,7 @@ function track(seconds){
    let sum=0,peak=0
    for(const x of a){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
    const gain=Math.min(peakCap/peak,targetRms/Math.sqrt(sum/n))
-   const rate=RATE,wav=Buffer.alloc(44+n*2)
+   const wav=Buffer.alloc(44+n*2)
  wav.write('RIFF');wav.writeUInt32LE(36+2*n,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16)
  wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(2*rate,28)
  wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(2*n,40)
@@ -196,16 +196,36 @@ function soundBank(){
      }
    },.085,.35,1.1)
  }
- // 叶片掠过时发动机谐波和尾流同步起伏，首尾平滑淡入淡出。
- fx('subEngine',1.45,({put,wash})=>{
-   const surge=(t,p)=>Math.sin(Math.PI*p)**1.3*(.72+.28*sin(11*t-.71*sin(p)))
-   put(0,1.45,.58,(t,p)=>{
-     const z=142*t-6.5*sin(p)+.044*sin(4*t)
-     return surge(t,p)*(.47*sin(z)+sin(2*z)+.36*sin(3*z))
+ // 潜艇只用低中频，独立用 8 kHz 单声道合成。引擎和尾流共用桨叶节奏。
+ const {voyageSeconds,arrivalSeconds}=require('../minigame/docking')
+ for(const [name,len,from,to] of [['subEngine',1.45,82,167],['subVoyage',voyageSeconds,160,143],['subArrive',arrivalSeconds,152,65]]){
+   const {put,wash,chirp,mix}=track(len,8000)
+   const cruise=name==='subVoyage',arrive=name==='subArrive'
+   const envelope=(t,p)=>Math.min(1,t/.16,(len-t)/.22)*(.40+.60*Math.sin(Math.PI*p))
+   const phase=(t,p)=>t*(from+.5*(to-from)*p)+.035*sin(3.5*t)
+   const pulse=(t,p)=>envelope(t,p)*(.72+.28*sin(phase(t,p)/12))
+   put(0,len,.46,(t,p)=>{
+     const z=phase(t,p)
+     return pulse(t,p)*(.78*sin(z)+sin(2*z+.11)+.49*sin(3*z)+.18*sin(5*z))
    })
-   wash(0,1.45,1.52,156,1190,surge)
-   wash(.07,1.38,.39,710,3160,(t,p)=>Math.sin(Math.PI*p)**2)
- },.053,.22)
+   wash(0,len,1.55,132,980,pulse)
+   wash(0,len,.52,810,2620,(t,p)=>envelope(t,p)*(.8+.2*sin(phase(t,p)/6)))
+   if(cruise){
+     // 镜头跟上艇身时发出一次探测声，岩壁传回两次逐渐变暗的回波。
+     for(const [at,gain,f] of [[.60,.64,932],[.99,.28,917],[1.50,.14,903]]){
+       chirp(at,.81,gain,f,f*.965,5,.012)
+       chirp(at,.34,gain*.38,2*f,1.96*f,6,.007)
+     }
+   }else if(arrive){
+     // 入坞反推，泄压声收在锁销落下之前。
+     wash(.94,.59,1.18,380,2070,(_,p)=>Math.sin(Math.PI*p)**2)
+     chirp(1.21,.31,.38,310,108,3,.026)
+   }else{
+     wash(.08,.48,1.21,520,2450,(_,p)=>Math.sin(Math.PI*p)**2)
+     chirp(.08,.48,.31,149,423,3,.032)
+   }
+   bank[name]=mix(cruise?.066:.074,.30,1.08)
+ }
  // 闸门撞合后，锁销再落下。门板与销舌用不同的金属共振频率。
  fx('gateLock',.62,({put,wash,chirp})=>{
    for(const [at,f,weight] of [[0,158,1],[.091,436,.49],[.143,304,.78]]){

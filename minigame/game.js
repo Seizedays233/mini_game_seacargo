@@ -80,7 +80,7 @@ const env={
  read(k){try{return wx.getStorageSync(k)}catch(e){}},
  write(k,v){try{wx.setStorageSync(k,v);return true}catch(e){return false}},
  vibrate(){if(wx.vibrateShort)wx.vibrateShort({type:'light',fail(){}})},
- stopHorn(){try{effects.get('horn')?.stop()}catch(e){}},
+ stopSound(k){try{effects.get(k)?.stop()}catch(e){}},
  sound,music,reward:require('./reward')(wx)
 }
 const port=createPort(canvas,env)

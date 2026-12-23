@@ -154,7 +154,7 @@ function createPort(canvas,env){
    if(id==='understood'){clear();s.understood();return}
    if(id==='playFinale'){clear();previewWait=false;return}
    if(id==='skipFinale'){
-     clear();env.stopHorn?.()
+     clear();env.stopSound?.('horn')
      if(previewFinale){previewFinale=false;s.dock.radio=0}
      else s.skipFinale()
      return

@@ -110,7 +110,10 @@ function createDive(env){
     s.mode='transit';s.transit=0
   }
   function skipTransit(){
-    if(s.mode==='transit'){s.transit=1;s.mode='ready';s.screenStart=s.clock}
+    if(s.mode!=='transit')return
+    // 跳过海沟时只切断航行声，让靠泊和后续对讲各自在画面到位时播放。
+    if(s.level===3&&s.transit>0&&s.transit<1-1e-8)env.stopSound?.('subVoyage')
+    s.transit=1;s.mode='ready';s.screenStart=s.clock
   }
   function reset(level=s.level,replay=false,challenge=false){
     if(s.adBusy||!Number.isInteger(level)||level<0||level>s.unlocked)return

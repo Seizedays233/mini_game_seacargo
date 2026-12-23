@@ -20,7 +20,7 @@ const doors=['hatchOpen','gateClose','gateLock','gateOpen']
 for(let i=0;i<5;i++){
  const {g,tones,events}=dive(i)
  tick(g,100)
- if(i===3)assert.deepEqual(events(...doors,'subEngine'),['subEngine','gateLock'])
+ if(i===3)assert.deepEqual(events(...doors,'subEngine','subVoyage','subArrive'),['subArrive','gateLock'])
  g.advanceRadio();g.advanceRadio()
  tick(g,80)
  assert.equal(g.dock.open,1)
@@ -49,6 +49,7 @@ for(let i=0;i<5;i++){
  if(i===2){
    tick(g,132)
    assert.deepEqual(events(...doors),[],'潜艇在海沟航行时不经过水闸')
+   assert.deepEqual(events('subVoyage','subArrive'),['subVoyage'])
  }else if(i===1){
    g.skipTransit()
    assert.deepEqual(events(...doors),['gateClose'],'跳过转场不补播落锁与开闸')
@@ -70,6 +71,24 @@ for(let i=0;i<5;i++){
  assert.deepEqual(events('horn','clear','chainDrop'),['clear','chainDrop'])
 }
 console.log('PASS hatch, transit locks, submarine, all five clears, finale skip and replay')
+
+for(const mute of [false,true])for(const skipAt of [0,43,147]){
+ const stops=[]
+ const {g,events}=dive(2,{stopSound:k=>stops.push(k)})
+ if(mute)g.toggle('sound')
+ g.begin();deliver(g);tick(g,175);g.next()
+ tick(g,skipAt)
+ if(skipAt<147)g.skipTransit()
+ g.skipTransit()
+ assert.deepEqual(stops,skipAt===43?['subVoyage']:[])
+ assert.equal(g.dock.arrival,0)
+ tick(g,100)
+ const expected=['hatchOpen','gateClose','gateLock','subEngine','clear']
+ if(skipAt)expected.push('subVoyage')
+ expected.push('subArrive','gateLock')
+ assert.deepEqual(events(...doors,'subEngine','subVoyage','subArrive','clear'),mute?[]:expected)
+}
+console.log('PASS departure, voyage, docking, early skip, mid-voyage stop and mute')
 
 for(const i of [2,4]){
  const {g,events}=dive(i,{bossPreview:i+1})

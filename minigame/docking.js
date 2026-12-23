@@ -76,14 +76,17 @@ module.exports=function createDocking(s,sound){
  function dockAt(t){
    const d=s.dock
    if(t>=1-1e-8)t=1
-   if(!d.arrival&&t>0)sound('subEngine')
+   if(!d.arrival&&t>0)sound('subArrive')
    if(d.arrival<1&&t>=1)sound('gateLock')
    d.arrival=clamp(t)
  }
  function transit(dt){
    const prev=s.transit,sub=s.level===3
    s.transit=Math.min(1,prev+dt/(sub?voyageSeconds:1.2))
-   if(sub)return
+   if(sub){
+     if(prev===0&&s.transit>0)sound('subVoyage')
+     return
+   }
    if(prev===0&&s.transit>0)sound('gateClose')
    if(prev<lockTiming.closed&&s.transit>=lockTiming.closed)sound('gateLock')
    if(prev<lockTiming.reopen&&s.transit>=lockTiming.reopen)sound('hatchOpen')
@@ -149,4 +152,5 @@ module.exports=function createDocking(s,sound){
  return {reset,finish,transit,settle,launch,pierSound,openCall,tickCall,advanceCall,showFinale,advancePier,skipFinale}
 }
 module.exports.voyageSeconds=voyageSeconds
+module.exports.arrivalSeconds=arrivalSeconds
 module.exports.lockTiming=lockTiming

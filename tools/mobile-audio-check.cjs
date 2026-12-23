@@ -82,7 +82,7 @@ async function check(){
    await audible()
    assert(await p.evaluate(()=>!backgrounded&&!musicEnabled&&!musicNode),'仅开启音效时回前台不应播放音乐')
    // 逐个监听成品页中的音源，防止其它音效或配乐掩盖空白素材。
-   for(const key of ['hatchOpen','gateOpen','gateClose','gateLock','clear','fuse','detonate']){
+   for(const key of ['hatchOpen','gateOpen','gateClose','gateLock','clear','fuse','detonate','subEngine','subVoyage','subArrive']){
      await p.waitForFunction(()=>!activeSounds.size)
      await p.evaluate(k=>{window.probe=null;sound(k)},key)
      await p.waitForFunction(k=>{
@@ -91,6 +91,14 @@ async function check(){
        probe.getFloatTimeDomainData(samples)
        return samples.some(x=>Math.abs(x)>.002)
      },key)
+     if(key.startsWith('sub')){
+       const duration=await p.evaluate(k=>buffers[k].duration,key)
+       assert(Math.abs(duration-({subEngine:1.45,subVoyage:2.45,subArrive:1.55})[key])<.001)
+       if(key==='subVoyage'){
+         await p.evaluate(()=>stopSound('subVoyage'))
+         await p.waitForFunction(()=>!activeSounds.size,null,{timeout:1000})
+       }
+     }
    }
    await tap('settings')
    await tap('prefSound')
@@ -104,7 +112,7 @@ async function check(){
    await audible()
    assert(await p.evaluate(()=>audioUI().sound&&!audioUI().music&&!musicNode))
    assert.deepEqual(errors,[])
-   console.log('PASS 触屏抬手解锁、系统中断、仅音效回前台、音频会话释放、七个音效实播')
+   console.log('PASS 触屏抬手解锁、系统中断、仅音效回前台、音频会话释放、十个音效实播和海沟跳过')
    await p.close()
    // 对实际成品分别模拟缺失 Web Audio 和 MP3 解码失败，检查原生媒体播放时钟。
    for(const missing of ['context','decoder']){
@@ -122,7 +130,12 @@ async function check(){
      await page.waitForFunction(()=>mediaTrack?.currentTime>.1&&mediaTrack.loop)
      await page.evaluate(()=>{music(false);sound('detonate')})
      assert(await page.evaluate(()=>mediaTrack.paused))
-     if(missing==='context')await page.waitForFunction(()=>mediaSounds.get('detonate')?.currentTime>.04)
+     if(missing==='context'){
+       await page.waitForFunction(()=>mediaSounds.get('detonate')?.currentTime>.04)
+       await page.evaluate(()=>sound('subVoyage'))
+       await page.waitForFunction(()=>mediaSounds.get('subVoyage')?.currentTime>.04)
+       assert(await page.evaluate(()=>{stopSound('subVoyage');return mediaSounds.get('subVoyage').paused}))
+     }
      else assert(await page.evaluate(()=>!!buffers.detonate&&!mediaOnly))
      await page.close()
    }

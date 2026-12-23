@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const base=path.resolve(__dirname,'..'),game=path.join(base,'minigame')
 const preview=require('./preview-paths.cjs'),{dir}=preview
-const {RATE,soundBank}=require('./score.cjs')
+const {soundBank}=require('./score.cjs')
 const brand=require('../minigame/brand')
 fs.copyFileSync(path.join(game,'archive.js'),path.join(base,'cloudfunctions/harbor/archive.js'))
 fs.copyFileSync(path.join(game,'clear-record.js'),path.join(base,'cloudfunctions/harbor/clear-record.js'))
@@ -16,7 +16,7 @@ for(const [key,wav] of Object.entries(bank)){
 console.log('Audio:',Object.keys(tones).length,'tracks',Object.values(bank).reduce((n,w)=>n+w.length,0),'bytes')
 if(process.argv.includes('--audio-only'))process.exit(0)
 const musicTracks=Object.fromEntries(['harbor','tide','battle'].map(k=>[k,fs.readFileSync(path.join(game,'audio',k+'.mp3')).toString('base64')]))
-let js='const musicTracks='+JSON.stringify(musicTracks)+',tones='+JSON.stringify(tones)+',pcmRate='+RATE+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
+let js='const musicTracks='+JSON.stringify(musicTracks)+',tones='+JSON.stringify(tones)+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
 const illustrations={}
 for(const file of Object.values(brand.files))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'

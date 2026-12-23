@@ -51,9 +51,11 @@ function playMediaSound(k){
 }
 function clip(key){
  if(buffers[key])return buffers[key]
- const raw=atob(tones[key]).slice(44),buf=audio.createBuffer(1,raw.length/2,pcmRate),samples=buf.getChannelData(0)
+ // 生成器固定写入 44 字节的单声道 PCM 头。按各音效的实际采样率播放。
+ const raw=atob(tones[key]),rate=raw.charCodeAt(24)+256*raw.charCodeAt(25)
+ const buf=audio.createBuffer(1,(raw.length-44)/2,rate),samples=buf.getChannelData(0)
  for(let j=0;j<samples.length;j++){
-   const n=raw.charCodeAt(j*2)|(raw.charCodeAt(j*2+1)<<8)
+   const n=raw.charCodeAt(44+j*2)|(raw.charCodeAt(45+j*2)<<8)
    samples[j]=(n>=32768?n-65536:n)/32768
  }
  return buffers[key]=buf
@@ -157,9 +159,9 @@ function stopSounds(){
  activeSounds.clear()
  for(const el of mediaSounds.values())el.pause()
 }
-function stopHorn(){
- mediaSounds.get('horn')?.pause()
- for(const node of activeSounds)if(node.buffer===buffers.horn)node.stop()
+function stopSound(k){
+ mediaSounds.get(k)?.pause()
+ for(const node of activeSounds)if(node.buffer===buffers[k])node.stop()
 }
 function hush(){
  backgrounded=true
