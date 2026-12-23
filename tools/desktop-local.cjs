@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
     if(err){res.writeHead(503);res.end('Build the desktop page first.');return}
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Length':data.length,
       'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
-      'Content-Security-Policy':"default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+      'Content-Security-Policy':"default-src 'none'; img-src data:; media-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
     res.end(req.method==='HEAD'?undefined:data)
   })
 })

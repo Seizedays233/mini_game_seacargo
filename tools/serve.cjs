@@ -41,7 +41,7 @@ const server=http.createServer((req,res)=>{
  if((ip(origin)&ip(lan.netmask))!==(ip(lan.address)&ip(lan.netmask))||req.headers.host!==lan.address+':'+port){res.writeHead(403);return res.end()}
  if(!['GET','HEAD'].includes(req.method)||req.url.split('?')[0]!=='/'){res.writeHead(404);return res.end()}
  const body=fs.readFileSync(demo)
- res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Length':body.length,'Content-Security-Policy':"default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
+ res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Length':body.length,'Content-Security-Policy':"default-src 'none'; img-src data:; media-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
  res.end(req.method==='GET'?body:undefined)
 })
 if(!fs.existsSync(demo))throw new Error('Build the demo first')
