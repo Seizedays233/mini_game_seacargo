@@ -1,7 +1,7 @@
 'use strict'
 // 仅监听环回地址，每次刷新读取最新的离线电脑版，不提供目录或其他文件。
-const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
-const file=path.resolve(__dirname,'../试玩/一口气送到_电脑版.html')
+const http=require('node:http'),fs=require('node:fs')
+const {desktop:file}=require('./preview-paths.cjs')
 const server=http.createServer((req,res)=>{
   if(!['GET','HEAD'].includes(req.method)||req.url.split('?')[0]!=='/'){
     res.writeHead(404);res.end();return

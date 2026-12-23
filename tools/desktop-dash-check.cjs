@@ -1,6 +1,6 @@
 'use strict'
 // node tools/desktop-dash-check.cjs。每种输入从第一关重新出发，走到拦网才松开 W。
-const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url')
+const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url')
 const {chromium}=require('playwright')
 async function main(){
  const browser=await chromium.launch({channel:'chrome',headless:true})
@@ -11,7 +11,7 @@ async function main(){
    const now=Date.now()
    await p.clock.install({time:now})
    await p.clock.pauseAt(now+1000)
-   const url=pathToFileURL(path.resolve(__dirname,'../试玩/深海急送_Demo.html'))
+   const url=pathToFileURL(require('./preview-paths.cjs').demo)
    url.searchParams.set('desktop','1')
    url.searchParams.set('preview','1')
    await p.goto(url.href)

@@ -54,7 +54,7 @@ async function check(browser,fixture){
  const {kind,desktop,met=0,won=0,opened=0}=fixture
  const p=await browser.newPage(desktop?{viewport:{width:1280,height:800}}:
    {viewport:fixture.compact||!won?{width:320,height:568}:{width:393,height:852},hasTouch:true,isMobile:true,deviceScaleFactor:2})
- const errors=[],url=pathToFileURL(path.join(root,'试玩/深海急送_Demo.html'))
+ const errors=[],url=pathToFileURL(require('./preview-paths.cjs').demo)
  p.on('pageerror',e=>errors.push(e.message))
  await p.addInitScript(prepare,{...fixture,privacyDate})
  if(desktop)url.searchParams.set('desktop','1')

@@ -3,7 +3,7 @@
 // node tools/perf-check.cjs [HTML 路径] [每组帧数] [截图前缀]
 const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict')
 async function main(){
- const [file='试玩/深海急送_Demo.html',num='120',prefix]=process.argv.slice(2)
+ const [file=require('./preview-paths.cjs').demo,num='120',prefix]=process.argv.slice(2)
  const src=fs.readFileSync(file,'utf8')
   .replaceAll('requestAnimationFrame(frame)','void 0')
   .replace('return {resize,frame,down','window.bench={s,draw};return {resize,frame,down')

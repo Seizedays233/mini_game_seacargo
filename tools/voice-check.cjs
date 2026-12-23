@@ -69,7 +69,7 @@ async function preview(url){
      }
    })
    if(!url){
-     const body=fs.readFileSync('试玩/一口气送到_电脑版.html','utf8')
+     const body=fs.readFileSync(require('./preview-paths.cjs').desktop,'utf8')
      await p.route('http://pier.test/**',r=>r.fulfill({contentType:'text/html;charset=utf-8',body}))
    }
    await p.goto(url||'http://pier.test/?preview=5&ending=1')

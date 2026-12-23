@@ -1,6 +1,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
-const base=path.resolve(__dirname,'..'),game=path.join(base,'minigame'),dir=path.join(base,'试玩')
+const base=path.resolve(__dirname,'..'),game=path.join(base,'minigame')
+const preview=require('./preview-paths.cjs'),{dir}=preview
 const {RATE,soundBank}=require('./score.cjs')
 const brand=require('../minigame/brand')
 fs.copyFileSync(path.join(game,'archive.js'),path.join(base,'cloudfunctions/harbor/archive.js'))
@@ -24,7 +25,8 @@ for(const id of ['voice','brand','crab','queen','channels','voyage','collection'
  if(!/module\.exports\s*=/.test(code))throw new Error('Missing export in '+id)
  js+="localModules['./"+id+"']=(function(module,require){\n"+code+"\nreturn module.exports;})({},requireLocal);\n"
 }
-const template=fs.readFileSync(path.join(__dirname,'player.html'),'utf8').replaceAll('{{GAME_NAME}}',brand.name)
+const template=fs.readFileSync(path.join(__dirname,'player.html'),'utf8')
+  .replaceAll('{{GAME_NAME}}',brand.name).replaceAll('{{SHORT_NAME}}',brand.shortName)
 function bundle(local){
  const source=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
  const html=template.replace('/*ENTRY*/',()=>source(local?'preview.js':'pages.js'))
@@ -38,10 +40,16 @@ function bundle(local){
 const web=bundle(false),html=bundle(true)
 if(/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:boss|preview|upgrades|practice|tutorial)['"]\)/.test(web))throw Error('Local test mode included in Pages')
 fs.writeFileSync(path.join(base,'index.html'),web)
-fs.writeFileSync(path.join(dir,'深海急送_Demo.html'),html)
+fs.writeFileSync(preview.demo,html)
 let desktop=html.replace('false/*OFFLINE_DESKTOP*/','true')
 // 本机可选的升级测试工具只修改离线电脑版，不参与 Pages 打包。
-if(fs.existsSync(path.join(__dirname,'upgrade-lab.cjs')))desktop=require('./upgrade-lab.cjs')(desktop)
+if(fs.existsSync(path.join(__dirname,'upgrade-lab.cjs'))){
+ desktop=require('./upgrade-lab.cjs')(desktop)
+   .replace(/document\.title='[^']+ · 升级测试档'/,"document.title=requireLocal('./brand').name+' · 升级测试档'")
+}
 new vm.Script(desktop.split('<script>')[1].split('</script>')[0])
+fs.writeFileSync(preview.desktop,desktop)
+// 保留旧文件路径，已有离线书签、按文件隔离的浏览器存档及本机升级测试仍能打开最新版本。
+fs.writeFileSync(path.join(dir,'深海急送_Demo.html'),html)
 fs.writeFileSync(path.join(dir,'一口气送到_电脑版.html'),desktop)
 console.log('Built index.html:',Buffer.byteLength(web),'bytes')

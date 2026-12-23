@@ -6,7 +6,7 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
  const b=await chromium.launch({headless:true,channel:'chrome'})
  try{
   const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
-  const raw=fs.readFileSync('试玩/深海急送_Demo.html','utf8')
+  const raw=fs.readFileSync(require('./preview-paths.cjs').demo,'utf8')
   const errors=[];p.on('pageerror',e=>errors.push(e.message))
   const html=raw.replace('desktop,bossPreview,dockPreview:', 'random:('+seeded.toString()+')(42),desktop,bossPreview,dockPreview:').replace('return {resize,frame,down','window.checkDive=s;window.preview=draw;window.settleBoard=()=>{draw();if(boardKey){s.clock+=.55;draw()}};window.pad={down,motion,up};return {resize,frame,down')
     .replaceAll('requestAnimationFrame(frame)','void 0').replace('port.resize(w,h,devicePixelRatio||1,parseFloat(inset.paddingTop)||0,parseFloat(inset.paddingBottom)||0)','port.resize(w,h,1,84,34)')

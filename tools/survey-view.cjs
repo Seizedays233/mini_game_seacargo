@@ -9,7 +9,7 @@ async function run(){
   const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const errors=[]
   p.on('pageerror',e=>errors.push(e.message))
-  const html=fs.readFileSync('试玩/深海急送_Demo.html','utf8')
+  const html=fs.readFileSync(require('./preview-paths.cjs').demo,'utf8')
     .replaceAll('requestAnimationFrame(frame)','void 0')
     .replace('return {resize,frame,down','window.g=s;window.paint=draw;window.pilot=pilot;return {resize,frame,down')
     .replace('const surface=', 'window.path='+path.toString()+';window.drive='+drive.toString()+';const surface=')

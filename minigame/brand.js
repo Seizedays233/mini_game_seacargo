@@ -1,6 +1,6 @@
 'use strict'
 const voice=require('./voice')
-const name='深海邮差'
+const name='深海投递员',shortName='深海投递'
 const files={cover:'art/harbor.jpg',title:'art/title.png',avatar:'art/diver.jpg',homecoming:'art/homecoming.jpg'}
 
 // 美术异步就绪，加载过程中仍可勾选教学或直接出发。
@@ -121,7 +121,7 @@ function createBrand(c,s,art,ui,env){
      return
    }
    // 仅在原画还未解码或读取失败时提供文字回退。
-   const size=w/Math.max(5,name.length+0.7)
+   const size=w/(name.length+.7)
    c.save()
    c.font='bold '+size+'px sans-serif';c.textBaseline='middle';c.textAlign='center'
    c.lineJoin='round';c.lineWidth=size*.14;c.strokeStyle='#002144'
@@ -191,4 +191,4 @@ function createBrand(c,s,art,ui,env){
  }
  return {intro,portrait,title,loadFinale,finale,cover:()=>images.cover}
 }
-module.exports={name,files,createBrand}
+module.exports={name,shortName,files,createBrand}

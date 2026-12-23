@@ -1,4 +1,4 @@
-"""《早安，青屿港》——《深海邮差》主页。python tools/harbor.py 仅重制此曲。
+"""《早安，青屿港》——《深海投递员》主页。python tools/harbor.py 仅重制此曲。
 6/8，附点四分音符每分钟 80 拍。每小节 12 个十六分音符，32 小节首尾衔接。
 """
 import numpy as np

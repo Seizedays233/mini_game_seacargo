@@ -20,7 +20,8 @@ function trackArt(){
    return result
  }
 }
-const loaded=()=>window.drawnArt.has(900)&&window.drawnArt.has(828)
+const titleWidth=fs.readFileSync(path.join(__dirname,'../minigame',brand.files.title)).readUInt32BE(16)
+const loaded=width=>window.drawnArt.has(width)&&window.drawnArt.has(828)
 async function main(){
  const b=await chromium.launch({channel:'chrome',headless:true})
  const errors=[]
@@ -30,7 +31,8 @@ async function main(){
    await p.addInitScript(trackArt)
    p.on('pageerror',err=>errors.push(err.message));p.on('console',m=>{if(m.type()==='error'&& !m.text().includes('404'))errors.push(m.text())})
    await p.goto(url);assert((await p.title()).startsWith(brand.name))
-   await p.waitForFunction(loaded,null,{timeout:5000})
+   assert.equal(await p.locator('meta[name="apple-mobile-web-app-title"]').getAttribute('content'),brand.shortName)
+   await p.waitForFunction(loaded,titleWidth,{timeout:5000})
    const box=await p.locator('main canvas').boundingBox()
    assert(box.width<=width+1&&box.height<=height+1)
    const see=text=>p.waitForFunction(t=>drawnLabels.has(t),text,{timeout:5000})
@@ -97,7 +99,7 @@ async function main(){
   };`
   await p.evaluate(trackArt)
   await p.setContent('<meta name="viewport" content="width=device-width"><body style="margin:0"><canvas></canvas><script>'+bundle+sim+mockImages+game+'</script>')
-  await p.waitForFunction(loaded,null,{timeout:5000})
+  await p.waitForFunction(loaded,titleWidth,{timeout:5000})
   await p.screenshot({path:'测试/微信安全区模拟.png'})
   // 模拟微信新旧两种离屏接口以及画布不可用。跨关复用材质，不能改动主画布尺寸。
   const results=await p.evaluate(()=>{

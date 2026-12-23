@@ -3,6 +3,7 @@ const shop=require('./workshop')
 const crab=require('./crab'),queen=require('./queen')
 const {weaponStats,weaponDamage,swimSpeed}=require('./impact')
 const {privacyDate,version}=require('./product')
+const {name:gameName}=require('./brand')
 const createIdentity=require('./identity')
 const mint='#71f5d7',ink='#03213a',pale='#afd5e4',gold='#ffcf68',white='#f4ffff'
 const seconds=ms=>ms>0?(ms/1000).toFixed(3)+' 秒':'—'
@@ -188,7 +189,7 @@ module.exports=function createLobby(c,s,ui,env){
      label('授权微信账号与头像',195,y-48,14,pale,true)
      label('使用阿驰头像登录',195,y+131,13,pale)
      register('defaultAvatar',110,y+111,170,40)
-   }else label('深海邮差   v'+version,195,y+136,12,'#82a7bf')
+   }else label(gameName+'   v'+version,195,y+136,12,'#82a7bf')
  }
  function portrait(head){
    const avatar=identity.avatar()

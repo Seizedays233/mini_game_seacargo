@@ -1,4 +1,4 @@
-"""《深海邮差》原创配乐。先运行 node tools/orchestra-samples.cjs，再用 Python + NumPy、SciPy、FFmpeg 渲染。
+"""《深海投递员》原创配乐。先运行 node tools/orchestra-samples.cjs，再用 Python + NumPy、SciPy、FFmpeg 渲染。
 主页主题单独运行 python tools/harbor.py 渲染。只打包编码后的立体声 MP3。VSCO 2 CE 的单音录音（CC0）置于本机测试缓存中。
 """
 from functools import lru_cache

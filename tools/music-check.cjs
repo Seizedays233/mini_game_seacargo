@@ -1,10 +1,9 @@
 'use strict'
 // node tools/music-check.cjs。在离线成品上操作，使用 Chromium 真正的解码器和播放节点。
 const assert=require('node:assert/strict')
-const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 const {chromium}=require('playwright')
-const url=pathToFileURL(path.resolve(__dirname,'../试玩/深海急送_Demo.html'))
+const url=pathToFileURL(require('./preview-paths.cjs').demo)
 url.searchParams.set('desktop','1')
 url.searchParams.set('preview','1')
 const duration={tide:68+4/15,battle:51.2}

@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {pathToFileURL}=require('node:url'),{chromium}=require('playwright')
 const root=path.resolve(__dirname,'..'),file=name=>path.join(root,'测试','电脑审关-'+name+'.png')
-const url=pathToFileURL(path.join(root,'试玩/深海急送_Demo.html'))
+const url=pathToFileURL(require('./preview-paths.cjs').demo)
 url.searchParams.set('desktop','1')
 url.searchParams.set('preview','1')
 

@@ -83,7 +83,7 @@ async function check(browser,desktop){
      return paint.call(this,text,x,y,...args)
    }
  },{storageKey:(desktop?'seacargo-pc-':'seacargo-preview-')+'harbor-v1-enemyLog'})
- const url=pathToFileURL(path.join(root,'试玩/深海急送_Demo.html'))
+ const url=pathToFileURL(require('./preview-paths.cjs').demo)
  url.searchParams.set('preview','3')
  if(desktop)url.searchParams.set('desktop','1')
  await p.goto(url.href)

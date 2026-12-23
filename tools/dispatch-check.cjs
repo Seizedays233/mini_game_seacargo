@@ -5,7 +5,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
 ;(async()=>{
  const b=await chromium.launch({channel:'chrome',headless:true})
  try{
-  const html=fs.readFileSync('试玩/深海急送_Demo.html','utf8')
+  const html=fs.readFileSync(require('./preview-paths.cjs').demo,'utf8')
     .replace('if(desktop&&env.wx)return','window.dive=s;window.paint=draw;if(desktop&&env.wx)return')
     .replaceAll('requestAnimationFrame(frame)','void 0')
   for(const [width,height,desktop] of [[320,568,false],[390,844,false],[1440,900,true]]){
