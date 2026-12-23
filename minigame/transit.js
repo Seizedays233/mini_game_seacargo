@@ -1,7 +1,7 @@
 'use strict'
 const sprites=require('./sprites')
 const {colors}=require('./cabin')
-const {voyageSeconds}=require('./docking')
+const {voyageSeconds,lockTiming}=require('./docking')
 const createSubmarine=require('./submarine')
 
 // 用归一化航程驱动整段镜头，停帧、跳过和重新进入不会留下单独的粒子状态。
@@ -39,7 +39,7 @@ module.exports=function createTransit(c){
  }
  // 两段滑闸合拢，密封灯由橙变绿，开闸后露出新水道。
  function lock(s,w,h,y,p){
-   const q=ease(0,.32,p)*(1-ease(.61,1,p)),open=ease(.39,.56,p)
+   const q=ease(0,lockTiming.closed,p)*(1-ease(lockTiming.reopen,1,p)),open=ease(.39,.56,p)
    const light=open>.5?mint:gold,tint=colors[s.level]
    rect(0,0,w,h,'rgba(3,23,42,'+q*.52+')')
    for(const side of [-1,1]){

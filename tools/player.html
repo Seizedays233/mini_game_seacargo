@@ -33,94 +33,7 @@ aside{display:none}#rotate{display:none}
 /*GAME_BUNDLE*/
 /*DESKTOP*/
 const surface=document.querySelector('canvas')
-let audio,musicNode,musicGain,musicOffset=0,musicStart=0,musicEnabled=false,musicName='tide',backgrounded=document.hidden
-const buffers={},activeSounds=new Set(),recent={}
-function clip(key){
- if(buffers[key])return buffers[key]
- const raw=atob(tones[key]),buf=audio.createBuffer(1,raw.length/2,pcmRate),samples=buf.getChannelData(0)
- for(let j=0;j<samples.length;j++){
-   const n=raw.charCodeAt(j*2)|(raw.charCodeAt(j*2+1)<<8)
-   samples[j]=(n>=32768?n-65536:n)/32768
- }
- return buffers[key]=buf
-}
-// 长曲异步解码。并发请求同一首时共享一次解码，完成时重新核对播放状态。
-const decoding=new Set()
-function loadScore(name){
- if(buffers[name]||decoding.has(name))return
- decoding.add(name)
- const raw=atob(musicTracks[name]),bytes=new Uint8Array(raw.length)
- for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i)
- const failed=e=>{if(decoding.delete(name))console.warn('配乐解码失败',name,e)}
- try{
-   audio.decodeAudioData(bytes.buffer,buffer=>{
-     decoding.delete(name);buffers[name]=buffer
-     if(musicEnabled&&name===musicName&&!document.hidden&&!backgrounded&&!musicNode)music(true)
-   },failed)?.catch(failed)
- }catch(e){failed(e)}
-}
-function music(enabled,trackName=musicName){
- const changed=trackName!==musicName
- musicName=trackName
- musicEnabled=enabled
- const play=enabled&&!document.hidden&&!backgrounded
- if(!audio){
-   // 已登录的玩家可能直接回到主页。能自动播放就直接开始，否则由首个按键或触摸解锁。
-   if(play&&trackName==='harbor')unlock()
-   return
- }
- try{
-   if(musicNode&&(changed||!play)){
-     const now=audio.currentTime,gain=musicGain.gain
-     musicOffset=(musicOffset+now-musicStart)%musicNode.buffer.duration
-     gain.cancelScheduledValues(now);gain.setValueAtTime(gain.value,now)
-     gain.linearRampToValueAtTime(0,now+.09)
-     musicNode.stop(now+.09);musicNode=musicGain=null
-   }
-   if(changed)musicOffset=0
-   if(play&&!musicNode){
-     if(!buffers[musicName])return loadScore(musicName)
-     const node=audio.createBufferSource(),gain=audio.createGain()
-     node.buffer=buffers[musicName];node.loop=true;node.connect(gain);gain.connect(audio.destination)
-     node.onended=()=>{node.disconnect();gain.disconnect()}
-     musicStart=audio.currentTime
-     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(1,musicStart+(musicName==='harbor'?.28:.065))
-     node.start(0,musicOffset);musicNode=node;musicGain=gain
-   }
- }catch(e){}
-}
-function unlock(){
- try{
-   if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)()
-   if(audio.state!=='running'&&audio.resume)audio.resume().catch(()=>{})
-   if(musicEnabled&&!musicNode)music(true)
- }catch(e){}
-}
-function wake(){
- if(!backgrounded||document.hidden)return
- backgrounded=false
- if(musicEnabled)unlock()
-}
-function hush(){
- backgrounded=true
- music(musicEnabled)
- for(const node of activeSounds){try{node.stop();node.disconnect()}catch(e){}}
- activeSounds.clear()
-}
-function sound(k){
- if(!audio||document.hidden||!tones[k])return
- try{
-   if(k==='clear'||k==='lose'||k==='horn')musicOffset=0
-   const t=audio.currentTime
-   if(t-recent[k]<(k==='attack'||k==='hurt'||k==='barrage'?.135:.035))return
-   recent[k]=t
-   if(activeSounds.size>=12)activeSounds.values().next().value.stop()
-   const node=audio.createBufferSource()
-   node.buffer=clip(k);node.connect(audio.destination)
-   node.onended=()=>{activeSounds.delete(node);node.disconnect()}
-   node.start();activeSounds.add(node)
- }catch(e){}
-}
+/*WEB_AUDIO*/
 const params=new URLSearchParams(location.search),input=params.get('input')
 const keyboardInput=input==='mouse'||(input!=='touch'&&matchMedia('(pointer: fine)').matches)
 let desk
@@ -155,9 +68,9 @@ const port=requireLocal('./port')(surface,{
    layer.width=width;layer.height=height
    return layer
  },
- stopHorn(){for(const node of activeSounds)if(node.buffer===buffers.horn)node.stop()},
+ stopHorn,audioPreferences,
  vibrate(){try{if(navigator.vibrate)navigator.vibrate(18)}catch(e){}},
- musicBlocked:()=>musicEnabled&&audio?.state==='suspended',
+ musicBlocked,
  sound,music
 })
 function fit(){
@@ -186,6 +99,10 @@ addEventListener('focus',wake)
 addEventListener('pageshow',wake)
 addEventListener('blur',()=>{port.pause();hush()})
 addEventListener('pagehide',()=>{port.pause();hush()})
+// 非鼠标手势可能直到抬手才获准播放。只唤醒音频，不重复分发游戏操作。
+for(const evt of ['pointerup','touchend','click']){
+  surface.addEventListener(evt,unlock,{capture:true,passive:true})
+}
 for(const [evt,op] of [['pointerdown','down'],['pointermove','motion'],['pointerup','up'],['pointercancel','up'],['lostpointercapture','up']]){
   surface.addEventListener(evt,e=>{
     if(desk&&port.inspect().frozen)return

@@ -7,6 +7,8 @@ function ease(a,b,t){
  return k*k*(3-2*k)
 }
 const voyageSeconds=2.45,arrivalSeconds=1.55
+// 与过场绘制共用进度，跳过水闸时直接切场，不补播后续动作。
+const lockTiming={closed:.32,reopen:.61}
 module.exports=function createDocking(s,sound){
  function reset(){
    const aboard=s.level===3
@@ -35,6 +37,7 @@ module.exports=function createDocking(s,sound){
  }
  function finish(win){
    s.dock.settled=0
+   s.dock.clearPending=win
    s.resultDelay=win?(s.level===2?2.83:1.12):0
    if(win&&s.route.finale){
      openCall('tower',s.resultDelay)
@@ -42,6 +45,14 @@ module.exports=function createDocking(s,sound){
      showFinale(s.resultDelay+s.route.finale.tower.length*hold)
    }
    if(!win)sound('chainDrop')
+ }
+ // 等关舱、离港或回港剧情结束再响起通关旋律。重温回港只重放面板链条声。
+ function resultSound(){
+   if(s.dock.clearPending){
+     s.dock.clearPending=false
+     sound('clear')
+   }
+   sound('chainDrop')
  }
  // 以关门后经过的时间为基准。回看只改变结算面板的出场时间，不再次结算。
  function showFinale(at=s.clock-s.screenStart){
@@ -60,7 +71,7 @@ module.exports=function createDocking(s,sound){
    const age=s.clock-s.screenStart
    if(s.mode!=='win'||!(age>=s.dock.finaleAt&&age<s.resultDelay))return
    s.resultDelay=age
-   sound('chainDrop')
+   resultSound()
  }
  function dockAt(t){
    const d=s.dock
@@ -70,7 +81,12 @@ module.exports=function createDocking(s,sound){
    d.arrival=clamp(t)
  }
  function transit(dt){
-   s.transit=Math.min(1,s.transit+dt/(s.level===3?voyageSeconds:1.2))
+   const prev=s.transit,sub=s.level===3
+   s.transit=Math.min(1,prev+dt/(sub?voyageSeconds:1.2))
+   if(sub)return
+   if(prev===0&&s.transit>0)sound('gateClose')
+   if(prev<lockTiming.closed&&s.transit>=lockTiming.closed)sound('gateLock')
+   if(prev<lockTiming.reopen&&s.transit>=lockTiming.reopen)sound('hatchOpen')
  }
  // 独立预览、首次回港与回看均按演出时间播放。跳句不补播已跳过的短音。
  function pierSound(prev,t){
@@ -95,10 +111,11 @@ module.exports=function createDocking(s,sound){
      d.depart=clamp((t-1.36)/1.43)
      if(t>=1.3&&prev<1.3)sound('subEngine')
    }
-   const stop=sub?1.24:.9
+   const start=sub?.71:.3,stop=sub?1.24:.9
+   if(t>=start&&prev<start)sound('gateClose')
    if(t>=stop&&prev<stop)sound('gateLock')
-   d.close=ease(sub?.71:.3,stop,t)
-   if(t>=s.resultDelay&&prev<s.resultDelay)sound('chainDrop')
+   d.close=ease(start,stop,t)
+   if(t>=s.resultDelay&&prev<s.resultDelay)resultSound()
  }
  // 返回 true 表示还在潜艇内。已按下的方向和扳机留到出舱结束，无需再按一次。
  function launch(dt){
@@ -132,3 +149,4 @@ module.exports=function createDocking(s,sound){
  return {reset,finish,transit,settle,launch,pierSound,openCall,tickCall,advanceCall,showFinale,advancePier,skipFinale}
 }
 module.exports.voyageSeconds=voyageSeconds
+module.exports.lockTiming=lockTiming

@@ -36,7 +36,6 @@ function createExplosives(s,{damage,hurt,effect,sound,blocked,visible}){
     // 敌我引爆的冲击相同。走常规击败和受伤流程，保留武器、气泡掉落和冲刺无敌。
     for(const e of s.enemies)if(e.hp>0&&reaches(b,e,radius))damage(e,e.hp,null,b.owner)
     if(reaches(b,s.p,radius))hurt(cost)
-    sound('detonate')
     wave(b,radius,b.owner)
   }
   function step(dt){
@@ -47,7 +46,10 @@ function createExplosives(s,{damage,hurt,effect,sound,blocked,visible}){
       b.fuse-=dt
       if(b.fuse<=1e-7)due=true
     }
-    if(due)for(const b of s.barrels)if(!b.gone&&b.owner&&b.fuse<=1e-7)explode(b)
+    if(!due)return
+    // 先响爆破，再处理击败和受伤。同帧多桶共用一次冲击声，延后引爆的连锁仍逐次播放。
+    sound('detonate')
+    for(const b of s.barrels)if(!b.gone&&b.owner&&b.fuse<=1e-7)explode(b)
   }
   return {strike,wave,step}
 }

@@ -10,7 +10,7 @@ const trial=review&&(desktop||params.get('tutorial')==='1')?{'harbor-v1-open':4,
 const sandboxKey=desktopTools?(review?'seacargo-pc-':'seacargo-port-'):trial?'seacargo-preview-':'seacargo-web-'
 const trialPersistent=k=>/^harbor-v1-(layout(At)?|enemyLog|bossMet|bossLog[24]|crabMail|queenDrop)$/.test(k)
 const finalePreview=previewLevel===5&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
-if(finalePreview)unlock()
+if(finalePreview)unlock(false)
 const playerOptions={
  review(n,boss,gate,dock){
    location.search='?desktop=1&'+(boss?'boss':'preview')+'='+(n+1)+(gate?'&approach=1':'')+(dock?'&dock=1':'')

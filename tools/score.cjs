@@ -28,7 +28,9 @@ function track(seconds){
      return Math.exp(-4.3*p)*(sin(z)+.34*sin(2.006*z)*Math.exp(-11*t)+.18*sin(3.924*z)*Math.exp(-19*t))
    },.004)
  }
- function mix(targetRms,peakCap){
+ function mix(targetRms,peakCap,drive){
+   // 只给金属和爆炸等瞬态较大的音效软限幅，避免几个噪声尖峰压低整段音量。
+   if(drive)for(let i=0;i<n;i++)a[i]=Math.tanh(drive*a[i])
    let sum=0,peak=0
    for(const x of a){sum+=x*x;peak=Math.max(peak,Math.abs(x))}
    const gain=Math.min(peakCap/peak,targetRms/Math.sqrt(sum/n))
@@ -44,7 +46,7 @@ function track(seconds){
 }
 function soundBank(){
  const bank={}
- const fx=(name,len,render,rms=.091,peak=.37)=>{const clip=track(len);render(clip);bank[name]=clip.mix(rms,peak)}
+ const fx=(name,len,render,rms=.091,peak=.37,drive=0)=>{const clip=track(len);render(clip);bank[name]=clip.mix(rms,peak,drive)}
  const notes=(pitches,step,dur)=>({glass})=>pitches.forEach((m,i)=>glass(i*step,dur,1,hz(m)))
  // 拟声短音。用声带基频的整数倍模拟元音共振，轻微阶梯化保留像素颗粒。
  // 每人四个不同口型，加上问句上扬、句尾收低两种尾音。
@@ -120,7 +122,17 @@ function soundBank(){
  fx('net',.38,({wash,chirp})=>{for(let i=0;i<5;i++){wash(.044*i,.12,1.35,430,4060,(t,p)=>Math.exp(-6*p));chirp(i*.044,.168,.61,460-69*i,137-17*i,5)}})
  fx('load',.25,({wash,chirp})=>{for(const z of [0,.135]){wash(z,.09,1,640,3810,(t,p)=>Math.exp(-6*p));chirp(z,.086,.48,z===0?398:326,165)}},.068)
  fx('ready',.18,notes([74,81],.049,.13),.064)
- fx('clear',1.85,({glass,put})=>{for(const [i,m] of [62,65,69,72,74,81].entries())glass(.107*i,.94,.8,hz(m));for(const m of [50,57,62,65,76])put(.55,1.3,.20,(t,p)=>sin(hz(m)*t)*Math.exp(-3.7*p),.05)})
+ // 送达时用《早安，青屿港》的两声呼唤、三声应答。让过锁链的第一响，最后落在 D 大调。
+ fx('clear',1.85,({glass,put})=>{
+   for(const [at,m,len,v] of [[.055,69,.37,.84],[.205,74,.44,1],[.505,78,.35,.84],[.655,76,.31,.76],[.805,74,1.03,1]]){
+     glass(at,len,v,hz(m))
+     put(at+.007,len,.62*v,(t,p)=>(sin(hz(m-12)*t)+.17*sin(hz(m)*3*t))*Math.exp(-5*p),.012)
+   }
+   for(const [i,m] of [50,57,62,66,69].entries()){
+     put(.80+.022*i,.96,.26,(t,p)=>sin(hz(m)*t+.016*sin(4*t))*Math.exp(-3*p),.065)
+   }
+   glass(.947,.82,.26,hz(81));glass(1.085,.76,.17,hz(86))
+ },.104,.41)
  fx('oxygen',.46,({chirp,glass})=>{for(const [i,f] of [365,549,730].entries())chirp(i*.086,.155,1,f,f*2.4,4,.008);glass(.18,.28,.4,hz(81))},.074)
  fx('low',.224,({chirp})=>{chirp(0,.099,1,638,638,3);chirp(.114,.108,.91,638,638,3)},.055)
  fx('attack',.39,({put,wash,chirp})=>{
@@ -159,15 +171,31 @@ function soundBank(){
    chirp(.35,.15,.84,297,130,4)
    chirp(.429,.098,.14,286,140,5)
  },.058,.29)
- // 开闸的泄压气流、气泡与滑轨，末尾门扇退到止挡处。
- fx('hatchOpen',.5,({put,wash,chirp})=>{
-   wash(0,.32,1.2,690,3740,(t,p)=>Math.exp(-3.8*p))
-   wash(.048,.38,1.4,185,1030,(t,p)=>Math.sin(Math.PI*p)*(.8+.2*sin(30*t)))
-   put(.065,.35,.34,(t,p)=>sin(210*t+.95*sin(3*t))*Math.sin(Math.PI*p))
-   for(const [i,f] of [489,685,544,773].entries())chirp(.035+i*.064,.096,.26,f,f*1.83,4,.005)
-   wash(.398,.066,.85,520,2860,(t,p)=>Math.exp(-5*p))
-   chirp(.398,.102,.56,328,151,4)
- },.057,.26)
+ // 三种门共用液压滑轨。开启先退销、泄压，合拢时电机降调，撞合由画面到位时单独触发。
+ for(const [name,len,pitch] of [['hatchOpen',.5,215],['gateOpen',.86,146],['gateClose',.55,177]]){
+   fx(name,len,({put,wash,chirp})=>{
+     const opening=name!=='gateClose',travel=opening?len-.12:len
+     if(opening){
+       chirp(0,.092,.72,pitch*4.5,pitch*1.8,5)
+       wash(.014,.31,1.4,620,3440,(t,p)=>Math.exp(-3.4*p))
+       for(const [i,f] of [481,663,537].entries())chirp(.07+i*.059,.10,.21,f,1.82*f,4,.006)
+       wash(travel,.09,1.34,450,3250,(t,p)=>Math.exp(-5*p))
+       chirp(travel,.12,.59,pitch*2.2,pitch*.71,4)
+       put(travel,.12,.32,(t,p)=>(sin(746*t)+.64*sin(1270*t))*Math.exp(-4*p),.001)
+     }
+     const rail=(t,p)=>Math.sin(Math.PI*p)**.67*(.78+.22*sin(24*t-.39*sin(p)))
+     wash(.035,travel-.035,1.72,154,1370,rail)
+     put(.035,travel-.035,.28,(t,p)=>{
+       const z=pitch*t*(opening?.91+.25*p:1.56-.37*p)+.05*sin(18*t)
+       return rail(t,p)*(sin(z)+.58*sin(z*2.01)+.43*sin(z*3.07)+.26*sin(z*5.11))
+     })
+     for(const [i,q] of [.11,.26,.38,.48,.57,.66,.77,.89].entries()){
+       const f=pitch*(i%2?4.28:5.53)
+       wash(q*travel,.043,.73,840,3470,(t,p)=>Math.exp(-5*p))
+       put(q*travel,.058,.30,(t,p)=>(sin(f*t)+.42*sin(1.91*f*t))*Math.exp(-4*p),.001)
+     }
+   },.085,.35,1.1)
+ }
  // 叶片掠过时发动机谐波和尾流同步起伏，首尾平滑淡入淡出。
  fx('subEngine',1.45,({put,wash})=>{
    const surge=(t,p)=>Math.sin(Math.PI*p)**1.3*(.72+.28*sin(11*t-.71*sin(p)))
@@ -180,15 +208,16 @@ function soundBank(){
  },.053,.22)
  // 闸门撞合后，锁销再落下。门板与销舌用不同的金属共振频率。
  fx('gateLock',.62,({put,wash,chirp})=>{
-   for(const [at,f,weight] of [[0,142,1],[.091,436,.43],[.156,304,.70]]){
-     wash(at,.107,1.1*weight,450,3370,(t,p)=>Math.exp(-5*p))
+   for(const [at,f,weight] of [[0,158,1],[.091,436,.49],[.143,304,.78]]){
+     wash(at,.107,1.44*weight,450,3680,(t,p)=>Math.exp(-5*p))
      chirp(at,.126,.67*weight,f*1.8,f*.44,5)
-     for(const [mode,vol] of [[1,.60],[1.49,.49],[2.68,.32],[4.13,.21]]){
+     for(const [mode,vol] of [[1,.60],[1.49,.49],[2.68,.43],[4.13,.27],[7.19,.17]]){
        put(at,.46,weight*vol,(t,p)=>sin(f*mode*t)*Math.exp(-(4+mode)*p),.001)
      }
    }
+   put(.143,.47,.22,(t,p)=>(sin(957*t)+.54*sin(1560*t))*Math.exp(-4*p),.001)
    wash(.025,.55,1.25,56,560,(t,p)=>Math.exp(-4*p))
- },.104,.41)
+ },.104,.41,1.4)
  // 甲壳迸裂后压低音高，叠加不规则颤动和能在手机扬声器上听清的泛音。
  fx('crabRage',1.08,({put,wash,chirp})=>{
    for(const [at,f] of [[0,946],[.041,583],[.113,778],[.147,402]]){
@@ -212,23 +241,32 @@ function soundBank(){
    for(const at of [.028,.061,.114])wash(at,.082,.56,470,2980,(t,p)=>Math.exp(-5*p))
    chirp(.082,.34,.37,195,58,4,.014)
  },.091,.35)
- // 引信两次急促金属音，爆炸接低频水压与破碎的气泡声。
+ // 引信从嘶声中冒出两声短促警报，留出约 40 毫秒给爆炸的起音。
  fx('fuse',.31,({chirp,wash})=>{
-   for(const at of [0,.158]){
-     chirp(at,.093,.82,1260+at*1900,785+at*1600,3)
-     wash(at,.11,.66,1270,3930,(t,p)=>Math.exp(-3*p))
+   wash(0,.28,.4,1160,3900,(t,p)=>(.52+.48*p)*(.78+.22*sin(t*51)))
+   for(const [at,f] of [[0,953],[.144,1260]]){
+     chirp(at,.106,.88,f,f*1.12,2.45)
+     chirp(at,.068,.31,f*1.96,f*1.53,4)
    }
- },.075,.29)
+ },.077,.29)
+ // 桶壁炸裂后是下沉的压力波。中频泛音和二次冲击保留小扬声器上的爆破感。
  fx('detonate',.81,({put,wash,chirp})=>{
-   wash(0,.21,1.65,420,3900,(t,p)=>Math.exp(-6*p))
-   chirp(0,.23,1,202,44,5)
-   put(.01,.76,1.24,(t,p)=>{
-     const z=54*t+2.9*(1-Math.exp(-33*t))
-     return (sin(z)+.63*sin(2.07*z)+.31*sin(3.02*z))*Math.exp(-5.4*p)
+   // 错开同帧受伤、敌人击败及下一桶引信的初始峰值。
+   wash(.013,.18,1.82,430,4070,(t,p)=>Math.exp(-5*p))
+   wash(.022,.43,1.84,173,2100,(t,p)=>Math.exp(-4*p))
+   put(.017,.68,1.1,(t,p)=>{
+     const z=62*t+4.2*(1-Math.exp(-42*t))
+     return (sin(z)+.65*sin(2.05*z)+.46*sin(3.09*z)+.29*sin(4.98*z))*Math.exp(-5.7*p)
    })
-   wash(.018,.75,2.35,60,850,(t,p)=>Math.exp(-4*p))
-   for(const at of [.11,.17,.25,.32,.45])chirp(at,.11,.2,314+at*700,552+at*1230,3)
- },.126,.45)
+   wash(.066,.74,2.7,60,780,(t,p)=>Math.exp(-4*p)*(.84+.16*sin(t*17)))
+   chirp(.083,.33,.64,209,57,5,.012)
+   for(const [i,f] of [1270,805,1750,641].entries()){
+     const at=.045+.018*i*i
+     wash(at,.081,.66,550,3020,(t,p)=>Math.exp(-5*p))
+     chirp(at,.10,.24,f,f*.75,5)
+   }
+   for(const at of [.19,.27,.37,.48])chirp(at,.11,.123,271+at*650,497+at*1060,4,.006)
+ },.126,.45,1.17)
  fx('bossCall',1.14,({put,wash,chirp})=>{
    chirp(0,.39,.88,178,49,4)
    wash(.04,.86,1.1,90,1460,(t,p)=>Math.sin(Math.PI*p)**2)

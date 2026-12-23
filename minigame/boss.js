@@ -287,6 +287,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.clock+=dt
    if(b.state!=='dying'){
      const wasOpen=b.gate<1
+     if(!b.doorTime&&dt>0)sound('gateClose')
      b.doorTime+=dt
      const q=clamp(b.doorTime/.72,0,1)
      b.gate=q*q*(3-2*q)
@@ -306,8 +307,9 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      if(shifting)separate(b,false)
      b.progress=Math.min(1,b.progress+dt/b.span)
      if(b.state==='dying'){
-       const q=clamp((b.progress-.57)/.4,0,1)
+       const closed=b.gate===1,q=clamp((b.progress-.57)/.4,0,1)
        b.gate=1-q*q*(3-2*q)
+       if(closed&&b.gate<1)sound('gateOpen')
      }
      if(b.progress>=1-1e-8){
        if(b.state==='dying')leave(b)

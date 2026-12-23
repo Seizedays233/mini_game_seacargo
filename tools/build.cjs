@@ -9,7 +9,8 @@ const tones={},bank=soundBank()
 fs.mkdirSync(dir,{recursive:true});fs.mkdirSync(path.join(game,'audio'),{recursive:true})
 for(const [key,wav] of Object.entries(bank)){
  fs.writeFileSync(path.join(game,'audio',key+'.wav'),wav)
- tones[key]=wav.subarray(44).toString('base64')
+ // 保留 WAV 头，缺少 Web Audio 时媒体元素也可直接使用同一份内嵌音效。
+ tones[key]=wav.toString('base64')
 }
 console.log('Audio:',Object.keys(tones).length,'tracks',Object.values(bank).reduce((n,w)=>n+w.length,0),'bytes')
 if(process.argv.includes('--audio-only'))process.exit(0)
@@ -27,6 +28,7 @@ const template=fs.readFileSync(path.join(__dirname,'player.html'),'utf8').replac
 function bundle(local){
  const source=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
  const html=template.replace('/*ENTRY*/',()=>source(local?'preview.js':'pages.js'))
+   .replace('/*WEB_AUDIO*/',()=>source('web-audio.js'))
    .replace('/*DESKTOP*/',()=>local?source('desktop.js'):'')
    .replace('/*MOUNT_DESKTOP*/',local?'if(desktopTools)desk=createDesktop(port,surface,fit,illustrations,unlock)':'')
    .replace('/*GAME_BUNDLE*/',()=>js).replace(/\r\n/g,'\n')

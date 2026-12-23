@@ -36,6 +36,7 @@ function createDive(env){
     hints:+load('hints')||0,
     unlocked:clamp(Math.floor(+load('open')||0),0,routes.length-1),
     bests:routes.map((_,i)=>+load(bestKey(i))||0),stamps:routes.map((_,i)=>+load('stamps'+i)||0)}
+  env.audioPreferences?.(s.sound,s.music)
   const sound=k=>{if(s.sound&&env.sound)env.sound(k)}
   // 从暂停页回港仍保留航程状态，按当前所在的界面选曲。
   let inHarbor=false
@@ -219,7 +220,9 @@ function createDive(env){
   function toggle(k){
     if(k==='numbers'){s.numbers=!s.numbers;env.write('port-numbers',s.numbers?'on':'off');s.hitNumbers.length=0}
     if(k==='sound'){s.sound=!s.sound;env.write('port-sound',s.sound?'on':'off')}
-    if(k==='music'){s[k]=!s[k];save(k,s[k]?'on':'off');if(k==='music')music()}
+    if(k==='music'){s.music=!s.music;save(k,s.music?'on':'off')}
+    if(k==='music'||k==='sound')env.audioPreferences?.(s.sound,s.music)
+    if(k==='music')music()
     sound('click')
   }
   function skip(){
@@ -720,8 +723,7 @@ function createDive(env){
       }
     }
     account.flush(!win)
-    // 末班船的汽笛留到码头通话结束时再响。
-    if(!win||!s.route.finale)sound(win?'clear':'lose')
+    if(!win)sound('lose')
   }
   // 训练按动作推进。等待时仍推进弹道与装填，避免整局暂停卡住下一步。
   function waiting(){return ['aim','fire','practice','reload','loading','dash','equip','burst'].includes(s.lesson)}
