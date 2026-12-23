@@ -42,7 +42,7 @@ function track(seconds,rate=RATE){
    for(let i=0;i<n;i++)wav.writeInt16LE(Math.round(a[i]*gain*32767),44+i*2)
    return wav
  }
- return {put,wash,chirp,glass,mix}
+ return {put,wash,chirp,glass,mix,noise}
 }
 function soundBank(){
  const bank={}
@@ -81,6 +81,36 @@ function soundBank(){
        },.007)
      },volume*(index===5?.86:1),.225)
    })
+ }
+ // 把已有的六种元音短音重新采样，削去尖亮的高频和长尾。
+ // 前段有短促的水滴式起音，后段压成低位深的电台颗粒。老焦取投递员原音降调、放慢。
+ function filterVoice(wav,ratio,duration,smooth,grain,level){
+   const n=(wav.length-44)/2
+   const sample=i=>i>=0&&i<n?wav.readInt16LE(44+i*2)/32768:0
+   const dst=track(duration)
+   let pos=0,low=0,body=0
+   dst.put(0,duration,1,(t,q)=>{
+     // 口型从亮变暗，保留原来的尾音升降。插值后滤波，避免变速产生毛刺。
+     const base=Math.floor(pos),part=pos-base
+     const v=sample(base)*(1-part)+sample(base+1)*part
+     pos+=ratio*(.96+.17*Math.exp(-t*96))
+     low+=smooth*(v-low)
+     body+=.23*(low-body)
+     const shaped=Math.tanh((.5*low+.5*body)*10)
+     const decay=Math.min(1,(1-q)*3.1)*(.68+.32*Math.exp(-q*5))
+     return Math.round(shaped*grain)/grain*decay
+   },.005)
+   return dst.mix(level,.19,0)
+ }
+ for(let i=0;i<6;i++){
+   const chi=bank['talkChi'+i],tail=i>=4
+   for(const [who,src,ratio,duration,smooth,grain,level] of [
+     ['Jiao',chi,.67,tail?.166:.123,.42,10,.048],
+     ['Bo',bank['talkBo'+i],.84,tail?.128:.086,.52,9,.044],
+     ['Chi',chi,.86,tail?.125:.09,.49,11,.048],
+     ['Crab',bank['talkCrab'+i],.93,tail?.126:.088,.61,8,.042],
+     ['Queen',bank['talkQueen'+i],.89,tail?.135:.092,.47,16,.041]
+   ])bank['talk'+who+i]=filterVoice(src,ratio,duration,smooth,grain,level*(i===5?.88:1))
  }
  fx('start',.69,notes([57,62,69,76],.078,.45))
  fx('click',.108,({glass,chirp})=>{glass(.012,.096,.53,935);chirp(0,.043,1,650,436)},.067,.25)
@@ -309,6 +339,274 @@ function soundBank(){
    }
    for(const [i,m] of [50,57,62,65,69,76].entries())glass(.6+.073*i,.85,.41,hz(m))
  },.118,.47)
+ // 水下霰弹的短促冲击、蓄能枪的低鸣、环刃的扫频和双帘机械快门。
+ fx('scatter',.42,({wash,chirp})=>{
+   wash(0,.38,1.9,98,2670,(t,p)=>Math.exp(-6*p))
+   for(const at of [0,.012,.021,.036])chirp(at,.25,.61,315+at*3200,51,7)
+ },.096,.42)
+ fx('charged',.56,({wash,chirp})=>{
+   chirp(0,.11,.48,420,1340,2);chirp(.03,.49,.84,570,67,5)
+   wash(.04,.37,1.45,73,1420,(t,p)=>Math.exp(-5*p))
+ },.086,.37)
+ fx('disc',.55,({wash,chirp})=>{
+   for(const f of [490,726,979])chirp(0,.44,.25,f,f*1.45,4)
+   wash(.015,.49,1.32,370,2930,(t,p)=>Math.sin(Math.PI*p)*(1-p))
+ },.061,.32)
+ fx('shutter',.43,({wash,chirp})=>{
+   for(const at of [0,.018,.097,.132]){
+     wash(at,.07,1.7,510,4900,(t,p)=>Math.exp(-7*p))
+     chirp(at,.09,.52,at>.08?1400:930,210,6)
+   }
+   chirp(.17,.19,.13,1230,840,3)
+ },.079,.38)
+ // 第二章开场用 8 kHz 单声道。门铃和快门接收器都留出对白的空间。
+ const scene=(name,len,render,rms,peak)=>{
+   const clip=track(len,8000)
+   render(clip);bank[name]=clip.mix(rms,peak)
+ }
+ scene('pierBell',1.5,({put,chirp,wash})=>{
+   // 门闩先动，开门放进一阵港风，悬铃摆动中轻碰第二次。
+   wash(0,.11,.91,420,2680,(t,p)=>Math.exp(-6*p))
+   chirp(.008,.13,.35,302,106,5)
+   wash(.04,1.46,.56,78,634,(t,p)=>Math.sin(Math.PI*p)*(.75+.19*sin(1.9*t)+.06*sin(9*t)))
+   for(const [at,gain] of [[.16,1],[.38,.44]]){
+     wash(at,.04,.61*gain,620,2910,(t,p)=>Math.exp(-6*p))
+     for(const [f,v,decay] of [[835,.55,4],[841,.29,5],[1361,.31,7],[2132,.21,12],[2946,.09,21]]){
+       put(at,1.5-at,gain*v,(t,p)=>sin(f*t+.05*sin(3*t))*Math.exp(-p*decay),.0013)
+     }
+   }
+ },.051,.26)
+ scene('trenchRush',1.5,({put,chirp,wash})=>{
+   // 吸水声逼近镜头。水压下滑的同时保留手机外放能听见的中频谐波。
+   const swell=t=>t<.76?Math.sin(t/.76*Math.PI/2)**2:Math.exp(-5*(t-.76))
+   wash(0,1.5,1.7,52,896,t=>swell(t)*(.83+.13*sin(6*t)+.04*sin(21*t)))
+   wash(.25,.54,.86,630,2350,(t,p)=>p*p)
+   put(0,1.5,.59,t=>{
+     const z=61*t+22*(1-Math.exp(-3.5*t))+.04*sin(8*t)
+     return swell(t)*(sin(z)+.47*sin(2*z)+.36*sin(3*z)+.24*sin(4*z))
+   })
+   // 挂扣拉紧、绷断，余下两片金属在水中短暂碰撞。
+   put(.48,.28,.21,(t,p)=>sin(t*(347+264*p))*p*p)
+   wash(.76,.091,2.2,451,3200,(t,p)=>Math.exp(-7*p))
+   chirp(.76,.1,.85,1485,417,6,.0007)
+   chirp(.77,.26,.83,258,57,5)
+   for(const f of [738,1116,1835])chirp(.801,.24,.32,f,f*.97,6)
+ },.082,.36)
+ scene('cameraSink',2,({put,wash,chirp})=>{
+   wash(0,2,.87,58,482,(t,p)=>Math.min(1,t*8)*(1-p)**1.3*(.77+.23*sin(3*t)))
+   chirp(0,1.8,.36,266,63,3,.115)
+   // 单个泡破裂时音高上扬，整簇气泡则渐疏、渐远。
+   for(const [at,f] of [[.015,484],[.064,936],[.108,662],[.19,1153],[.22,435],[.31,873],[.43,524],[.48,706],[.69,382],[.83,740],[1.09,423],[1.15,662],[1.44,352],[1.73,543]]){
+     const gain=.84*(1-at/2)**.8
+     put(at,.135,gain,(t,p)=>{
+       const z=f*t*(1+.55*p)
+       return (sin(z)+.15*sin(2*z))*Math.exp(-6*p)
+     },.005)
+     wash(at,.085,.42*gain,352,1770,(t,p)=>Math.exp(-4*p))
+   }
+ },.054,.26)
+ scene('receiver',.4,({put})=>{
+   for(const [at,f] of [[0,986],[.155,1318]]){
+     put(at,.125,.83,(t,p)=>(sin(f*t)+.13*sin(f*t*2))*Math.min(1,(1-p)*2)**2,.008)
+     put(at+.058,.173,.12,(t,p)=>sin(f*t)*Math.exp(-4*p),.009)
+   }
+ },.056,.21)
+ // 海沟首领预演的音色。每个动作只占一个微信音效通道，起手和命中由战斗帧分别触发。
+ function cue(name,len,rms,peak,render){
+   const {put,wash,chirp,mix,noise}=track(len,8000)
+   // 将原有音色提前混入，线性插值变速，降采样前用短窗软化过高的分音。
+   function layer(id,gain,speed=1,at=0){
+     const wav=bank[id],rate=wav.readUInt32LE(24),n=(wav.length-44)/2
+     const sample=i=>wav.readInt16LE(44+2*Math.min(n-1,Math.max(0,i)))
+     const smooth=i=>(sample(i-1)+2*sample(i)+sample(i+1))/131072
+     put(at,Math.min(len-at,(n-1)/(speed*rate)),gain,t=>{
+       const z=t*rate*speed,k=Math.floor(z),f=z-k
+       return smooth(k)*(1-f)+smooth(k+1)*f
+     },.0005)
+   }
+   function bubbles(at,span,count,vol){
+     for(let j=0;j<count;j++){
+       const p=(j+.5+.34*sin(j*.41))/count,f=318+784*sin(.19*j+.17)**2
+       const t=at+p*span
+       chirp(t,Math.min(len-t,.097+.037*sin(j*.23)),vol*(1-.64*p),f,1.87*f,5,.005)
+     }
+   }
+   function ping(at,f,vol){
+     for(const [r,v] of [[1,1],[1.005,.42],[2.37,.24],[3.54,.13]]){
+       if(r*f<3750)chirp(at,Math.min(len-at,.39),vol*v,r*f,r*f*.98,4+r,.002)
+     }
+   }
+   function thud(){
+     chirp(0,Math.min(len,.59),.17,103,43,5)
+     chirp(0,.29,.105,224,71,4)
+     wash(0,Math.min(.34,len),.36,74,1760,(_,p)=>Math.exp(-6*p))
+   }
+   render({put,wash,chirp,layer,bubbles,ping,thud,noise})
+   bank[name]=mix(rms,peak,2.32)
+ }
+ cue('anchorFire',.31,.082,.32,({layer,wash,chirp})=>{
+   layer('spear',.61,1.13)
+   chirp(0,.31,.089,840,261,1)
+   wash(0,.31,.22,374,3355,(_,p)=>sin(p*.5))
+ })
+ cue('anchorSet',.33,.086,.34,({layer,ping,thud})=>{
+   layer('clawHit',.44,1.19);thud();ping(.01,726,.084);ping(.027,898,.047)
+ })
+ cue('reelWind',.55,.071,.28,({layer,put,wash,chirp})=>{
+   layer('load',.42,.96)
+   put(0,.55,.086,(t,p)=>{
+     const gear=t*(95+55*p)
+     return (.42+.58*p)*(sin(gear)+.44*sin(2*gear)+.23*sin(4*gear))*(.75+.25*sin(gear/9))
+   },.035)
+   for(let j=0;j<15;j++){
+     const at=.55*(1-Math.sqrt(1-.98*j/16))/.86
+     wash(at,.049,.24,668,3450,(_,p)=>Math.exp(-6*p))
+     chirp(at,.065,.052,484,204)
+   }
+   chirp(0,.55,.066,274,628,.1,.48)
+ })
+ function swing(len){
+   return ({wash,chirp,layer,bubbles})=>{
+     wash(0,len,.47,121,2360,(_,p)=>sin(p*.5)**.82)
+     chirp(0,len,.095,657,137,1.6,.045)
+     layer('chainDrop',.61,.73)
+     if(len<.5)layer('dash',.58,.94)
+     bubbles(.08,len-.16,10,.057)
+   }
+ }
+ cue('reelRush',.41,.096,.36,swing(.41))
+ cue('reelSwing',.8,.081,.33,swing(.8))
+ cue('reelSlam',.64,.103,.39,({layer,thud,bubbles})=>{
+   thud();layer('detonate',.73,.78)
+   for(let j=0;j<10;j++)layer('impact',.64-.032*j,.65+j%3*.34,.038+j**1.38*.021)
+   bubbles(.1,.47,11,.047)
+ })
+ cue('cableSnap',.38,.089,.34,({layer,chirp,wash,ping})=>{
+   layer('badgeBreak',.88)
+   wash(0,.105,.76,510,3640,(_,p)=>Math.exp(-6*p))
+   chirp(0,.37,.125,1210,167,4)
+   for(let j=0;j<4;j++)ping(.03+j*.073,1530-j*242,.05)
+ })
+ cue('echoCharge',.86,.066,.25,({wash,chirp})=>{
+   for(const d of [-1,1])chirp(0,.86,.067,186+d*3,550+d*12,-.27,.78)
+   wash(0,.86,.31,146,1560,(_,p)=>p*p)
+   chirp(0,.86,.086,82,148,-.2,.77)
+ })
+ cue('whirlpool',1.59,.084,.32,({put,wash,bubbles})=>{
+   wash(0,1.59,.42,65,1640,(t,p)=>(.67+.32*p)*(.72+.28*sin(4.71*t)))
+   put(0,1.59,.122,(t,p)=>{
+     const phase=78*t+6*t*p+.11*sin(4.71*t)
+     return (sin(phase)+.39*sin(phase*3))*(.8+.2*sin(4.71*t))
+   },.09)
+   bubbles(.03,1.45,28,.072)
+ })
+ cue('gillVent',.68,.081,.32,({wash,chirp,bubbles})=>{
+   wash(0,.68,.51,160,2380,(t,p)=>Math.exp(-2.8*p)*(.78+.16*sin(9*t)))
+   for(const d of [-1,1])chirp(0,.68,.092,213+d*17,67,3.1,.032)
+   bubbles(.035,.54,21,.074)
+ })
+ // 复用鳃孔的排水和漩涡素材，放慢第一股水压，后两股错开，避免盖过武器声。
+ cue('thermalJet',1.08,.056,.24,({layer})=>{
+   layer('gillVent',.92,.77)
+   layer('whirlpool',.5,1.67,.04)
+   layer('gillVent',.43,1.21,.32)
+   layer('gillVent',.26,1.42,.59)
+ })
+ cue('echoMark',.32,.063,.23,({layer})=>{
+   layer('receiver',.69,1.1,.022);layer('nail',.35,.61,.128)
+ })
+ cue('lightOut',.36,.069,.27,({chirp,bubbles})=>{
+   chirp(0,.28,.093,1060,102,4);chirp(0,.36,.089,302,61,3)
+   bubbles(.01,.27,4,.036)
+ })
+ cue('echoLunge',.52,.086,.32,({wash,chirp})=>{
+   wash(0,.52,.5,74,2125,(_,p)=>Math.sqrt(p))
+   chirp(0,.52,.154,169,56,.6,.13)
+ })
+ cue('echoBite',.48,.102,.39,({layer,thud,chirp,bubbles})=>{
+   thud();layer('clawHit',.81,.74)
+   for(let j=0;j<4;j++)chirp(j*.015,.12,.081,890+j*218,248,4)
+   bubbles(.06,.33,14,.072)
+ })
+ cue('lurePing',.225,.058,.22,({ping,chirp})=>{
+   chirp(0,.103,.048,440,698,2,.018);ping(.025,880,.096)
+ })
+ cue('lureBreak',.79,.087,.34,({layer,thud,ping,chirp,bubbles})=>{
+   thud();layer('badgeBreak',.91)
+   for(let j=0;j<8;j++)ping(j*.037,2217-j*151,.059)
+   for(let j=0;j<3;j++)chirp(.28+.15*j,.21,.077,770-j*110,598-j*92,2.3)
+   bubbles(.09,.6,13,.062)
+ })
+ // 万响掠过头顶，水压在第 0.43 秒到达峰值，尾鳍留下较轻的一股水流。
+ cue('shadowPass',1.05,.073,.3,({put,wash})=>{
+   const swell=t=>t<.43?sin(t/.43*.25)**2:Math.exp(-5.8*(t-.43))
+   wash(0,1.05,.52,53,676,t=>swell(t))
+   wash(.18,.54,.24,274,1680,(_,p)=>sin(p*.5)**3)
+   wash(.51,.54,.16,99,940,(_,p)=>sin(p*.5)**2)
+   let phase=0
+   put(0,1.05,.123,t=>{
+     phase+=(92-27*Math.tanh((t-.43)*9)+1.8*sin(t*4))/8000
+     return swell(t)*(sin(phase)+.61*sin(2*phase)+.3*sin(3*phase)+.12*sin(5*phase))
+   })
+ })
+ // 短、短、长的急电带着接通和断开的杂音，第三声给出较高的音头。
+ cue('radioUrgent',.33,.084,.29,({put,wash})=>{
+   for(const at of [0,.285])wash(at,.045,.44,550,3240,(_,p)=>Math.exp(-5*p))
+   for(const [at,len,f] of [[.012,.052,986],[.088,.052,986],[.162,.125,1318]]){
+     put(at,len,.135,(t,p)=>{
+       const z=f*t+.036*sin(15*t)
+       return (sin(z)+.27*sin(2*z)+.11*sin(z*.5))*(1-.42*p)
+     },.004)
+   }
+ })
+ // 面罩内的长呼气，由短暂的带声气流逐渐过渡到气声和两颗小泡。
+ cue('sigh',.68,.061,.24,({put,noise,chirp})=>{
+   let phase=0
+   function formant(r){
+     let a=0,b=0
+     return (n,f)=>{
+       const y=n+2*r*Math.cos(TAU*f/8000)*a-r*r*b
+       b=a;a=y
+       return y*(1-r)
+     }
+   }
+   const low=formant(.954),mid=formant(.914),high=formant(.856)
+   put(0,.68,.21,(t,p)=>{
+     const air=noise()
+     const f=1-Math.exp(-5*p)
+     phase+=(251-122*f+2*sin(5*t))/8000
+     const z=phase+.034*sin(41*t)
+     const voiced=(sin(z)+.51*sin(2*z)+.27*sin(3*z))*Math.exp(-3.1*p)*Math.min(1,t*12)
+     const v=air+.39*voiced
+     const breath=low(v,514-180*f)+mid(v,1071-248*f)*.71+high(v,2470)*.6
+     return (breath+.34*voiced)*Math.min(1,t/.103)*(1-p)**1.25
+   })
+   chirp(.381,.119,.015,461,829,4,.009)
+   chirp(.498,.152,.012,348,613,5,.012)
+ })
+ // 失败时以合口的闷击接一声带水的吞咽，给后续结算留出空隙。
+ cue('swallowed',.57,.097,.39,({thud,put,wash,chirp})=>{
+   thud()
+   wash(0,.08,.48,384,2870,(_,p)=>Math.exp(-5*p))
+   chirp(.012,.108,.112,737,130,5)
+   for(const [at,f] of [[.066,302],[.214,211]]){
+     put(at,.29,.12,(t,p)=>{
+       const z=f*t*(1-.65*p+.42*p*p)
+       return (sin(z)+.43*sin(2*z))*sin(.5*Math.sqrt(p))*(1-p)
+     },.009)
+   }
+   wash(.147,.423,.39,66,498,(_,p)=>sin(p*.5)*(1-p))
+   chirp(.24,.33,.097,134,45,3.2,.018)
+ })
+ // 诱饵每次闪光只响一声，沿用战斗中假灯的音高，留一层柔和的八度回响。
+ cue('baitGlow',.36,.046,.19,({put,ping})=>{
+   ping(.012,880,.08)
+   put(0,.36,.059,(t,p)=>{
+     const z=440*t+.13*sin(2.4*t)
+     return (sin(z)+.46*sin(2.01*z))*Math.exp(-3.1*p)
+   },.026)
+   ping(.098,1760,.027)
+ })
  return bank
 }
 module.exports={RATE,soundBank}

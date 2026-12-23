@@ -75,10 +75,18 @@ module.exports=function createHarbor(cloud,merge,{clock=Date.now,groupRevival=fa
      if(action==='sync'){
        if(!data||!small(data))return deny('INVALID')
        const checked=merge(data)
-       // 0.7.0 旧客户端上传的八项方案按旧格式验证，事务中的 merge 仍写入新格式。
+       // 仅把校验副本投影为已发布的旧格式，事务始终对完整档案做 merge。
+       if(Array.isArray(data.stages)&&data.stages.length===5&&data.arsenalBits===undefined){
+         if(!Number.isInteger(data.open)||data.open<0||data.open>4)return deny('INVALID')
+         checked.stages=checked.stages.slice(0,5)
+         if(data.open===4&&checked.open===5)checked.open=4
+         if(checked.enemyCounts)checked.enemyCounts=checked.enemyCounts.slice(0,5)
+       }
        const old=data.workshop?.levels
-       if(Array.isArray(old)&&old.length===8&&Number.isInteger(old[0])&&old[0]>=0&&old[0]<=5){
-         checked.workshop.levels=[old[0],...checked.workshop.levels.slice(1,8)]
+       if(Array.isArray(old)&&[8,13].includes(old.length)&&data.workshop.picks===undefined){
+         checked.workshop.levels=checked.workshop.levels.slice(0,old.length)
+         if(old.length===8&&Number.isInteger(old[0])&&old[0]>=0&&old[0]<=5)checked.workshop.levels[0]=old[0]
+         delete checked.workshop.picks
        }
        // 旧客户端已解锁信件但没有对应藏品位。只容许缺这一位，后续合并仍补齐它。
        const reef=checked.stages[2]

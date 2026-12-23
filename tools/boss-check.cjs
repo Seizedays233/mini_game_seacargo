@@ -10,6 +10,21 @@ function dive(level,preview=false,random=seeded(42)){
   sound:name=>sounds.push(name),bossPreview:preview?level+1:0})
  return {s,tracks,sounds}
 }
+// 正常关卡和单独试玩使用同一血条。入场对白、攻击预警与转阶段均不得显示招名或解法。
+{
+ const labels=[],noop=()=>{}
+ const {hud}=require('../minigame/boss-view')({}, {box:noop,gradient:noop,label:t=>labels.push(t)})
+ for(const level of [2,4,7,9]){
+   const s=create({read:k=>({'harbor-v1-open':9,'harbor-v1-guide':'off','harbor-v1-last':level})[k],write:noop,bossPreview:level+1})
+   const b=s.boss
+   for(const preview of [true,false])for(const state of ['fight','shift']){
+     s.previewBoss=preview;s.mode='play';s.noticeTime=0
+     Object.assign(b,{state,phase:2,prep:.5,skill:'绞盘拖网 · 从缺口穿过去',cast:{move:'hush',age:.34,cover:true,hit:2.32}})
+     labels.length=0;hud(s,0)
+     assert.deepEqual(labels,[b.name,'二阶段',Math.ceil(b.hp)+' / '+b.max],level+' '+state+' preview='+preview)
+   }
+ }
+}
 for(let i=1;i<=4;i++){
  const {s}=dive(i)
  const a=s.home
@@ -190,7 +205,7 @@ for(const i of [2,4]){
  assert(dying>=115);assert(sounds.includes('bossFall'));assert.deepEqual(tracks.at(-1),[true,'tide'])
  assert(b.serial>=3&&crowd<=(i===4?3:2));assert(s.bubbles>0&&s.salvaged>0)
  assert.equal(s.enemyCounts.reduce((a,n)=>a+n,0),s.kills-1,'只计亲手击败的增援，不计首领与清场')
- assert(!s.crabMail&&!s.queenDrop,'只击败没有拾取不解锁后记')
+ assert(!s.crabMail&&!s.queenDrop,'只击败没有拾取不解锁藏品正文')
  if(b.big){
    const at={...b.lampDrop}
    assert(Math.hypot(s.p.x-at.x,s.p.y-at.y)>29)

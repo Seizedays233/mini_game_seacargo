@@ -1,6 +1,10 @@
 'use strict'
+const photoStory=require('./photo-story')
 const armed=require('./armed')
+const deepBattle=require('./deep-battle')
+const lure=require('./lure')
 const {createImpact,shotDamage,swimSpeed}=require('./impact')
+const arsenal=require('./arsenal')
 const oxygen=require('./oxygen')
 const placePowder=require('./powder')
 const {createExplosives}=require('./explosives')
@@ -15,7 +19,7 @@ const createExploration=require('./exploration')
 const {sonic,blastDamage}=require('./sonic')
 const {cutView}=require('./channels')
 const {level:crabLevel}=require('./crab')
-const {loadAlbum,placeRelics,refreshSupplies,progress,crabMailBit}=require('./collection')
+const {loadAlbum,placeRelics,refreshSupplies,progress,crabMailBit,bossDrops}=require('./collection')
 const {routes,layout,units,inside,base}=require('./voyage')
 // 子弹擦过背包和脚蹼不算受伤，贴身碰撞和地形继续用角色外轮廓。
 const bulletRadius=9
@@ -24,13 +28,13 @@ const fanStop=6,fanHintBit=64 // 老存档的 4 只代表见过旧水流短提�
 const dashRules={cost:3,duration:.22,grace:.12,cooldown:3,speed:500}
 function createDive(env){
   const W=390,endY=112,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),hypot=Math.hypot
-  const weapons=['铆钉枪','潮汐步枪','穿甲枪','声爆炮'],colors=['#ffbf50','#6effcf','#88dbff','#da9dff']
-  const keyTips=['按 R 换弹，打空自动装填','按住左键连射，每秒 12 发','单击左键，贯穿重甲','单击左键，爆心伤害最高']
-  const tips=['点换弹补满，打空自动装填','推住连射，每秒 12 发','可贯穿重甲和多个目标','一推一发，爆心伤害最高']
-  const capacity=[12,100,10,8],account=profile(env),{save,load}=account
-  const cadence=[1/5,1/12,.36,.88],salvage=[12,42,3,3]
+  const {weapons,colors,salvage,sounds}=arsenal
+  const extraTips=['靠近再开火，九弹齐发','停火蓄力，满蓄 1.5 秒','横移引导环刃回击']
+  const keyTips=['按 R 换弹，打空自动装填','按住左键连射，每秒 12 发','按住左键连射，贯穿重甲','按住左键连射，爆心伤害最高',...extraTips]
+  const tips=['点换弹补满，打空自动装填','推住连射，每秒 12 发','推住连射，贯穿重甲和多个目标','推住连射，爆心伤害最高',...extraTips]
+  const account=profile(env),{save,load}=account
   const localDash={...dashRules,get cost(){return dashRules.cost/s.gear.tank}}
-  const s={W,endY,fanStop,bulletRadius,account,readLayout:account.readLayout,saveLayout:account.saveLayout,bossRecords:account.records(),dashRules:localDash,keyboard:!!env.desktop,numbers:env.read('port-numbers')!=='off',sonic,cadence,weapons,colors,tips,capacity,routes,units,clock:0,sound:env.read('port-sound')!=='off',
+  const s={W,endY,fanStop,bulletRadius,account,readLayout:account.readLayout,saveLayout:account.saveLayout,bossRecords:account.records(),dashRules:localDash,keyboard:!!env.desktop,numbers:env.read('port-numbers')!=='off',sonic,weapons,colors,tips,routes,units,clock:0,sound:env.read('port-sound')!=='off',
     music:load('music')!=='off',guide:load('guide')!=='off',guideCheck:true,optedOut:load("skip")==="yes",
     taught:+load('taught')||0,intros:+load('intros')||0,album:loadAlbum(load),
     hints:+load('hints')||0,
@@ -38,11 +42,19 @@ function createDive(env){
     bests:routes.map((_,i)=>+load(bestKey(i))||0),stamps:routes.map((_,i)=>+load('stamps'+i)||0)}
   env.audioPreferences?.(s.sound,s.music)
   const sound=k=>{if(s.sound&&env.sound)env.sound(k)}
-  // 从暂停页回港仍保留航程状态，按当前所在的界面选曲。
-  let inHarbor=false
+  // 登录页也会读出上次的关卡，此时不应提前播放开场音乐。null 表示尚在登录。
+  let inHarbor=env.lobby?null:false
   function music(){
-    const track=inHarbor?'harbor':s.boss?.active?'battle':'tide'
-    env.music?.(s.music&&(inHarbor||s.mode==='play'),track)
+    const deep=s.level>=5,ready=s.mode==='ready'
+    // 暂停仍选中原曲，恢复时从原位置续播。万响的诱灯还不算正式开战。
+    const opening=deep&&s.dock.photoIntro>=0&&(ready||s.mode==='pause'&&s.before==='ready')
+    const fight=s.boss?.active&&s.boss.state!=='ambush'
+    let track=deep?'trench':'tide'
+    if(inHarbor)track='harbor'
+    else if(opening)track='memory'
+    else if(fight)track=deep?'predator':'battle'
+    const voyage=s.mode==='play'||deep&&ready&&awaitingRadio()
+    env.music?.(s.music&&(inHarbor===true||inHarbor===false&&voyage),track)
   }
   function harborMusic(active){
     if(active===inHarbor)return
@@ -54,6 +66,7 @@ function createDive(env){
   function syncGuide(){
     s.enemyCounts=account.enemyCounts()
     s.bossMet=routes.map((_,i)=>account.metBoss(i))
+    for(const i of Object.keys(bossDrops))if(!s.bossRecords[i].kills)s.album[i]&=~bossDrops[i].bit
     s.queenDrop=account.hasQueenDrop()
     if(s.queenDrop&&s.boss)s.boss.lampDrop=null
     s.crabMail=account.hasCrabMail()
@@ -103,23 +116,27 @@ function createDive(env){
     }
     s.best=s.bests[s.level]
     refreshSupplies(s,s.boss?.active?s.boss.route.items:s.items)
+    const trophy=bossDrops[s.level]
+    if(trophy&&(s.album[s.level]&trophy.bit))for(const o of s.items)if(o.key===trophy.key)o.gone=true
   }
   function next(){
     if(s.challenge||s.mode!=='win'||s.level+1>s.unlocked)return
-    reset(s.level+1)
-    s.mode='transit';s.transit=0
+    reset(s.level+1,false,false,'transit')
   }
   function skipTransit(){
     if(s.mode!=='transit')return
     // 跳过海沟时只切断航行声，让靠泊和后续对讲各自在画面到位时播放。
     if(s.level===3&&s.transit>0&&s.transit<1-1e-8)env.stopSound?.('subVoyage')
     s.transit=1;s.mode='ready';s.screenStart=s.clock
+    if(s.level>=5)music()
   }
-  function reset(level=s.level,replay=false,challenge=false){
+  const lureActions={sound,slide,finish,awaken:encounter.awaken}
+  function reset(level=s.level,replay=false,challenge=false,initialMode='ready'){
     if(s.adBusy||!Number.isInteger(level)||level<0||level>s.unlocked)return
     const previewRun=!!(env.previewRun||env.explicitStage||env.bossPreview||env.dockPreview||env.tutorial)
     if(challenge&&(replay||previewRun||!workshop.cleared(s,level)))return false
     s.challenge=!!challenge;s.previewRun=previewRun;s.reserveUsed=false;s.earned=0
+    arsenal.enter(s,level,replay)
     s.gear=workshop.loadout(s,challenge||replay||previewRun)
     s.oldChallenge=challenge?workshop.stats(s)[level]?.bestChallengeMs||0:0
     s.rescue.discard()
@@ -132,7 +149,10 @@ function createDive(env){
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,noticeAction:'',seen:{},medals:[],record:false,
       timeLow:11,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
     if(challenge)s.catchup=false
-    layout(s);placeRelics(s);placePowder(s);encounter.setup()
+    const picks=workshop.read(s).picks?.[+challenge]
+    arsenal.assign(s,replay||s.catchup?[0,1,2,3]:arsenal.loadout(s,level,challenge,picks))
+    s.charge=0
+    layout(s);placeRelics(s);placePowder(s);encounter.setup();lure.setup(s)
     // 插件不占藏品位或固定补给位，旧存档和复活快照沿用原有物品顺序。
     const hunt=level===2&&!challenge&&!replay&&(!previewRun||env.previewRun)
     s.pluginToast=null;s.fanFocus=null
@@ -141,11 +161,18 @@ function createDive(env){
     s.home.station=level;s.home.name=route.from
     s.goal.station=level+1;s.goal.name=route.to
     docking.reset()
-    s.transit=1;s.previewBoss=!!(s.boss&&env.bossPreview===level+1)
+    if(s.dock.photoIntro===0&&env.waitForNarration?.())s.dock.waitForPlay=true
+    // 转场和冷启动复活直接进入相应状态，避免先闪过一次 ready 层的配乐。
+    s.mode=initialMode;s.transit=initialMode==='transit'?0:1
+    s.previewBoss=!!(s.boss&&env.bossPreview===level+1)
+    s.previewPhase=false
     s.gatePreview=!!(s.keyboard&&s.previewBoss&&env.gatePreview)
     s.dockPreview=!!(s.keyboard&&level===2&&env.dockPreview&&!s.previewBoss)
     s.lookX=s.home.ux;s.lookY=s.home.uy
-    if(s.dockPreview){
+    s.previewLure=!!(previewRun&&env.lurePreview===level+1&&s.lure&&!s.lure.final)
+    s.previewClam=!!(previewRun&&level===6&&env.clamPreview?.(s))
+    if(s.previewLure)lure.preview(s)
+    else if(s.dockPreview){
       // 本地审关直接从蟹不让战后的水道开始，仍要亲自游进潜艇。
       s.boss.state='dead';s.boss.hp=0
       s.p.x=s.goal.x;s.p.y=s.goal.y+172;s.p.angle=s.p.face=-Math.PI/2
@@ -154,8 +181,12 @@ function createDive(env){
       // 电脑审关从瓶前起步，便于验证正常入场和补氧，使用临时进度。
       s.p.x=s.boss.cx;s.p.y=s.boss.cy-s.boss.dir*334;s.lookX=0;s.lookY=s.boss.dir
       s.p.angle=s.p.face=s.boss.dir*Math.PI/2
-      s.air=60;s.protected=false;s.owned[1]=true;s.ammo[1]=capacity[1];s.weapon=1
-    }else if(s.previewBoss)encounter.enter(true)
+      s.air=60;s.protected=false;s.owned[1]=true;s.ammo[1]=s.capacity[1];s.weapon=1
+    }else if(s.previewBoss){
+      encounter.enter(true)
+      s.previewPhase=!!env.phasePreview?.(s,encounter.awaken)
+      if(!s.previewPhase)lure.approach(s,()=>{})
+    }
     s.exploration=createExploration(s,load,save);controlsOff();music()
     if(!challenge&&!level&&(!s.chosen&&!load('guide')&&!s.unlocked&&!replay||env.tutorial&&replay&&!s.chosen)){s.mode='intro';s.guideCheck=true}
     else if(!challenge&&!level&&(replay||s.guide&&!s.taught))lesson('move')
@@ -167,17 +198,18 @@ function createDive(env){
   }
   function retryBoss(){
     if(!canRetryBoss())return false
+    if(s.previewPhase)return reset(s.level)
     s.retries++
     s.rescue.discard()
     // 首领战把外部航道冻结在 route 中。取回原物件，保留探索、已捡藏品和本次实际用时。
     const world=s.boss.route
     s.items=world.items;s.enemies=world.enemies
-    encounter.setup()
+    encounter.setup();lure.setup(s)
     const b=s.boss,angle=b.dir*Math.PI/2
     s.p={x:b.cx,y:b.cy-b.dir*235,r:s.p.r,angle,face:angle,inv:0,boost:0,dash:0,shield:0,deflect:0}
     Object.assign(s,{mode:'ready',retriedBoss:true,breakTime:0,hitNumbers:[],atBossGate:true,screenStart:s.clock,air:100,timeLow:11,protected:false,
       lookX:0,lookY:b.dir,knock:0,flash:0,noticeTime:0,findLeft:0,tipLeft:0,adStatus:'',
-      ammo:capacity.slice(),weapon:1,shots:[],effects:[],darts:[],attackDelay:0,reload:0,pickupTime:0,lastGun:-1})
+      ammo:s.capacity.slice(),weapon:1,charge:0,shots:[],effects:[],darts:[],attackDelay:0,reload:0,pickupTime:0,lastGun:-1})
     s.owned.fill(true);s.cd.fill(0)
     controlsOff();music();sound('oxygen')
     return true
@@ -202,17 +234,31 @@ function createDive(env){
   // 普通出发由两次确认推进。试打首领、门口重试和登艇预览沿用直接操作。
   function awaitingRadio(){
     if(s.dock.call)return (s.mode==='play'||s.mode==='win')&&s.dock.call.age>=0
-    return s.mode==='ready'&&!s.atBossGate&&!s.previewBoss&&!s.dockPreview
+    return s.mode==='ready'&&!s.atBossGate&&!s.previewBoss&&!s.dockPreview&&!s.previewLure&&!s.previewClam
   }
-  function advanceRadio(){
+  function advanceScene(skip=false){
+    const d=s.dock,rows=photoStory.intro
+    if(d.waitForPlay&&!skip){d.waitForPlay=false;d.playFromStart=true;return}
+    const previous=rows[d.photoIntro]
+    for(const [,id] of previous.cues||[])env.stopSound?.(id)
+    for(const beat of voice.intro(previous).beats){
+      if(beat.at<=d.introAge&&d.introAge-beat.at<.2)env.stopSound?.(beat.key)
+    }
+    d.photoIntro=skip||d.photoIntro+1>=rows.length?-1:d.photoIntro+1
+    d.introAge=0
+    if(d.photoIntro<0){music();sound('click');return}
+    for(const [at,id] of rows[d.photoIntro].cues||[])if(at===0)sound(id)
+  }
+  function advanceRadio(skip=false){
     if(!awaitingRadio()||s.dock.arrival<1)return
+    if(s.dock.photoIntro>=0)return advanceScene(skip)
     if(s.dock.call){docking.advanceCall();sound('click');return}
     if(s.dock.reply){begin();return}
     s.dock.reply=true;s.dock.radio=0;sound('click')
   }
   function begin(){if(s.mode==='ready'){
     if(!s.runId)s.runId=account.runId()
-    s.mode='play';s.noticeTime=0;sound(s.boss&&s.boss.active?'bossCall':'start');music()
+    s.mode='play';s.noticeTime=0;sound(s.boss?.state==='ambush'?'baitGlow':s.boss?.active?'bossCall':'start');music()
   }}
   function pause(quiet=false){
     if(s.exploration)s.exploration.flush()
@@ -250,7 +296,7 @@ function createDive(env){
     return s.weapon===0&&s.ammo[0]<12&&!s.reload&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
   }
   function reloadGun(auto=false){
-    if(s.dock.call||s.mode!=='play'||s.weapon!==0||s.reload>0||s.ammo[0]===capacity[0])return false
+    if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'||s.weapon!==0||s.reload>0||s.ammo[0]===s.capacity[0])return false
     if(!auto&&!canReload())return false
     s.reload=1.2*s.gear.reload;sound('load')
     if(!auto&&s.lesson==='reload')lesson('loading')
@@ -263,7 +309,7 @@ function createDive(env){
     if(d>.025&&!s.p.dash&&!waiting()){s.p.face=Math.atan2(y,x);if(!s.aiming)s.p.angle=s.p.face}
   }
   function aim(x,y,d){
-    if(s.dock.call||s.mode!=='play'&&s.mode!=='ready')return
+    if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'&&s.mode!=='ready')return
     if(s.lesson&&!['aim','fire','practice','burst','fight','tank','exit'].includes(s.lesson))return
     if(d<=18){s.shooting=false;s.aimLock=false}
     s.aiming=d>=8
@@ -278,16 +324,17 @@ function createDive(env){
     if(d>=30&&!s.aimLock&&!s.shooting&&!s.p.dash){begin();s.shooting=true;shoot()}
   }
   function choose(k){
-    if(s.dock.call)return
+    if(s.dock.call||lure.busy(s.lure))return
     if(s.lesson&&!['fight','tank','exit'].includes(s.lesson)){
       if(s.lesson==='equip'&&k===1&&s.ammo[1]){off();s.weapon=1;lesson('burst');sound('click')}
       return
     }
     if(s.right||s.shooting||!Number.isInteger(k)||k<0||k>3||!['ready','play'].includes(s.mode))return
+    const id=s.guns[k]
     if(k&&!s.ammo[k]){
-      sound('empty');notice(weapons[k]+(s.owned[k]?'弹药已耗尽':'需要在途中拾取'),1.55);return
+      sound('empty');notice(weapons[id]+(s.owned[k]?'弹药已耗尽':'需要在途中拾取'),1.55);return
     }
-    off();s.weapon=k;sound('click');notice(weapons[k]+' · '+(s.keyboard?keyTips:tips)[k],1.6)
+    off();s.weapon=k;sound('click');notice(weapons[id]+' · '+(s.keyboard?keyTips:tips)[id],1.6)
   }
   function nearNet(){
     const p=s.p
@@ -317,8 +364,9 @@ function createDive(env){
   function dash(){
     const p=s.p
     if(s.dock.call||!['ready','play'].includes(s.mode))return
+    if(lure.busy(s.lure)){lure.dodge(s,sound);return}
     if(s.lesson&&!['dash','fight','tank','exit'].includes(s.lesson))return
-    if(!encounter.canFight())return
+    if(!encounter.canFight()&&s.boss?.state!=='ambush')return
     const {cost,duration,grace,cooldown}=s.dashRules
     if(p.boost>0||s.air<=cost){sound('empty');notice(s.air<=cost?'氧气不足，冲刺消耗 '+Number(cost.toFixed(1))+'%':'冲刺冷却中',.8);return}
     begin()
@@ -367,16 +415,24 @@ function createDive(env){
     return cutView(s,route,loc).some(([lo,hi])=>dest.along>=lo&&dest.along<=hi)
   }
   // 爆炸桶也走正常击败流程，但不参与武器连击。
-  function damage(e,n,shot,owner='player'){
+  function damage(e,n,shot,owner='player',blast){
     if(e.hp<=0||n<=0)return
+    // 合壳挡弹不参与连击、取整余数、暴击、飘字或普通硬直。
+    if(deepBattle.closedClam(e)){
+      deepBattle.repel(e,shot,blast,slide)
+      if(!s.hitSound){sound('impact');s.hitSound=.14}
+      return
+    }
     const crit=shot&&impact.combo(e)
     if(shot)n=impact.power(e,n,crit,shot.k)
+    if(e.type>=5)n=deepBattle.impact(e,n,shot)
     // 飘字表示这一击的威力。残血只限制实际扣血，不把暴击缩成最后 1 点。
     if(crit)s.criticals++
     s.damageDealt+=Math.min(n,e.hp)
     e.hp=Math.max(0,e.hp-n)
     impact.strike(e,shot,n,crit,false)
-    if(shot&&shot.k!==3&&e.hp>0&&!e.training&&!e.brace){
+    // 蚌露珠后按开合动画吐弹和收壳，普通受击不暂停这段计时。
+    if(shot&&shot.k!==3&&e.type!==6&&e.hp>0&&!e.training&&!e.brace){
       // 硬直有独立冷却，连射不能永久打断敌人。冲锋的计时照走，不延长扑击。
       e.stagger=e.elite?.055:crit?.145:.105
       e.brace=.46
@@ -396,8 +452,9 @@ function createDive(env){
       }
       sound('pop')
       s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement})
-      if(e.gun!=null){
-        s.items.push({kind:'gun',gun:e.gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
+      const gun=e.gun==null?-1:s.guns.indexOf(e.gun)
+      if(gun>=0){
+        s.items.push({kind:'gun',gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
           inCut:e.inCut,reinforcement:e.reinforcement})
       }
       for(let i=0;i<10;i++)effect('spark',e.x,e.y,i%2?'#ffca62':'#aaffef',.37+(i%4)*.06,2+i%3,{a:i*2.4,v:60+i*6})
@@ -408,16 +465,21 @@ function createDive(env){
     m.rest=fanStop;sound('net');notice('阀门已关闭 · 水流暂停 '+fanStop+' 秒',1.5)
     effect('pop',m.x,m.y,'#5fffeb',.5,68)
   }
-  function hitBoss(n,shot){
+  function bossZone(b,shot){
+    if(b.deep)return deepBattle.zone(b,shot)
+    return hypot(shot.x-b.x,shot.y-b.y)<=shot.r+b.r?'body':''
+  }
+  function hitBoss(n,shot,zone){
     const b=s.boss
-    if(!b?.active||n<=0||!encounter.canFight())return
+    if(!b?.active||n<=0||!encounter.canFight()||b.deep&&deepBattle.hidden(b))return
     const crit=impact.combo(b)
     n=impact.power(b,n,crit,shot.k)
-    const dealt=encounter.hit(n)
+    const dealt=encounter.hit(n,shot,zone)
     if(dealt){
       s.damageDealt+=dealt;s.bossDamage+=dealt
       if(crit)s.criticals++
-      impact.strike(b,shot,n,crit,true)
+      // 弱点加成由首领战结算；转阶段截断伤害时仍展示这一击原本的威力。
+      impact.strike(b,shot,Math.max(n,dealt),crit,true)
     }
   }
   function shock(shot){
@@ -427,10 +489,12 @@ function createDive(env){
     for(const e of s.enemies){
       const power=blastDamage(hypot(e.x-x,e.y-y))
       if(!power||!visible(e))continue
-      damage(e,power,shot);e.rounds=0;e.freeze=Math.max(e.freeze,.3+power/sonic.peak*.9);e.state='rest';e.wait=.4
+      damage(e,power,shot)
+      if(e.type===6)continue
+      e.rounds=0;e.freeze=Math.max(e.freeze,.3+power/sonic.peak*.9);e.state='rest';e.wait=.4
     }
     const boss=s.boss
-    if(boss&&boss.active)hitBoss(blastDamage(Math.max(0,hypot(boss.x-x,boss.y-y)-boss.r)),shot)
+    if(boss&&boss.active)hitBoss(blastDamage(Math.max(0,hypot(boss.x-x,boss.y-y)-boss.r)),shot,shot.zone)
     for(const m of s.pumps)if(hypot(m.x-x,m.y-y)<sonic.radius)stopPump(m)
   }
   function shoot(){
@@ -438,40 +502,98 @@ function createDive(env){
     const {p,weapon:k}=s
     if(!encounter.canFight())return
     if(p.dash||s.aimLock||!s.ammo[k]||(!k&&s.reload>0)||s.cd[k]>0)return
-    const a=p.angle
-    s.ammo[k]--;s.flash=.068;s.fired++;s.shotCounts[k]++;sound(['nail','rifle','spear','wave'][k])
-    s.cd[k]=cadence[k]
+    const a=p.angle,id=s.guns[k]
+    s.ammo[k]--;s.flash=id===4?0:.068;s.fired++;s.shotCounts[k]++;sound(sounds[id])
+    if(s.boss?.deep)deepBattle.onShot(s.boss,p,sound)
+    s.cd[k]=s.cadence[k]
     if(!k&&!s.ammo[0])reloadGun(true)
     if(s.lesson==='practice'&&s.ammo[0])lesson('reload')
     if(s.lesson==='burst'&&k===1)lesson('fight')
-    s.shots.push({x:p.x+Math.cos(a)*10,y:p.y+Math.sin(a)*10,r:[4,4,6,8][k],k,a,v:[515,630,765,415][k],
-      distance:0,len:[340,395,495,245][k],hit:[]})
-    if(k>=2||k&&!s.ammo[k]){s.aimLock=true;s.shooting=false}
-    if(k&&!s.ammo[k]){s.weapon=0;notice(weapons[k]+'耗尽，已切回铆钉枪',1.7)}
+    const origin=id===4||id===6?0:10
+    const b={x:p.x+Math.cos(a)*origin,y:p.y+Math.sin(a)*origin,r:[4,4,6,8,1,5,7][id],k:id,a,v:[515,630,765,415,720,715,400][id],
+      distance:0,len:[340,395,495,245,260,425,156][id],hit:[]}
+    if(id===5){b.charge=s.charge;s.charge=0}
+    if(id===6)b.back=false
+    s.shots.push(b)
+    // 点射和连射共用武器冷却。只在耗尽切枪时要求松开，避免误射铆钉。
+    if(k&&!s.ammo[k]){
+      s.aimLock=true;s.shooting=false;s.weapon=0
+      notice(weapons[id]+'耗尽，已切回铆钉枪',1.7)
+    }
+  }
+  function bulletWall(b){
+    return !base(s,b.x,b.y,b.r)||s.walls.some(w=>!w.gone&&w.k!=='net'&&collide(b,w))
+  }
+  function bulletPump(b){
+    for(const m of s.pumps)if(!m.rest&&hypot(m.x-b.x,m.y-b.y)<m.r+b.r){stopPump(m);return true}
+    return false
+  }
+  // 九条弹道分别检验遮挡；以目标为单位结算一次连击、暴击和受击反馈。
+  function scatter(b){
+    const hits=new Map(),targets=s.enemies.filter(e=>e.hp>0&&visible(e))
+    // 九发仍在同一帧结算。喷流与尾迹只读取本次射击的起点和真实截停位置。
+    effect('scatterBurst',b.x,b.y,colors[4],.32,0,{a:b.a})
+    if(s.boss?.active)targets.push(s.boss)
+    for(let i=-4;i<=4;i++){
+      const a=b.a+i*Math.PI/30,ux=Math.cos(a),uy=Math.sin(a),pellet={...b,a}
+      let stop=''
+      for(let d=5;d<=b.len;d+=5){
+        pellet.x=b.x+ux*d;pellet.y=b.y+uy*d
+        if(bulletWall(pellet)||bulletPump(pellet)||powder.strike(pellet,'player')){stop='wall';break}
+        pellet.distance=d
+        const target=targets.find(e=>e===s.boss?bossZone(e,pellet):(e.x-pellet.x)**2+(e.y-pellet.y)**2<=(e.r+pellet.r)**2)
+        if(!target)continue
+        stop='hit'
+        const hit=hits.get(target)||{shot:pellet,n:0}
+        if(target===s.boss&&bossZone(target,pellet)==='lamp')hit.zone='lamp'
+        hit.n+=shotDamage[4]
+        if(Math.abs(a-b.a)<Math.abs(hit.shot.a-b.a))hit.shot=pellet
+        hits.set(target,hit)
+        break
+      }
+      effect('pellet',pellet.x,pellet.y,colors[4],.32,2,{a,i,stop,range:hypot(pellet.x-b.x,pellet.y-b.y)})
+    }
+    for(const [target,hit] of hits)if(target===s.boss)hitBoss(hit.n,hit.shot,hit.zone)
+    else damage(target,hit.n,hit.shot)
+    b.done=true
+  }
+  function reverseDisc(b){
+    b.back=true;b.hit=[];b.distance=0;b.len=500
   }
   function bulletStep(dt){
     for(const b of s.shots){
-      const j=b.v*dt;b.x+=Math.cos(b.a)*j;b.y+=Math.sin(b.a)*j;b.distance+=j
-      b.done=!base(s,b.x,b.y,b.r)||b.distance>b.len||s.walls.some(w=>!w.gone&&w.k!=='net'&&collide(b,w))
-      if(!b.done)for(const m of s.pumps)if(!m.rest&&hypot(m.x-b.x,m.y-b.y)<m.r+b.r){stopPump(m);b.done=true;break}
-      if(!b.done&&powder.strike(b,'player')&&b.k!==2)b.done=true
+      if(b.k===4){scatter(b);if(!encounter.canFight())return;continue}
+      const disc=b.k===6,pierces=disc||b.k===2
+      const n=b.k===5?shotDamage[5]+84*b.charge/arsenal.chargeTime:disc&&b.back?36:shotDamage[b.k]
+      const j=disc?Math.min(b.v*dt,b.len-b.distance):b.v*dt,x=b.x,y=b.y
+      if(disc&&b.back){
+        if(hypot(s.p.x-x,s.p.y-y)<=j+4){b.done=true;continue}
+        b.a=Math.atan2(s.p.y-y,s.p.x-x)
+      }
+      b.x+=Math.cos(b.a)*j;b.y+=Math.sin(b.a)*j;b.distance+=j
+      b.done=bulletWall(b)||b.distance>b.len||bulletPump(b)
+      if(disc&&!b.back&&b.done){b.x=x;b.y=y;b.done=false;reverseDisc(b);continue}
+      if(!b.done&&powder.strike(b,'player')&&!pierces)b.done=true
       if(!b.done)for(const e of s.enemies){
         const r=e.r+b.r,dx=b.x-e.x,dy=b.y-e.y
         if(e.hp<=0||Math.abs(dx)>r||Math.abs(dy)>r||dx*dx+dy*dy>r*r||b.hit.includes(e.id)||!visible(e))continue
         b.hit.push(e.id)
-        if(b.k!==3)damage(e,shotDamage[b.k],b)
-        if(b.k!==2){
+        if(b.k!==3)damage(e,n,b)
+        if(!pierces){
           // 直接击中时以目标中心起爆，擦到的相邻单位按距离衰减。
           if(b.k===3){b.x=e.x;b.y=e.y}
           b.done=true;break
         }
       }
       const target=s.boss
-      if(!b.done&&target&&target.active&&!b.hit.includes('boss')&&hypot(b.x-target.x,b.y-target.y)<=b.r+target.r){
+      const zone=!b.done&&target?.active&&!b.hit.includes('boss')&&bossZone(target,b)
+      if(zone){
         b.hit.push('boss')
-        if(b.k!==3)hitBoss(shotDamage[b.k],b)
-        b.done=b.k!==2
+        if(b.k!==3)hitBoss(n,b,zone)
+        else b.zone=zone
+        b.done=!pierces
       }
+      if(disc&&b.distance>=b.len){if(b.back)b.done=true;else reverseDisc(b)}
       if(b.done&&b.k===3)shock(b)
       if(!encounter.canFight())return
     }
@@ -495,10 +617,27 @@ function createDive(env){
     return !base(s,b.x,b.y,b.r)||s.walls.some(w=>!w.gone&&collide(b,w))
   }
   function enemyShot(b,dt){
-    const step=Math.min(b.range,b.v*dt)
+    const x=b.x,y=b.y,step=Math.min(b.range,b.v*dt)
     b.x+=Math.cos(b.a)*step;b.y+=Math.sin(b.a)*step;b.life-=dt;b.range-=step
     if(!visible(b)){b.life=0;return}
     const p=s.p,dist=hypot(p.x-b.x,p.y-b.y),wall=blocked(b),barrel=!wall&&powder.strike(b,'enemy'),hit=!wall&&!barrel&&dist<bulletRadius+b.r
+    // 环刃穿过目标后沿原路折返。发射点固定，守卫被击败也不会让刀刃追踪玩家。
+    if(b.gun===6){
+      if(hit&&!b.hit){
+        b.hit=true;hurt(b.damage)
+        effect('enemyImpact',b.x,b.y,colors[6],.21,18,{gun:6,a:b.a})
+      }
+      if(!wall&&!barrel&&b.range>1e-6&&b.life>0)return
+      if(wall){b.x=x;b.y=y}
+      const dx=b.origin.x-b.x,dy=b.origin.y-b.y
+      if(!b.back&&hypot(dx,dy)>1){
+        b.back=true;b.hit=false;b.a=Math.atan2(dy,dx)
+        b.range=b.muzzleRange=hypot(dx,dy);b.life=b.range/b.v
+        effect('enemyImpact',b.x,b.y,colors[6],.20,19,{gun:6,a:b.a})
+        return
+      }
+      b.life=0;return
+    }
     if(!wall&&!barrel&&!hit&&b.range>0&&b.life>0)return
     b.life=0
     effect('enemyImpact',b.x,b.y,colors[b.gun],b.gun===3?.34:.21,b.gun===3?44:b.gun===2?23:16,{gun:b.gun,a:b.a})
@@ -513,12 +652,13 @@ function createDive(env){
   function dartStep(dt){
     for(const b of s.darts){
       if(b.gun!=null){enemyShot(b,dt);continue}
-      const speed=b.burst?200:178
+      const speed=b.heat?deepBattle.clam.speed:b.burst?200:178
       b.x+=Math.cos(b.a)*dt*speed;b.y+=Math.sin(b.a)*dt*speed;b.life-=dt
       if(!visible(b)){b.life=0;continue}
       if(blocked(b)||b.life>0&&powder.strike(b,'enemy'))b.life=0
       if(b.life>0&&hypot(b.x-s.p.x,b.y-s.p.y)<b.r+bulletRadius){hurt(b.burst?8:10);b.life=0}
-      if(!b.burst&&b.life<=0)effect('venomHit',b.x,b.y,'#ff66bf',.21,16,{a:b.a})
+      if(b.heat&&b.life<=0)effect('pop',b.x,b.y,'#ffad60',.16,10)
+      else if(!b.burst&&b.life<=0)effect('venomHit',b.x,b.y,'#ff66bf',.21,16,{a:b.a})
     }
     s.darts=s.darts.filter(b=>b.life>0)
   }
@@ -542,7 +682,7 @@ function createDive(env){
     sound('sting');e.rounds--
     e.state=e.rounds?'burst':'rest';e.wait=e.rounds?.1:1
   }
-  const hostileActions={blocked,slide,sound}
+  const hostileActions={blocked,slide,sound,hurt,powder}
   function enemyStep(e,dt){
     if(e.hp<=0)return
     e.flash=Math.max(0,e.flash-dt)
@@ -558,12 +698,13 @@ function createDive(env){
     }
     const p=s.p,dx=p.x-e.x,dy=p.y-e.y
     if(dx*dx+dy*dy>430*430||!visible(e)){
-      if(e.state==='burst'){e.state='patrol';e.rounds=0}
+      if(e.state==='burst'||e.state==='charge'){e.state='patrol';e.rounds=0}
       return
     }
     const range=e.type===2,fast=e.type===3
     let dist=hypot(dx,dy)
     e.wait-=dt;e.phase+=dt
+    if(e.type>=5&&e.gun==null)return deepBattle.enemy(e,s,dt,hostileActions,dx,dy,dist)
     if(e.gun!=null)armed(e,s,dt,hostileActions)
     else if(e.type===4)squidStep(e,dist,dx,dy)
     else if(e.state!=='rush'&&(e.state!=='rest'||e.wait<=1e-8)){
@@ -601,8 +742,13 @@ function createDive(env){
   function refill(){
     if(s.challenge||s.mode!=='lost'||s.revives>=2)return
     s.revives++;s.air=100;s.darts=[];s.p.inv=3;s.p.dash=s.p.shield=s.p.deflect=s.p.boost=0
+    const ambushed=s.lure?.stage==='caught'
+    lure.revive(s)
+    if(s.boss?.deep&&s.boss.state==='fight'){
+      deepBattle.reset(s.boss);s.boss.cooldown=1
+    }
     s.mode='play';s.knock=0;s.hitNumbers.length=0;s.effects=[];controlsOff();music();sound('oxygen')
-    effect('pop',s.p.x,s.p.y,'#72f8df',.55,70);notice('原地复活 · 满氧护盾已开启',2)
+    effect('pop',s.p.x,s.p.y,'#72f8df',.55,70);notice(ambushed?'已在星灯前复活':'原地复活 · 满氧护盾已开启',2)
   }
   function revive(){
     if(s.challenge||s.mode!=='lost'||s.revives>=2||s.adBusy||s.rewardType==='none'||s.rescue.busy())return
@@ -629,6 +775,14 @@ function createDive(env){
     }
     if(item.kind==='relic'){
       if(dist<=34){
+        // 首领掉落与普通沿途收藏分开。战后游近立即入柜，离开或重试不丢失。
+        if(item.key&&bossDrops[s.level]?.key===item.key){
+          if(s.boss?.state!=='dead'||!s.bossRecords[s.level].kills)return
+          if(s.album[s.level]&item.bit){item.gone=true;return}
+          s.album[s.level]|=item.bit
+          save('album'+s.level,s.album[s.level]);account.flush()
+          notice('稀有藏品「'+item.name+'」已入柜',2.3)
+        }
         item.gone=true;s.cacheMask|=item.bit
         const q=progress(s,s.level,true)
         s.findName=item.name;s.findLeft=2.25;s.findNumber=q.found
@@ -638,38 +792,39 @@ function createDive(env){
     }
     if(item.dropped){
       item.age+=dt
-      const k=item.gun
-      if(item.age<.24||s.ammo[k]>=capacity[k])return
+      const k=item.gun,id=s.guns[k]
+      if(item.age<.24||s.ammo[k]>=s.capacity[k])return
       if(dist>28){
         if(dist<(item.reinforcement?110:66)){
           item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7
         }
         return
       }
-      const gain=Math.min(item.amount,capacity[k]-s.ammo[k])
+      const gain=Math.min(item.amount,s.capacity[k]-s.ammo[k])
       item.gone=true;s.salvaged++;s.ammo[k]+=gain;s.owned[k]=true
       if(!k)s.reload=0
-      if(!s.challenge&&k&&!item.reinforcement&&!(s.intros&(1<<k))){
-        s.lastGun=k;s.intros|=1<<k;save('intros',s.intros)
+      if(!s.challenge&&k&&!item.reinforcement&&!(s.intros&(1<<id))){
+        s.lastGun=k;s.intros|=1<<id;save('intros',s.intros)
         s.mode='weapon';controlsOff();music()
       }
-      sound('pickup');effect('pop',p.x,p.y,colors[k],.3,37)
-      notice(weapons[k]+'  +'+gain+' 发',1.25)
+      sound('pickup');effect('pop',p.x,p.y,colors[id],.3,37)
+      notice(weapons[id]+'  +'+gain+' 发',1.25)
       return
     }
     if(item.kind==='gun'){
       if(dist>44)return
-      const k=item.gun;item.gone=true;s.owned[k]=true;s.ammo[k]=capacity[k];s.lastGun=k;s.pickupTime=3.3
+      const k=item.gun
+      const id=s.guns[k];item.gone=true;s.owned[k]=true;s.ammo[k]=s.capacity[k];s.lastGun=k;s.pickupTime=3.3
       // 连射时只入袋，避免已按下的扳机误耗刚捡的弹药。
       const equip=!s.right&&!s.shooting&&(!s.aiming||s.keyboard)&&!s.aimLock
       if((s.lesson==='cache'||s.catchup&&s.taught<8)&&k===1)lesson('equip')
       else if(equip)s.weapon=k
       if(s.catchup&&s.taught===8&&k===1&&s.weapon===1)lesson('burst')
-      if(!s.challenge&&!(s.intros&(1<<k))){
-        s.intros|=1<<k;save('intros',s.intros)
+      if(!s.challenge&&!(s.intros&(1<<id))){
+        s.intros|=1<<id;save('intros',s.intros)
         s.mode='weapon';controlsOff();s.noticeTime=0;music()
       }
-      sound('pickup');effect('pop',p.x,p.y,colors[k],.43,53);return
+      sound('pickup');effect('pop',p.x,p.y,colors[id],.43,53);return
     }
     // 拾取门前的满氧瓶也能领取插件。已满氧时照样能取，其他满氧瓶仍可留着回头用。
     const gate=item.gateSupply&&s.gatePlugin&&dist<=32
@@ -703,6 +858,7 @@ function createDive(env){
       const tower=s.route.parAtBoss,seconds=tower?s.approachTime:s.elapsed
       const onTime=seconds!=null&&seconds<=s.route.par+1e-8&&!(tower?s.approachRevives:s.revives)
       const prior=workshop.total(s)
+      if(s.level===9&&!(s.album[9]&2))s.cacheMask|=2
       s.medals=[true,onTime,cleanRun()]
       s.record=!s.challenge&&!s.previewBoss&&!s.dockPreview&&!s.replay&&(!s.best||s.elapsed<s.best)
       if(s.record){s.bests[s.level]=s.best=s.elapsed;save(bestKey(s.level),s.best)}
@@ -835,16 +991,31 @@ function createDive(env){
     }
     if(s.adBusy&&s.demoDone)s.demoTime=Math.max(0,s.demoTime-dt)
     if(s.mode==='win'){docking.settle();return}
-    if(s.mode==='ready')s.noticeTime=Math.max(0,s.noticeTime-dt)
+    if(s.mode==='ready'){
+      s.noticeTime=Math.max(0,s.noticeTime-dt)
+      // 单独试打的待机画面只让星灯呼吸，不开启咬合或计时。
+      if(s.lure?.stage==='bait')s.lure.age+=dt
+    }
     if(s.mode!=='play'&&s.mode!=='ready')return
     // 战后对讲不消耗氧气、无敌时间或通关计时，掉落物等玩家恢复操作后再拾取。
     if(s.dock.call){docking.tickCall(dt);return}
     // 出发前的通信在潜艇靠稳后开始。
+    if(awaitingRadio()&&s.dock.photoIntro>=0){
+      const d=s.dock,scene=photoStory.intro[d.photoIntro],before=d.introAge
+      if(d.waitForPlay)return
+      d.introAge+=dt
+      voice.intro(scene).play(d.introAge,dt,sound)
+      for(const [at,id] of scene.cues||[])if(before<at&&d.introAge>=at)sound(id)
+      const span=scene.seconds||(d.photoIntro===0&&d.playFromStart?4.75:0)
+      if(d.autoIntro&&span&&d.introAge>=span)advanceScene()
+      return
+    }
     if(awaitingRadio()&&s.dock.arrival===1){
       s.dock.radio+=dt
       voice.radio(s).play(s.dock.radio,dt,sound)
     }
     if(docking.launch(dt)||s.mode==='ready')return
+    if(s.lure&&lure.tick(s,dt,lureActions))return
     if(s.dock.queuedDash){s.dock.queuedDash=false;dash()}
     if(s.dock.queuedShot&&!s.p.dash){s.dock.queuedShot=false;shoot()}
     for(const k of ['findLeft','tipLeft','noticeTime','attackDelay','pickupTime','flash','knock','breakTime','hitSound','critSound'])s[k]=Math.max(0,s[k]-dt)
@@ -870,12 +1041,16 @@ function createDive(env){
     if(!free)s.elapsed+=dt
     s.protected=inside(s.home,p.x,p.y)
     if(s.protected)s.air=100
-    else if(!free)spendAir(dt*s.route.drain*s.gear.drain)
+    else if(!free&&!(s.level===9&&boss?.state==='dead'))spendAir(dt*s.route.drain*s.gear.drain)
     if(!s.air){finish(false);return}
     if(s.air<=10&&Math.ceil(s.air)<s.timeLow){sound('low');s.timeLow=Math.ceil(s.air)}
     if(s.air>10)s.timeLow=11
     p.inv=Math.max(0,p.inv-dt);p.boost=Math.max(0,p.boost-dt)
     for(let k=0;k<4;k++)s.cd[k]=Math.max(0,s.cd[k]-dt-1e-10)
+    if(!shifting&&!s.dock.aboard&&!s.shooting&&s.guns[s.weapon]===5){
+      s.charge+=dt
+      if(s.charge>=arsenal.chargeTime-1e-9)s.charge=arsenal.chargeTime
+    }
     if(s.reload>0){s.reload=Math.max(0,s.reload-dt-1e-10);if(s.reload===0){s.ammo[0]=12;sound('ready');if(s.lesson==='loading')lesson('drop')}}
     for(const m of s.pumps){
       m.rest=Math.max(0,m.rest-dt)
@@ -897,6 +1072,15 @@ function createDive(env){
       }
       if(s.shooting)shoot()
     }
+    if(s.level>=5&&!s.challenge&&!boss?.active){
+      const fraction=nav().d/s.route.length
+      // 万籁井的第三次快门留到万响落败，最后一张留给投递员。
+      const remaining=16-(s.level-5)*3-Number(fraction>.19)-Number(fraction>.47)-Number(s.level!==9&&fraction>.76)
+      if(remaining<s.dock.remaining){
+        s.dock.remaining=remaining;s.dock.photoAt=s.clock;sound('shutter')
+      }
+    }
+    if(!hold&&!boss?.active&&s.sea?.hazards)s.sea.hazards(s,dt,hurt,slide,free?null:sound)
     if(s.sea&&(s.mx||s.my)){
       s.lookX+=(s.mx-s.lookX)*dt*4.1;s.lookY+=(s.my-s.lookY)*dt*4.1
     }
@@ -912,8 +1096,9 @@ function createDive(env){
         s.approachTime=s.elapsed;s.approachRevives=s.revives
       }
       s.atBossGate=false
-      encounter.enter();return
+      encounter.enter();lure.approach(s,sound);return
     }
+    if(s.lure&&lure.approach(s,sound)){off();return}
     if(s.pluginPickup&&!boss?.active&&hypot(p.x-s.pluginPickup.x,p.y-s.pluginPickup.y)<=34*s.gear.magnet){
       earnPlugin(1)
       effect('pop',s.pluginPickup.x,s.pluginPickup.y,'#ffdc73',.5,52)

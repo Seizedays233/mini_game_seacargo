@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const {startDive}=require('./balance.cjs')
-const {albums,loadAlbum,crabMailBit}=require('../minigame/collection')
+const {albums,loadAlbum,crabMailBit,starScale,bossDrops}=require('../minigame/collection')
 const {capture,restore}=require('../minigame/rescue-snapshot')
 const fresh=()=>({'harbor-v1-open':4,'harbor-v1-guide':'off','harbor-v1-intros':14})
 function dive(st,i){
@@ -18,12 +18,100 @@ function at(g,p){
  }
  g.p.x=p.x;g.p.y=p.y;g.tick(1/60)
 }
-assert.equal(new Set(albums.flat().map(k=>k.name)).size,13)
+assert.equal(new Set(albums.flat().map(k=>k.name)).size,22)
 const mail=albums[2][3]
 assert.deepEqual([mail.id,mail.key,mail.bit,mail.name,mail.rarity],[3,'crab-mail',8,'未送达的信','稀有'])
 assert.equal(mail.bit,crabMailBit)
 assert.equal(crabMailBit,require('../minigame/archive').crabMailBit)
 assert.equal(loadAlbum(k=>k==='album2'?15:0)[2],7)
+// 真实退场与游近拾取；只把输出伤害换成快速跳阶段，防止和关卡路线、招式随机性耦合。
+for(const i of [7,9]){
+ const {makeRun,validRun,addRun}=require('../minigame/clear-record')
+ const save={...fresh(),'harbor-v1-open':9},trophy=bossDrops[i],bit=i===7?2:4
+ assert.equal(trophy.bit,bit)
+ assert.equal(trophy.key,i===7?'reel-comb':'echo-record')
+ assert.equal(trophy.rarity,'稀有')
+ function defeat(g){
+   const e=require('../minigame/boss')(g,{effect(){},controlsOff:g.controlsOff,notice(){},sound(){},music(){},
+     recordBoss(t){g.account.defeated(i,t);g.bossRecords=g.account.records()}})
+   e.enter(true)
+   if(i===9)e.awaken(true)
+   e.step(.01)
+   for(let n=0;n<(i===7?2:3);n++)e.hit(5000)
+   assert.equal(g.boss.state,'dying')
+   assert(!g.items.some(a=>a.key===trophy.key))
+   for(let f=0;f<180&&g.boss.active;f++)e.step(1/60)
+   assert.equal(g.boss.state,'dead')
+   return g.items.filter(a=>a.key===trophy.key&&!a.gone)
+ }
+ const g=dive(save,i)
+ assert(!g.items.some(a=>a.key===trophy.key))
+ const [prize,...extra]=defeat(g)
+ assert(prize&&!extra.length)
+ assert.equal(g.album[i],0,'只击败不拾取不能入柜')
+ assert(Math.hypot(prize.x-g.p.x,prize.y-g.p.y)>34*g.gear.magnet)
+ const cold=capture({...g,mode:'lost'})
+ const backup=dive({...save},i)
+ assert(restore(backup,cold),'未领取的战利品能随快照恢复')
+ assert.deepEqual(backup.items.find(a=>a.key===trophy.key),prize)
+ assert(!restore(backup,{...cold,trophy:{x:g.boss.cx+200,y:prize.y}}))
+ const missed=dive({...save},i)
+ assert.equal(defeat(missed).length,1,'上次漏拾，这次仍掉落')
+ at(missed,missed.goal)
+ assert.equal(missed.mode,'win','漏拾藏品也能送达')
+ assert(!(missed.album[i]&bit))
+ at(g,prize)
+ assert(prize.gone)
+ assert.equal(g.album[i],bit,'游近即入柜，不必先送达')
+ const owned=dive({...save},i)
+ assert.equal(owned.album[i],bit)
+ assert.equal(defeat(owned).length,0,'已拾取不再重复掉落')
+ assert(!restore(backup,capture({...g,mode:'lost'})),'其他档案不能通过复活解锁物品')
+ assert(restore(owned,capture({...g,mode:'lost'})))
+ assert.equal(owned.cacheMask,bit)
+ assert(!owned.items.some(a=>a.key===trophy.key))
+ at(g,g.relics[0]);at(g,g.goal)
+ assert.equal(g.mode,'win');assert.equal(g.album[i],bit*2-1);assert.equal(g.progress().score,100)
+ const run=makeRun(g,g.runId,123456)
+ assert(validRun(run))
+ assert.equal(run.newCount,albums[i].length)
+ assert(!validRun({...run,rules:'photo-v4'}))
+ const legacy={...run,rules:'photo-v4',total:run.total-1,album:bit-1,picked:bit-1,newCount:run.total-1,collected:run.total-1}
+ assert(validRun(legacy),'旧存档的照片数仍有效')
+ assert.equal(addRun(addRun(null,run),legacy).stages[i].score,100)
+}
+console.log('PASS 第二章首领稀有掉落、游近入柜、漏拾重战、复活快照、旧版照片与新版结算')
+// 盐湖鳞片由躲避战动态生成，与支路相片分别计数，回到潜艇才入柜。
+{
+ const {merge}=require('../minigame/archive'),{makeRun,validRun,addRun}=require('../minigame/clear-record')
+ const save={...fresh(),'harbor-v1-open':9},g=dive(save,8)
+ assert.deepEqual([starScale.id,starScale.key,starScale.bit,starScale.rarity],[1,'star-scale',2,'稀有'])
+ assert.deepEqual(g.relics.map(a=>a.key),['mirror-family'])
+ assert.deepEqual(g.items.filter(a=>a.kind==='relic'),g.relics)
+ function avoid(s){
+   at(s,s.lure);s.dash()
+   for(let frame=0;frame<100;frame++)s.tick(1/60)
+   return s.items.filter(a=>a.key===starScale.key)
+ }
+ const scales=avoid(g);assert.equal(scales.length,1)
+ const drop=scales[0];at(g,drop)
+ assert(drop.gone);assert.equal(g.cacheMask,2);assert.equal(g.album[8],0)
+ assert.equal(dive({...save},8).album[8],0)
+ at(g,g.relics[0]);assert.equal(g.cacheMask,3)
+ at(g,g.goal);assert.equal(g.album[8],3);assert.equal(g.progress().score,100)
+ const run=makeRun(g,g.runId,123456)
+ assert(validRun(run));assert.equal(run.newCount,2)
+ const replay=dive(save,8)
+ assert.equal(replay.album[8],3);assert.equal(replay.progress().added,0)
+ assert(!replay.items.some(a=>a.kind==='relic'))
+ assert.equal(avoid(replay).length,0,'已送达的星灯鳞片不可重复掉落')
+ const archive=album=>({stages:Array.from({length:9},(_,i)=>({album:i===8?album:0}))})
+ assert.equal(merge(archive(1),archive(2)).stages[8].album,3)
+ assert.equal(merge(archive(2),archive(2)).stages[8].album,2)
+ const legacy={...run,rules:'photo-v4',album:1,picked:1,newCount:1,collected:1,total:1}
+ assert(validRun(legacy));assert(!validRun({...run,rules:'photo-v4'}))
+ assert.equal(addRun(addRun(null,run),legacy).stages[8].score,100)
+}
 // 先限时全收集、再不限时无伤投递。每次都重新读档，累计分不能回退。
 {
  const save=fresh(),fast=dive(save,4)

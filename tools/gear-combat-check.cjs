@@ -41,13 +41,13 @@ function trial(gear={},bossPreview=0){
 }
 {
  const s=trial()
- assert.deepEqual(s.units.map(u=>u[1]),[40,120,50,30,70])
+ assert.deepEqual(s.units.map(u=>u[1]),[40,120,50,30,70,21,90,50,80,60])
  assert.equal(s.boss.max,2500)
  assert.equal(trial({},5).boss.max,3300)
  assert.deepEqual([0,13,26,39,52,65,78].map(blastDamage),[60,50,40,30,20,10,0])
- assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60])
- assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90])
- assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,100,100]);assert.equal(swimSpeed(4,true),96)
+ assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60,7,14,24])
+ assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90,10.5,21,36])
+ assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,100,100,100,100,100,100,100]);assert.equal(swimSpeed(4,true),96)
  const impact=createImpact(s)
  assert.deepEqual([10,20,30,40,50,60,120].map(n=>impact.power({},n,true)),[20,30,50,60,80,90,180])
  s.reset(0)

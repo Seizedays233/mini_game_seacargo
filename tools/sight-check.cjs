@@ -16,7 +16,9 @@ for(let level=1;level<charts.length;level++){
    assert(Math.abs(visible(cut.a).at(0)[1]-186)<1e-6)
    assert(visibleGate(s,wall))
    // 即使移除水雾，捷径也应穿过主路围出的空区，不能贴着主路平行延伸。
-   assert(cut.len<(cut.b.d-cut.a.d)*.55)
+   // 海沟捷径绕过热泉、绷索或横流，部分以避险为主。仍须短于主路，岩壁和可见窗口逐段检查。
+   if(level<5)assert(cut.len<(cut.b.d-cut.a.d)*.55)
+   else assert(cut.len<cut.b.d-cut.a.d)
    for(let j=35;j<=65;j++){
      const p=cut.at(cut.len*j/100)
      for(const e of sea.main){
@@ -24,7 +26,7 @@ for(let level=1;level<charts.length;level++){
        const d=Math.hypot(p.x-e.a.x-u*e.ux,p.y-e.a.y-u*e.uy)
        const section=cut.parts.find(f=>f.offset+f.len>=cut.len*j/100)
        assert(d-e.r-section.r>=75,'主路与捷径之间应留出岩壁')
-       if(j===50)assert(d>=(level===1?300:450),'捷径中点过于靠近主路')
+       if(j===50)assert(d>=(level===1?300:level>=5?375:450),'捷径中点过于靠近主路')
      }
    }
    assert(Math.abs(visible(cut.b).at(-1)[0]-(cut.len-186))<1e-6)

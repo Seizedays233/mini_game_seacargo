@@ -1,6 +1,8 @@
 'use strict'
-const {muzzle:gunTip}=require('./armed')
+const {muzzle:gunTip,windTime}=require('./armed')
+const deepArt=require('./deep-art')
 function createSprites(c){
+ const trench=deepArt(c)
  const tau=Math.PI*2
  function line(x,y,a,b,k,w){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=k;c.lineWidth=w;c.stroke()}
  function dot(x,y,r,f,k,w=1){c.beginPath();c.arc(x,y,r,0,tau);if(f){c.fillStyle=f;c.fill()}if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}}
@@ -9,7 +11,7 @@ function createSprites(c){
    const z=c.createRadialGradient(x-r*.36,y-r*.5,.4,x,y,r);z.addColorStop(0,'#fff8ce');z.addColorStop(.24,a);z.addColorStop(.77,a);z.addColorStop(1,b);dot(x,y,r,z,edge,1.2)
  }
  function shadow(x,y,w,h){c.save();c.translate(x+3,y+6);c.scale(w,h);dot(0,0,1,'rgba(0,23,39,.42)');c.restore()}
- const tint=['#ffc15a','#6dffcf','#87dfff','#dc9dff'],ink='#022437'
+ const tint=['#ffc15a','#6dffcf','#87dfff','#dc9dff','#ff9469','#67efff','#ffdb73'],ink='#022437'
  const hot='#fffbd8',edge='#4a142b',rim='#ffb563',flare='#ff4331'
  function plate(p,fill,stroke,w=1){
    c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
@@ -36,6 +38,25 @@ function createSprites(c){
    }else if(i===2){
      line(2,0,17,0,'#a4e9ff',2.6);rect(14,-2,4,4,'#c6f3ff');plate([-17,-3,-9,-3,-6,-1,-4,-2,8,-2,6,2,-3,2,-7,9,-10,9,-8,2,-13,3,-17,6],k,ink)
      rect(-4,-5,4,3,'#72aad7');line(-9,-6,3,-6,'#96dbfa',3);rect(-10,-8,2.3,4.5,'#56a9ec');rect(1,-8.5,4,5,'#e5fcff')
+   }else if(i===4){
+     plate([-17,-4,-5,-4,-2,0,-8,9,-12,8,-10,3,-17,5],k,ink)
+     for(const j of [-1,1]){
+       line(1,0,16,j*3,'#c9e7ea',3.2);rect(13,j*3-2,4,4,k);line(16,j*3-1.7,16,j*3+1.7,ink,1.1)
+     }
+     plate([-8,-5,4,-5,7,-2,5,4,-8,4],k,ink)
+     for(let j=-5;j<4;j+=3)line(j,-3,j,2,'#79322a',1.4)
+     line(-6,-4,3,-4,'#ffeaaa',1.1)
+   }else if(i===5){
+     plate([-15,-5,4,-5,9,0,4,4,-5,4,-8,9,-13,9,-11,3,-15,3],'#367797',ink)
+     for(const j of [-1,1])line(1,j*3,16,j*3,k,2.5)
+     for(let j=2;j<14;j+=4)line(j,-4.3,j,4.3,'#d6ffff',1.6)
+     dot(-6,-1,6,k,ink);dot(-6,-1,4,'#137496');dot(-6,-1,2.5,'#faffff')
+     dot(17,0,1.8,'#e1ffff')
+   }else if(i===6){
+     plate([-16,-4,-5,-5,6,0,-5,5,-13,9,-12,4,-16,4],'#eba13b',ink)
+     line(-14,-2,-3,-2,'#fff0aa',1.6)
+     dot(6,0,9,ink,k,2);dot(6,0,5,null,'#7cfff1',1.5)
+     for(let j=0;j<3;j++){const a=j*tau/3;arc(6,0,8,a,a+1,'#fffada',2.5)}
    }else{
      plate([-13,0,-7,1,-8,8,-14,8],'#b586da',ink);plate([-16,-4,-9,-5,-3,-4,3,-8,3,7,-3,3,-16,3],k,ink)
      for(let j=-10;j<-4;j+=4)line(j,-3,j,2,'#7747aa',2.4)
@@ -99,6 +120,7 @@ function createSprites(c){
  }
  function enemyBody(e,t){
    const {x,y,type}=e
+   if(type>=5)return trench.enemy(e,t)
    // 所有种类的血条都留在装枪后画，避免与枪口重叠。
    if(type<2)return crab(x,y,e.angle,t,e.state,type===1,1,e.freeze>0,e.flash>.028)
    c.save();shadow(x,y,18,10);c.translate(x,y);const flash=e.flash>.028
@@ -126,6 +148,20 @@ function createSprites(c){
    if(e.freeze>0)dot(0,0,20,'rgba(118,247,255,.47)','#c7fff7',1.5)
    c.restore()
  }
+ // 潮压枪的冷色线圈逐圈收拢，红色弹芯在枪口变亮。预警跟随敌人计时，冻结时一同暂停。
+ function windUp(q){
+   halo(12+12*q,'rgba(72,236,255,.75)')
+   for(let j=0;j<3;j++){
+     const u=(q*1.9+j/3)%1,a=q*4+j*tau/3
+     const x=17*(1-u),y=Math.sin(a)*13*(1-u)
+     line(x,y,x+4,y*1.2,'#82eeff',1.6)
+     dot(x,y,1.35,hot)
+   }
+   arc(0,0,10,0,tau,ink,3)
+   arc(0,0,10,-tau/4,tau*(q-.25),q>.8?rim:tint[5],2)
+   dot(0,0,2+5*q,flare,edge,1.5);dot(0,0,1+4*q,hot)
+   if(q>.8)plate([-5,0,-1,-2,0,-13,1,-2,5,0,1,2,0,13,-1,2],hot)
+ }
  // 解除本体的旋转和伸缩后再装枪。枪口在碰撞半径外 15–16 像素，开火时有轻微后坐。
  function enemy(e,t){
    const {x,y,gun:i}=e
@@ -137,7 +173,7 @@ function createSprites(c){
    }
    enemyBody(e,t)
    let bar=y-24
-   if(i===0||i===1||i===2||i===3){
+   if(i!=null){
      const a=e.angle==null?Math.PI/2:e.angle,k=tint[i],fire=e.fireFlash>0
      const muzzle=gunTip(e)-(fire?1:0)
      // 随瞄准角度平滑抬起血条，为朝上开火的枪焰留出空间。
@@ -150,18 +186,31 @@ function createSprites(c){
      line(e.r-1,0,muzzle-(i===3?9:1),0,ink,i===0?6:4.4)
      c.save()
      // 图鉴图标自带倾角，抵消倾角，并按每把枪的实际枪口对齐。
-     c.translate(muzzle-[16,18,18,15][i]*.58,[1.5,2,0,0][i]*.76)
-     c.scale(.58,.76);c.rotate(.23);gun(0,0,i)
+     // 雪鳍鱼的脸紧挨枪托，缩短枪身以留出眼睛，枪口不动。
+     const width=e.type===5?.48:.58
+     c.translate(muzzle-[16,18,18,15,17,17,15][i]*width,(i===0?1.5:i===1?2:0)*.76)
+     c.scale(width,.76);c.rotate(.23);gun(0,0,i)
      c.restore()
      dot(e.r+1,4,2.1,k,ink,1.1)
      c.translate(muzzle,0)
+     if(i===5&&e.state==='charge')windUp(Math.min(1,Math.max(0,1-e.wait/windTime)))
      if(fire){
        const burst=e.fireFlash/.08
        halo(11+burst*5,k)
        if(i===3){
          for(let j=0;j<2;j++)arc(-5,0,9+4*j+3*(1-burst),-.88,.88,j?k:hot,1.8)
+       }else if(i===4){
+         for(let j=-1;j<=1;j+=2){
+           c.save();c.translate(0,j*2.3);c.rotate(j*.22)
+           plate([0,-2,9,-5,7,-2,5+13*burst,0,8,2,9,5,0,2],'#ff8334',rim)
+           line(0,0,4+7*burst,0,hot,2.7)
+           arc(-1,0,22-7*burst,j*.48-.34,j*.48+.34,'#b4ffff',1.6)
+           c.restore()
+         }
+       }else if(i===6){
+         for(let j=-1;j<=1;j+=2)arc(0,0,14-6*burst,j*1.3-.89,j*1.3+.89,k,2.1)
        }else{
-         const len=(i===2?17:i===1?12:10)*burst
+         const len=(i===5?21:i===2?17:i===1?12:10)*burst
          plate([-1,0,2,-3-3*burst,4,-2,4+len,0,4,2,2,3+3*burst],k,'#fff3bf',.9)
          line(0,0,3+len*.5,0,hot,2)
        }
@@ -281,21 +330,68 @@ function createSprites(c){
    }
    c.restore()
  }
+ // 霰弹保持一颗一条短尾，近处不连成一面墙，远处能看清弹隙。
+ function pellet(r,p){
+   plume(16,2,p,'rgba(255,95,37,.63)')
+   line(-10,p*.45,-2,0,rim,1.6)
+   dot(0,0,r,flare,edge,2.6);dot(0,0,r,null,rim,1.1)
+   dot(.28,-.4,r*.54,hot)
+   arc(0,0,r+1.8,-.78,.78,'#b6faff',.9)
+ }
+ function pressure(r,charged,p){
+   const len=charged?34:17
+   plume(len,r*.8,0,'rgba(57,231,255,.53)')
+   plume(len*.84,r*.32,0,'#ddffff')
+   if(charged)for(let j=-1;j<=1;j+=2){
+     arc(-13,0,r*1.2,j*1.52-.7,j*1.52+.7,tint[5],1.6)
+     foam(-24+p*2,j*(5+p),1.2)
+   }
+   dot(0,0,r,flare,edge,2.8);dot(0,0,r,null,rim,1.15)
+   const h=r*(.59+.04*p)
+   plate([-r,0,0,-h,h,0,0,h],hot)
+   arc(0,0,r+2,-1.18,1.18,'#b8fcff',1.6)
+ }
+ // 往程金刃、回程玫红刃。两段共用红色危险弹芯，回程的双折线指向真实飞行方向。
+ function blade(r,back,d){
+   const k=back?'#ff81ba':tint[6]
+   for(let j=-1;j<=1;j+=2){
+     line(-6,r*.61*j,-17,r*.61*j,k,1.3)
+     if(back)for(let x=-23;x<=-17;x+=6)line(x,j*3.5,x+4,0,k,1.8)
+   }
+   dot(0,0,r-1,edge,edge,2)
+   c.save();c.rotate(d*.085)
+   for(let j=0;j<3;j++){
+     c.rotate(tau/3)
+     c.beginPath();c.moveTo(.28*r,-.44*r)
+     c.quadraticCurveTo(.97*r,-.56*r,1.14*r,.05*r)
+     c.quadraticCurveTo(.82*r,-.12*r,.52*r,.55*r)
+     c.closePath();c.fillStyle=k;c.fill();c.strokeStyle=edge;c.lineWidth=1.1;c.stroke()
+     arc(0,0,r,-.87,-.08,k,2.15)
+     arc(0,0,r,-.72,-.25,hot,1)
+   }
+   c.restore()
+   dot(0,0,r*.62,'#ec2842',k,1.3)
+   dot(0,0,r*.31,hot)
+ }
  function enemyRound(b){
    const k=b.gun,d=b.muzzleRange-b.range
+   const back=k===6&&b.back,clip=!back&&d<42
    c.save();c.translate(b.x,b.y);c.rotate(b.a)
    // 只绘制已经飞出枪口的部分，避免弹尾盖住射手。出膛时的闪光盖在切口上。
-   if(d>-b.r-2){
-     if(d<42){c.save();c.beginPath();c.rect(-d,-17,58,34);c.clip()}
+   if(back||d>-b.r-2){
+     if(clip){c.save();c.beginPath();c.rect(-d,-17,58,34);c.clip()}
      const p=Math.sin(d*.16)
      halo(11+b.r*.6+p,k===3?'rgba(255,77,164,.65)':'rgba(255,81,26,.71)')
      if(k===1)tide(p)
      else if(k===0)rivet(p)
      else if(k===2)harpoon(p)
-     else sonicOrb(Math.max(0,d),p)
-     if(d<42)c.restore()
+     else if(k===3)sonicOrb(Math.max(0,d),p)
+     else if(k===4)pellet(b.r,p)
+     else if(k===5)pressure(b.r,b.charge>0,p)
+     else if(k===6)blade(b.r,back,d)
+     if(clip)c.restore()
    }
-   if(d<12){
+   if(d<12&&k!==4&&!back){
      c.translate(-d,0)
      c.globalAlpha*=Math.min(1,(12-d)/12)
      halo(13,tint[k])
@@ -316,6 +412,12 @@ function createSprites(c){
        const a=i*tau/6+.35*q
        arc(0,0,r,a,a+.36,hot,1.3)
      }
+   }else if(k===6){
+     for(let j=0;j<3;j++){
+       const a=tau*j/3+q*2
+       arc(0,0,r,a,a+.94,tint[6],2.6*fade+.3)
+       arc(0,0,r*.76,a+.4,a+1.38,flare,2*fade+.3)
+     }
    }else{
      if(k===1){
        for(let i=-1;i<=1;i+=2){
@@ -323,7 +425,12 @@ function createSprites(c){
          foam(-r*.86,i*r*.56,1.6*fade)
        }
      }
-     for(let i=-2;i<=2;i++){
+     if(k===5){
+       arc(0,0,r,-1.35,1.35,tint[5],2.4*fade+.3)
+       arc(0,0,r*.78,-.98,.98,hot,1.7*fade+.3)
+     }
+     const count=k===4?1:2
+     for(let i=-count;i<=count;i++){
        const a=i*(k===2?.48:.77),l=r*(i%2?.72:1),x=-Math.cos(a)*l,y=Math.sin(a)*l
        line(x*.41,y*.41,x,y,i%2?f.color:'#ff8b43',2.8*fade)
        line(x*.55,y*.55,x*.91,y*.91,hot,1.25*fade)
@@ -334,7 +441,7 @@ function createSprites(c){
    c.restore()
  }
  function diver(x,y,angle,t,moving,weapon,inv,dash,shield=0,deflect=0){
-   const k=['#ffa51d','#41efcf','#69cafa','#c585ff'][weapon]
+   const k=['#ffa51d','#41efcf','#69cafa','#c585ff'][weapon]||tint[weapon]
    shadow(x,y,20,16);c.save();c.translate(x,y);c.rotate(angle+Math.PI/2)
    if(shield>0){
      // 三片水盾随身旋转，挡住伤害时边缘亮白。收盾时不使用受击闪烁。
@@ -364,6 +471,9 @@ function createSprites(c){
    if(weapon===1){rect(-1,-34,8,14,k);for(let i=0;i<3;i++)line(3,-22-i*3,6,-22-i*3,'#087065',1.15)}
    if(weapon===2){line(3,-20,3,-37,ink,5.5);line(3,-21,3,-36,k,2.8);rect(0,-38,6,4,'#d1f6ff');line(8,-20,8,-27,k,4)}
    if(weapon===3){plate([-1,-18,-1,-23,-5,-30,11,-30,7,-23,7,-18],k,ink,1.3);line(-3,-30,9,-30,'#f1d5ff',2)}
+   if(weapon===4)for(const j of [-1,1]){line(3,-19,3+5*j,-32,ink,7);line(3,-19,3+5*j,-32,k,4);rect(1+5*j,-34,4,2,hot)}
+   if(weapon===5){for(let j=0;j<4;j++)line(-1,-23-j*3,7,-23-j*3,k,2);dot(3,-20,4,hot,ink);dot(3,-20,3,k)}
+   if(weapon===6){dot(3,-26,8,ink,k,2.6);dot(3,-26,4,null,'#78fff0',1.4);arc(3,-26,8,t*6,t*6+1.6,hot,2.6)}
    for(let i of [-1,1]){
      line(i*12,2,i*13,-6,'#032030',10);line(i*12,2,i*13,-6,'#ec841d',7)
      line(i*13,-6,i*7+2,-15,'#103546',8);line(i*13,-6,i*7+2,-15,'#feb52d',5)

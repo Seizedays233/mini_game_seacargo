@@ -7,7 +7,7 @@ const {merge}=require('../minigame/archive')
 const service=require('../cloudfunctions/harbor/service')
 const {seeded,drive,battleFrames}=require('./balance.cjs')
 const standard={damage:1,tank:1,drain:1,critical:1,combo:1,reload:1,magnet:1,bubble:1,
- rifle:1,pierce:1,sonic:1,speed:1,armor:1,mods:[]}
+ rifle:1,pierce:1,sonic:1,speed:1,armor:1,scatter:1,charged:1,disc:1,mods:[]}
 const docs={harbor_accounts:new Map(),harbor_clears:new Map()}
 let identity='Alice',time=1811111111000
 const now=()=>++time
@@ -106,11 +106,12 @@ function checkLimits(){
  for(let i=0;i<5;i++)assert.equal(shop.change(s,'down',0),'')
  assert(shop.change(s,'down',0))
  assert.equal(shop.total(s)-shop.cost(shop.read(s).levels),funds)
- assert.equal(shop.parts.length,13)
- assert.deepEqual(shop.groups.flatMap(group=>group.slots).sort((a,b)=>a-b),Array.from({length:13},(_,i)=>i))
+ assert.equal(shop.parts.length,16)
+ assert.deepEqual(shop.groups.flatMap(group=>group.slots).sort((a,b)=>a-b),Array.from({length:16},(_,i)=>i))
+ for(let i=13;i<16;i++)assert.match(shop.change(s,'up',i),/进入普通航程 2-1 解锁/)
  for(let i=0;i<13;i++)assert.equal(shop.change(s,'up',i),'')
  assert.deepEqual(shop.loadout(s,false),{damage:1.03,tank:1.02,drain:.99,critical:1.04,combo:1.06,reload:.96,
-   magnet:1.06,bubble:1.02,rifle:1.03,pierce:1.03,sonic:1.03,speed:1.02,armor:.98,mods:['reserve','current']})
+   magnet:1.06,bubble:1.02,rifle:1.03,pierce:1.03,sonic:1.03,speed:1.02,armor:.98,scatter:1,charged:1,disc:1,mods:['reserve','current']})
  assert.deepEqual(shop.loadout(s,true),standard)
 }
 function fight(g){
@@ -184,7 +185,7 @@ async function checkMigration(){
  assert(result.ok)
  const g=createDevice();await login(g,'Veteran')
  const migrated=shop.read(g)
- assert.deepEqual(migrated.levels,[0,2,1,0,1,0,0,0,0,0,0,0,0])
+ assert.deepEqual(migrated.levels,[0,2,1,0,1,0,0,0,0,0,0,0,0,0,0,0])
  assert.equal(shop.cost(old.levels)-shop.cost(migrated.levels),150)
  assert.equal(shop.total(g)-shop.cost(migrated.levels),215)
  assert.deepEqual(migrated.mods,[],'旧装配不代替新解锁条件')
@@ -194,6 +195,30 @@ async function checkMigration(){
  assert.equal(shop.total(other)-shop.cost(shop.read(other).levels),195)
  assert.equal(shop.loadout(other,false).rifle,1.03)
  assert.equal(shop.loadout(other,false).damage,1)
+ identity='ChapterOne'
+ const {user:previous}=await cloud({action:'login'})
+ const legacy=merge({open:4,enemyCounts:[{first:2}],workshop:{at:now(),levels:[2],mods:[]}})
+ legacy.stages=legacy.stages.slice(0,5);legacy.stages[4].stamps=1
+ legacy.enemyCounts=legacy.enemyCounts.slice(0,5)
+ legacy.workshop.levels=legacy.workshop.levels.slice(0,13);delete legacy.workshop.picks
+ const sync=data=>cloud({action:'sync',user:previous,data})
+ assert.equal((await sync({...legacy,open:5})).reason,'INVALID')
+ assert.equal((await sync({...legacy,workshop:{...legacy.workshop,levels:Array(13).fill(9)}})).reason,'INVALID')
+ const result13=await sync(legacy)
+ assert(result13.ok)
+ assert.equal(result13.data.open,5);assert.equal(result13.data.stages.length,10)
+ assert.equal(result13.data.enemyCounts.length,10);assert.equal(result13.data.enemyCounts[0].first,2)
+ assert.equal(result13.data.workshop.levels[0],2);assert.equal(result13.data.workshop.levels.length,16)
+ assert.deepEqual(result13.data.workshop.picks,[null,null])
+ const current={...result13.data,arsenalBits:7}
+ current.workshop={...current.workshop,at:now(),picks:[[4,5,6],[2,3,6]]}
+ current.stages[5].stamps=3
+ assert((await sync(current)).ok)
+ const secondSync=await sync(legacy)
+ assert(secondSync.ok)
+ assert.deepEqual(secondSync.data,current)
+ assert.equal((await sync({...current,arsenalBits:8})).reason,'INVALID')
+ assert.equal((await sync({...current,workshop:{...current.workshop,picks:[[1,1,2],null]}})).reason,'INVALID')
  console.log('PASS 旧客户端八项上传、全武器威力退款、重新分配和跨设备不重复退款')
 }
 async function main(){

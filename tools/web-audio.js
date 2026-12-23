@@ -62,6 +62,7 @@ function clip(key){
 }
 // 长曲异步解码。并发请求同一首时共享一次解码，完成时重新核对播放状态。
 const decoding=new Set()
+let lastScore
 function loadScore(name){
  if(buffers[name]||decoding.has(name))return
  decoding.add(name)
@@ -75,8 +76,12 @@ function loadScore(name){
  }
  try{
    audio.decodeAudioData(bytes.buffer,buffer=>{
-     decoding.delete(name);buffers[name]=buffer
-     if(musicEnabled&&name===musicName&&!document.hidden&&!backgrounded&&!musicNode)music(true)
+     decoding.delete(name)
+     // 快速跳过开场后，迟到的解码不能抢播。六首立体声全留在内存会占用上百 MB。
+     if(name!==musicName)return
+     for(const key of Object.keys(musicTracks))if(key!==lastScore)delete buffers[key]
+     buffers[name]=buffer
+     if(musicEnabled&&!document.hidden&&!backgrounded&&!musicNode)music(true)
    },failed)?.catch(failed)
  }catch(e){failed(e)}
 }
@@ -106,6 +111,7 @@ function music(enabled,trackName=musicName){
    if(play&&!musicNode){
      if(mediaOnly||failedScores.has(musicName))return playMediaTrack()
      if(!buffers[musicName])return loadScore(musicName)
+     lastScore=musicName
      const node=audio.createBufferSource(),gain=audio.createGain()
      node.buffer=buffers[musicName];node.loop=true;node.connect(gain);gain.connect(audio.destination)
      node.onended=()=>{node.disconnect();gain.disconnect()}

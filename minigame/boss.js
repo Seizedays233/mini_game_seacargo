@@ -1,6 +1,9 @@
 'use strict'
+const {guardGun}=require('./arsenal')
 const crab=require('./crab')
 const queen=require('./queen')
+const deep=require('./deep-battle')
+const {spawnBossDrop}=require('./collection')
 // 关底场地与最后一段主路共用世界坐标。转阶段、登场和退场都按游戏帧计时。
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const tau=Math.PI*2
@@ -47,14 +50,15 @@ function chatStep(b,s){
 }
 function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBoss,random}){
  function setup(){
-   const big=s.level===4
-   if(!big&&s.level!==2){s.boss=null;return}
-   const dir=big?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=big?3300:2500
-   s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:big?68:39,
-     name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
+   const spec=deep.bosses[s.level],big=s.level===4||s.level===9
+   if(!spec&&!big&&s.level!==2){s.boss=null;return}
+   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=spec?spec.max:big?3300:2500
+   s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:spec?spec.r:big?68:39,
+     name:spec?spec.name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
      progress:0,time:0,clock:0,flash:0,strike:0,bolts:[],hazards:[],clawTargets:[],laneTargets:[],serial:0,spawn:1.45,recent:[],
      gate:0,doorTime:0,prep:0,flight:0,after:0,move:'',follow:false}
-   if(!big&&!s.items.some(a=>a.gateSupply))s.items.push({kind:'tank',gateSupply:true,group:-1,x:cx,y:cy+247})
+   if(spec){s.boss.deep=s.level;deep.reset(s.boss)}
+   if((!big||spec)&&!s.items.some(a=>a.gateSupply))s.items.push({kind:'tank',gateSupply:true,group:-1,x:cx,y:cy-dir*247})
  }
  // 只有击败动画锁住操作。进门和转阶段期间仍可移动、开火并造成伤害。
  function canFight(){
@@ -62,6 +66,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    return !b||!b.active||b.state==='fight'||b.state==='shift'
  }
  function cut(b,state,span){
+   if(b.deep)deep.reset(b)
    b.state=state;b.progress=0;b.span=span;b.strike=b.flight=b.after=0;b.volley=null;b.skill='';b.prep=0;b.move='';b.follow=false
    b.bolts.length=b.hazards.length=b.clawTargets.length=b.laneTargets.length=0;s.darts=[]
    if(state!=='shift'){
@@ -74,9 +79,6 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    const b=s.boss
    if(!b||b.state!=='waiting')return
    b.active=true
-   // 生成地图和站在门外都不算见过；实际开战时登记。
-   s.account.meetBoss(s.level)
-   s.bossMet[s.level]=true
    // 单独试打没有经过身后的水道，胜利后不在出口旁突然刷出未交手的巡逻兵。
    b.route={items:s.items,enemies:preview?[]:s.enemies}
    s.enemies=[];s.items=[]
@@ -90,14 +92,28 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    // 正常入场只关闭闸门。沿用玩家的位置、朝向、扳机、冲刺和在途子弹。
    // 航标塔自动补氧，窄峡仍需拾取门前的瓶子。
    if(b.big)s.air=100
-   b.state='fight';b.progress=1;b.cooldown=b.big?.72:.28
    s.darts=[];s.noticeTime=0
+   if(b.deep===9){
+     // 先关闸，入口只亮一盏灯。躲过扑咬之前不显示血条、登记相遇或开始首领计时。
+     if(!s.challenge)s.dock.remaining=2
+     b.state='ambush';b.progress=1;b.cooldown=.72;s.shots=[]
+     return
+   }
+   awaken(preview)
+ }
+ function awaken(preview=false){
+   const b=s.boss
+   s.account.meetBoss(s.level)
+   s.bossMet[s.level]=true
+   if(b.state==='ambush'){s.air=100;s.shots=[];s.ammo=s.capacity.slice();s.reload=0}
+   b.state='fight';b.progress=1;b.cooldown=b.big?.72:.28
    if(!preview){sound('bossCall');music()}
  }
- function hit(n){
+ function hit(n,shot,zone){
    const b=s.boss
    if(!b||!b.active||!canFight()||n<=0)return 0
-   const floor=b.max*(b.big?[0,.6,.2,0][b.phase]:b.phase===1?.4:0)
+   if(b.deep)n=deep.hit(b,n,sound,shot,zone)
+   const floor=b.max*(b.big?(b.deep?[0,.65,.30,0]:[0,.6,.2,0])[b.phase]:b.phase===1?.4:0)
    const before=b.hp
    b.hp=Math.max(floor,b.hp-n)
    const dealt=before-b.hp
@@ -110,14 +126,18 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      const side=b.x>b.cx?-1:1,y=b.y-b.dir*75
      let x=b.x+side*57
      if(Math.hypot(x-s.p.x,y-s.p.y)<68)x=clamp(b.x-side*65,b.cx-133,b.cx+133)
-     if(b.big){
-       if(!s.queenDrop)b.lampDrop={x,y}
-     }else if(s.crabMail){
-       if(!s.challenge)b.mailTank={kind:'tank',x,y,group:-1}
-     }else b.mailDrop={x,y}
+     // 海沟的首领藏品在退场后随原航道的物件一起出现。
+     if(!b.deep){
+       if(b.big){
+         if(!s.queenDrop)b.lampDrop={x,y}
+       }else if(s.crabMail){
+         if(!s.challenge)b.mailTank={kind:'tank',x,y,group:-1}
+       }else b.mailDrop={x,y}
+     }
      recordBoss(Math.max(b.time,1/60))
      s.kills++;s.enemies=[];cut(b,'dying',b.big?2.55:1.95)
    }else{
+     if(b.deep===9&&b.phase===2)b.riseFrom=b.y
      if(b.big)b.phaseAt=b.time
      else b.rageAt=b.time
      b.phase++;b.recent.length=0
@@ -133,16 +153,21 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    s.p.inv=1.2;s.lookX=0;s.lookY=b.dir
    s.air=Math.min(100,s.air+18/s.gear.tank)
    effect('pop',s.p.x,s.p.y,'#7affdf',.5,53)
-   notice(b.lampDrop?'灯母掉了一盏小夜灯，游近拾取':b.mailDrop?'蟹不让掉了一封信，游近拾取':'闸门已开，向'+(b.dir>0?'下':'上')+'游往'+s.goal.name,2.8)
+   // 不要把掉落物直接塞进角色的拾取范围，也别放进门柱或井外。
+   const x=clamp(clamp(b.x,s.p.x-104,s.p.x+104),b.cx-115,b.cx+115)
+   const y=clamp(clamp(b.y,s.p.y-92,s.p.y+92),b.cy-110,b.cy+110)
+   const item=b.deep&&spawnBossDrop(s,{x:Math.hypot(s.p.x-x,s.p.y-y)<72?s.p.x+(s.p.x>=b.cx?-86:86):x,y})
+   notice(item?'掉落「'+item.name+'」，游近拾取':b.lampDrop?'灯母掉了一盏小夜灯，游近拾取':b.mailDrop?'蟹不让掉了一封信，游近拾取':'闸门已开，向'+(b.dir>0?'下':'上')+'游往'+s.goal.name,2.8)
    music();sound('oxygen')
  }
  function spawn(b){
    if(s.enemies.length>=(b.big?3:2))return
    // 远离潜水员的一侧亮起舱灯，再放出守卫；同屏数量和掉落均有上限。
    const side=b.side,bx=b.cx+side*154,by=b.cy-b.dir*54
-   const type=b.big&&b.phase>1&&b.serial%3===2?3:0
+   const type=b.deep?5:b.big&&b.phase>1&&b.serial%3===2?3:0
    // 轮流派出武装守卫和冲锋守卫，补给由玩家打落和拾取。
-   const gun=(b.big?[2,null,1,null,3,null,1,null]:[1,null,2,null])[b.serial%(b.big?8:4)]
+   const slots=b.deep?[1,null,2,null,3,null]:b.big?[2,null,1,null,3,null,1,null]:[1,null,2,null]
+   const gun=guardGun(s,slots[b.serial%slots.length])
    const hp=s.units[type][1],id=10000+b.serial++
    s.enemies.push({x:bx,y:by,ox:bx,oy:by,r:s.units[type][2],id,hp,max:hp,type,gun,group:-1,reinforcement:true,
      state:'rest',wait:.55,freeze:0,flash:0,phase:0,angle:side>0?Math.PI:0})
@@ -293,6 +318,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      b.gate=q*q*(3-2*q)
      if(wasOpen&&b.gate>=1)sound('gateLock')
    }
+   if(b.state==='ambush')return true
    if(canFight())b.time+=dt
    b.flash=Math.max(0,b.flash-dt)
    if(b.comboLeft)b.comboLeft=Math.max(0,b.comboLeft-dt)
@@ -304,9 +330,22 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    }
    if(b.state!=='fight'){
      const shifting=b.state==='shift'
-     if(shifting)separate(b,false)
+     if(shifting&&b.deep===9&&b.phase===3){
+       const t=clamp((b.progress-.1)/.74,0,1),end=b.cy-98+Math.sin(1.8*(b.motion||0))*14
+       b.y=b.riseFrom+(end-b.riseFrom)*t*t*(3-2*t)
+     }
+     if(shifting&&!b.deep)separate(b,false)
+     const previous=b.progress
      b.progress=Math.min(1,b.progress+dt/b.span)
      if(b.state==='dying'){
+       // 跟随退场时钟跨过快门帧，只响一次。挑战模式保留对白音效，不计底片。
+       if(b.deep===9){
+         const at=deep.bosses[9].shutterAt/b.span
+         if(previous<at&&b.progress>=at){
+           if(!s.challenge)s.dock.remaining=1
+           sound('shutter')
+         }
+       }
        const closed=b.gate===1,q=clamp((b.progress-.57)/.4,0,1)
        b.gate=1-q*q*(3-2*q)
        if(closed&&b.gate<1)sound('gateOpen')
@@ -327,6 +366,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      spawn(b)
      b.spawn=b.big?[0,3.9,3.55,3.2][b.phase]:b.phase===2?3.45:4.1
    }
+   if(b.deep){deep.step(b,s,dt,{hurt,sound,random});return true}
    if(b.prep>0){
      b.prep-=dt
      if(b.prep<1e-8){b.prep=0;if(b.big)attackQueen(b);else attackCrab(b)}
@@ -361,6 +401,6 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      p.y=clamp(b.y+Math.sin(a)*radius,b.cy-b.halfY+p.r,b.cy+b.halfY-p.r)
    }
  }
- return {setup,enter,step,hit,canFight}
+ return {setup,enter,awaken,step,hit,canFight}
 }
 module.exports=createEncounter

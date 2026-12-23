@@ -1,5 +1,6 @@
 'use strict'
-const {dropHint}=require('./collection')
+const {photo}=require('./photo-art')
+const {dropHint,bossDrops}=require('./collection')
 // 场景、入手提示和图鉴共用同一套藏品小图。未发现的物件只显示剪影占位。
 module.exports=function createCollectionView(c,s,ui){
  const {box,ring,line,label,register,gradient,measure}=ui
@@ -8,12 +9,110 @@ module.exports=function createCollectionView(c,s,ui){
  function poly(points,fill,stroke=dark,w=1.6){
    c.beginPath()
    points.forEach(([x,y],i)=>{if(i)c.lineTo(x,y);else c.moveTo(x,y)})
-   c.closePath();c.fillStyle=fill;c.fill()
+   c.closePath()
+   if(fill){c.fillStyle=fill;c.fill()}
    if(stroke){c.lineWidth=w;c.strokeStyle=stroke;c.stroke()}
  }
+ // 星灯鳞片的珠光边缘、同心生长纹和四芒星共用一幅矢量图。
+ function starScale(){
+   const sheen=c.createLinearGradient(-6,-16,7,16)
+   for(const [p,k] of [[0,'#cbfcff'],[.16,'#54daff'],[.37,'#3384f4'],[.62,'#5743cd'],[.82,'#974fe8'],[1,'#efa5ff']])sheen.addColorStop(p,k)
+   c.beginPath();c.moveTo(-14,-6)
+   c.bezierCurveTo(-14,-12,-6,-15,0,-15)
+   c.bezierCurveTo(6,-15,14,-12,14,-6)
+   c.bezierCurveTo(14,2,7,12,0,16)
+   c.bezierCurveTo(-7,12,-14,2,-14,-6);c.closePath()
+   c.lineWidth=3;c.strokeStyle='#051934';c.stroke();c.fillStyle=sheen;c.fill()
+   c.lineWidth=1.1;c.strokeStyle='#b6f9ff';c.stroke()
+   c.save();c.clip()
+   // 外圈的折光随弧面转色，内圈留出星纹的暗底。
+   for(const side of [-1,1]){
+     c.save();c.scale(side,1)
+     poly([[0,-14],[10,-12],[13,-8],[12,0],[0,13]],side<0?'#e4faff30':'#19339a44',null)
+     for(let n=0;n<4;n++){
+       c.beginPath();c.moveTo(0,14-3*n)
+       c.quadraticCurveTo(10-n,8-3*n,13-n*.5,-5-2*n)
+       c.strokeStyle=n?'#d4eaff74':'#fff4ff';c.lineWidth=n?.55:1;c.stroke()
+     }
+     c.restore()
+   }
+   c.beginPath();c.moveTo(-11,-6)
+   c.quadraticCurveTo(-10,-11,-4,-12);c.strokeStyle='#f0ffff';c.lineWidth=1.6;c.stroke()
+   c.restore()
+   ring(8,-9,1,'#f6ffff');ring(10,-7,.55,white)
+   c.translate(0,-1)
+   const star=[[0,-11],[2.35,-2.7],[10,0],[2.35,2.6],[0,11],[-2.35,2.6],[-10,0],[-2.35,-2.7]]
+   poly(star,'#ffbe2d','#452659',2)
+   for(let i=0;i<8;i++)poly([[0,0],star[i],star[(i+1)%8]],['#ffd95a','#fff7a7','#ffa628','#ffda5d','#ee8a1d','#ffc031','#ffe26d','#fffcc7'][i],null)
+   poly(star,null,'#ffdd69',.67)
+   poly([[0,-5],[1,-1],[4,0],[1,1],[0,5],[-1,1],[-4,0],[-1,-1]],'#fffce4',null)
+ }
+ // 线盘铜扣、斜贴的工具签和折短的梳齿，在小格位上也能辨认。
+ function reelComb(){
+   c.rotate(-.37);c.lineJoin=c.lineCap='round'
+   const enamel=c.createLinearGradient(0,-10,0,-1)
+   for(const [at,color] of [[0,'#aefff0'],[.28,'#42dfcb'],[.7,'#0da298'],[1,'#0a6580']])enamel.addColorStop(at,color)
+   const bone=c.createLinearGradient(0,-2,0,11)
+   for(const [at,color] of [[0,'#bd5e25'],[.24,'#ffb536'],[.55,'#ffe775'],[1,'#fff6c2']])bone.addColorStop(at,color)
+   for(let i=-3;i<=3;i++){
+     const x=i*4,y=11-Math.abs(i)*.6
+     if(i===1){
+       poly([[x-1.6,-3],[x+1.6,-3],[x+1.3,2.6],[x+.3,1.6],[x-.7,3.5],[x-1.3,3]],bone,dark,1.25)
+       continue
+     }
+     box(x-1.57,-4,3.14,y+4,1.55,bone,dark,1.25)
+     line(x-.42,2,x-.42,y-2,'#fffad7',.72)
+   }
+   box(-15,-9.6,30,9.5,4.4,'#ffb02d',dark,1.85)
+   box(-14,-8.5,28,6.9,3.4,enamel,'#804a29',.8)
+   line(-8.9,-7.5,9,-7.5,'#adfff0',.74)
+   for(const x of [-10.8,10.8]){
+     ring(x,-5,2.1,gold,'#294051',.78);ring(x,-5,.87,'#bc6324')
+     ring(x-.45,-5.92,.55,cream)
+   }
+   c.rotate(.14)
+   box(-6,-10,12,9,1.1,'#fff1bc','#833e22',.9)
+   line(-4.3,-7.4,3.8,-7.4,'#b3673e',.9);line(-4.3,-5,.7,-5,'#b3673e',.8)
+   ring(3.5,-3.7,2.2,'#ff6140','#a73227',.7);ring(3,-4.5,.6,'#ffcc78')
+ }
+ // 黑胶唱片以蓝紫反光区分沟槽，橙色月牙标签呼应“晚安”。
+ function echoRecord(){
+   c.lineJoin=c.lineCap='round'
+   ring(0,.8,15.1,'#425ca7',dark,1.8)
+   ring(0,0,14.6,'#162b5c','#93ecff',1.2)
+   const arc=(r,a,b,col,w)=>{
+     c.beginPath();c.arc(0,0,r,a,b);c.strokeStyle=col;c.lineWidth=w;c.stroke()
+   }
+   for(const a of [2.1,2.1+Math.PI]){
+     arc(10.1,a-.4,a+.4,'#5146ae',7)
+     arc(10.1,a-.22,a-.08,'#9fa0ff',7)
+     arc(10.1,a+.1,a+.16,'#dccfff',7)
+   }
+   for(const r of [8,9.8,11.6,13.3])arc(r,0,tau,'#090e3780',.69)
+   arc(12.8,3.47,4.35,'#56effa',1.2);arc(11,3.58,3.96,'#cefaff',.81)
+   arc(13.1,.2,.8,'#dc99ff',1)
+   ring(0,0,6.9,'#ff7843','#091831',1.05)
+   ring(0,0,6.1,null,'#ffda74',.76)
+   ring(-.7,0,4.75,'#fff0a0');ring(1,-1,4.1,'#ff7843')
+   ring(0,0,1.42,dark,'#ffda74',.6)
+   c.translate(9,-9);c.rotate(.14)
+   for(const [size,k] of [[2.9,dark],[1.35,'#ffda67']]){
+     line(-3,-2,3.8,-4,k,size+.9)
+     for(const x of [-3,3.8]){
+       const y=x<0?4.5:2.5
+       line(x,y-6,x,y,k,size)
+       ring(x-1.58,y,size*.5+1.4,k)
+     }
+   }
+   ring(-5,3.7,.55,cream);ring(1.7,1.7,.55,cream)
+ }
  function badge(x,y,type,z=1){
+   if(type.startsWith('photo'))return photo(c,+type.slice(5),x,y,28*z,-.09)
    c.save();c.translate(x,y);c.scale(z,z)
    switch(type){
+     case 'starScale':starScale();break
+     case 'reelComb':reelComb();break
+     case 'echoRecord':echoRecord();break
      case 'stamp':
        c.rotate(-.18)
        box(-11,-14,22,28,1,cream,dark,2)
@@ -96,8 +195,9 @@ module.exports=function createCollectionView(c,s,ui){
  function pickup(a,t){
    const x=a.x,y=a.y+Math.sin(t*3+a.id)*2.8
    const r=22+Math.cos(t*4)*1.5
-   ring(x,a.y,r+6,'rgba(255,196,65,.16)')
-   ring(x,a.y,r,'rgba(9,37,53,.87)',gold,1.9)
+   const rare=a.rarity==='稀有'
+   ring(x,a.y,r+6,rare?'rgba(112,196,255,.28)':'rgba(255,196,65,.16)')
+   ring(x,a.y,r,'rgba(9,37,53,.87)',rare?'#9feeff':gold,1.9)
    for(const f of [1,-1]){
      const u=x+f*r*.79,v=a.y-f*r*.63,d=4+Math.sin(t*5+f)*2
      line(u-d,v,u+d,v,cream,1.6);line(u,v-d*1.4,u,v+d*1.4,cream,1.6)
@@ -116,7 +216,7 @@ module.exports=function createCollectionView(c,s,ui){
    label(s.findNumber+' / '+q.total,179,y+1,14,gold,true)
    c.restore()
  }
- // 两个入口共用同一套藏品状态、格位与明信片。未送达的普通藏品只能阅读，不可分享。
+ // 两个入口共用同一套藏品状态、格位与明信片。未入柜的藏品只能阅读，不可分享。
  function status(level,item){
    const owned=!!(s.album[level]&item.bit)
    const pending=!owned&&s.level===level&&!!(s.cacheMask&item.bit)
@@ -179,7 +279,8 @@ module.exports=function createCollectionView(c,s,ui){
    }
    const type=known?a.name:locked?'尚未解锁':'尚未发现'
    const titleX=big?155:51,mid=y+(big?69:39)
-   if(big)porthole(94,mid,46,a,known)
+   if(big&&known&&a.icon.startsWith('photo'))photo(c,+a.icon.slice(5),94,mid,93,-.08)
+   else if(big)porthole(94,mid,46,a,known)
    label(type,titleX,mid, big?20:18,ink,true,'left')
    if(known){
      const x=titleX+measure(type,big?20:18)+10,rare=a.rarity==='稀有'
@@ -205,7 +306,7 @@ module.exports=function createCollectionView(c,s,ui){
      (a.d==null?'沿着支路游到尽头，找找侧舱。':'留意航道上闪着金光的物件。')
    if(!big)porthole(195,cy-28,26,a,false)
    label(clue,195,cy+(big?-12:15),14,ink,true)
-   if(!locked)label(a.dropHint?'拾取后立即入柜，无需送达。':'拾取后送达终点，藏品就会入柜。',195,cy+(big?20:40),12.5,'#81644b')
+   if(!locked)label(a.key==='last-portrait'?'完成委托后自动入柜。':a.key==='crab-mail'||a.key===bossDrops[i]?.key?'拾取后立即入柜，无需送达。':'拾取后送达终点，藏品就会入柜。',195,cy+(big?20:40),12.5,'#81644b')
  }
  function album(i,y,selected=-1){
    const q=s.progress(i),r=s.routes[i]

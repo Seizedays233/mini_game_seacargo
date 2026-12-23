@@ -10,7 +10,8 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    const w=nameWidth+50+(state?state.length*12+10:0),l=x-w/2
    box(l,y-13,w,26,8,'#041e2d',col,1.3)
    box(l+4,y-9,25,18,5,col)
-   label('0'+id,l+16.5,y+1,12,navy,true)
+   const code=id<6?'0'+id:['桩','01','02','03','04','00'][id-6]
+   label(code,l+16.5,y+1,12,navy,true)
    label(v,l+35+nameWidth/2,y+1,13,white,true)
    if(state){
      line(l+40+nameWidth,y-6,l+40+nameWidth,y+6,'#456f79')
@@ -44,7 +45,8 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
      const start=room===s.home,inRoom=start?s.protected:s.mode==='win'
-     const id=room.station==null?s.level+(start?0:1):room.station
+     // 第一章的终点和第二章的起点是两个独立站体。
+     const id=(room.station==null?s.level+(start?0:1):room.station)+(s.level>=5?1:0)
      const open=start?s.dock.open:1-s.dock.close
      cabin(room.x,room.y,room.angle,start,t,inRoom,id,open)
      const x=room.x,y=room.y
@@ -121,15 +123,18 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    c.restore()
  }
  function modal(y){
-   const k=s.lastGun,col=s.colors[k]
+   const k=s.guns[s.lastGun],col=s.colors[k]
    box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
    const info=[null,['高速连射',s.keyboard?'移动鼠标瞄准，按住左键连续射击。':'右摇杆推到底，按住连续射击。','每秒 12 发，短点射能省下更多子弹。'],
-     ['穿透重甲',s.keyboard?'左键单击发射，再点一次打下一发。':'右摇杆滑到外圈开火。松手再滑，打下一发。','一发能打穿重甲，也能贯穿一排敌人。'],
-     ['范围震晕',(s.keyboard?'单击左键轰击怪群，':'瞄准怪群中央，')+'基础伤害 '+s.sonic.peak+' 点。','越靠边伤害越低，震晕时间也越短。']][k]
-   label('首次拾取',195,y+56,14,col,true)
+     ['穿透重甲',s.keyboard?'轻点左键打一发，按住连射。':'轻推右摇杆瞄准，推到外圈持续连射。','一发能打穿重甲，也能贯穿一排敌人。'],
+     ['范围震晕',(s.keyboard?'按住左键连射，':'推满右摇杆连射，')+'爆心伤害 '+s.sonic.peak+' 点。','越靠边伤害越低，震晕时间也越短。'],
+     ['近身散射','每发射出九颗弹丸，距离越远越分散。','靠近目标再开火，九颗全中可打出 63 点。'],
+     ['停火蓄力','握枪停火 1.5 秒，单发伤害升至 98 点。','持续开火每发 14 点，切走保留蓄力。'],
+     ['折返切割','飞出造成 24 点伤害，碰墙或到达射程折返。','横移引导回程，能再打出 36 点伤害。']][k]
+   label(k>=4&&!s.previewRun?'武器解锁 · 可在邮路页配装':'首次拾取',195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
-   label(info[0]+'   ·   '+s.ammo[k]+' 发   ·   不可换弹',195,y+192,15,col,true)
+   label(info[0]+'   ·   '+s.ammo[s.lastGun]+' 发   ·   不可换弹',195,y+192,15,col,true)
    label(info[1],195,y+229,14.5,white);label(info[2],195,y+254,14.5,white)
    box(53,y+278,284,54,15,col)
    label('知道了',195,y+306,17,navy,true)

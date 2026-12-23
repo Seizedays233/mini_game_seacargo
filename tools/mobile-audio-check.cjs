@@ -113,6 +113,34 @@ async function check(){
    assert(await p.evaluate(()=>audioUI().sound&&!audioUI().music&&!musicNode))
    assert.deepEqual(errors,[])
    console.log('PASS 触屏抬手解锁、系统中断、仅音效回前台、音频会话释放、十个音效实播和海沟跳过')
+   // 独立试玩直接落在第二章动画，未经登录或主页点击。首次真实抬手应解锁 ready 层配乐。
+   const preview=fs.readFileSync(require('./preview-paths.cjs').demo,'utf8')
+     .replace(marker,'window.audioUI=()=>({buttons,mode:s.mode});'+marker)
+   await p.route(url+'**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:preview}))
+   await p.goto(url+'?preview=6')
+   await p.waitForFunction(()=>window.audioUI?.().buttons.some(b=>b.id==='skipPhoto'))
+   await p.touchscreen.tap(220,440)
+   await audible()
+   await p.waitForFunction(()=>musicNode?.loop&&musicNode.buffer===buffers.memory)
+   assert(await p.evaluate(()=>audioUI().mode==='ready'&&attempts.includes('touchend')))
+   await p.evaluate(()=>{window.introProbe=audio.createAnalyser();musicGain.connect(introProbe)})
+   await p.waitForFunction(()=>{
+     const wave=new Float32Array(introProbe.fftSize)
+     introProbe.getFloatTimeDomainData(wave)
+     return wave.some(x=>Math.abs(x)>.002)
+   })
+   const spoken=actor=>p.waitForFunction(name=>[...activeSounds].some(node=>
+     Object.keys(buffers).some(k=>k.startsWith('talk'+name)&&node.buffer===buffers[k])&&
+     node.buffer.getChannelData(0).some(x=>Math.abs(x)>.02)),actor)
+   await spoken('Bo')
+   await p.touchscreen.tap(220,440)
+   await spoken('Jiao')
+   await tap('skipPhoto')
+   await p.waitForFunction(()=>musicNode?.loop&&musicNode.buffer===buffers.trench)
+   assert.equal(await p.evaluate(()=>audioUI().mode),'ready')
+   await p.waitForFunction(()=>![...activeSounds].some(node=>Object.keys(buffers).some(k=>k.startsWith('talkJiao')&&node.buffer===buffers[k])))
+   assert.deepEqual(errors,[])
+   console.log('PASS 第二章首次抬手解锁、阿波和老焦声源、配乐波形、跳过切换到海沟对讲')
    await p.close()
    // 对实际成品分别模拟缺失 Web Audio 和 MP3 解码失败，检查原生媒体播放时钟。
    for(const missing of ['context','decoder']){
@@ -128,6 +156,10 @@ async function check(){
      await page.touchscreen.tap(30,180)
      await page.evaluate(()=>music(true,'harbor'))
      await page.waitForFunction(()=>mediaTrack?.currentTime>.1&&mediaTrack.loop)
+     await page.evaluate(()=>{music(true,'memory');music(true,'trench')})
+     await page.waitForFunction(()=>mediaName==='trench'&&mediaTrack.currentTime>.1&&!mediaTrack.paused)
+     await page.evaluate(()=>music(true,'predator'))
+     await page.waitForFunction(()=>mediaName==='predator'&&mediaTrack.currentTime>.1&&!mediaTrack.paused)
      await page.evaluate(()=>{music(false);sound('detonate')})
      assert(await page.evaluate(()=>mediaTrack.paused))
      if(missing==='context'){

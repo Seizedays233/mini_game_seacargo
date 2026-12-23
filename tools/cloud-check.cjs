@@ -10,6 +10,15 @@ const first=merge(),second=merge()
 for(const [i,items] of require('../minigame/collection').albums.entries()){
  const all=(1<<items.length)-1,input=merge()
  input.stages[i].album=all
+ if(i===7||i===9){
+   const trophy=items.at(-1)
+   assert.equal(merge(input).stages[i].album,all&~trophy.bit,'未击败首领不能直接解锁掉落物')
+   const other=merge()
+   other.stages[i].counts={tablet:1}
+   assert.equal(merge(other,input).stages[i].album,all&~trophy.bit,'不能用另一份档案补齐击败')
+   input.stages[i].counts={guest:1}
+   assert.equal(merge(input,other).stages[i].album,all)
+ }
  if(i===2){
    assert.equal(items.find(v=>v.key==='crab-mail').bit,crabMailBit)
    input.crabMail=1;input.stages[i].counts={guest:1}
@@ -110,7 +119,7 @@ async function check(){
  const sync=data=>command('sync',{data})
  assert.equal((await command('bogus')).reason,'INVALID')
  assert.equal((await service({action:'sync',data:first})).reason,'AUTH')
- for(const data of [hostile,forged,orphan,{...first,usedAt:0},{...first,open:7},{...first,layoutAt:now+400000},{...first,layout:{v:1,points:{...position,dash:[-.1,0]}}}]){
+ for(const data of [hostile,forged,orphan,{...first,usedAt:0},{...first,open:10},{...first,layoutAt:now+400000},{...first,layout:{v:1,points:{...position,dash:[-.1,0]}}}]){
    assert.equal((await sync(data)).reason,'INVALID')
  }
  await Promise.all([sync(first),sync(second)])
@@ -181,7 +190,7 @@ async function check(){
  const replies=await Promise.all([push(fromPhone),push(fromPad),push(fromPhone)])
  assert(replies.every(r=>r.ok))
  const synced=(await push(oldArchive)).data
- assert.deepEqual(synced.enemyCounts,[{mobile:4,pad:1},{},{},{},{mobile:8}])
+ assert.deepEqual(synced.enemyCounts,[{mobile:4,pad:1},{},{},{},{mobile:8},{},{},{},{},{}])
  assert.equal(synced.bossMet,20);assert.equal(synced.queenDrop,1)
  assert.equal(synced.stages[4].album,0)
  assert.deepEqual((await push(synced)).data,synced)

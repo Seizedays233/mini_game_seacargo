@@ -172,7 +172,8 @@ function createControls(c,s,art,{box,ring,line,label,gradient,clear}){
      box(x-half,y-31,half*2,62,11,fill,k,1.4)
      if(gun){
        const i=Number(key[3])
-       art.gun(x,y-11,i);label(s.weapons[i],x,y+14,13,s.colors[i],true)
+       const id=s.guns[i]
+       art.gun(x,y-11,id);label(s.weapons[id],x,y+14,id>=4?11:13,s.colors[id],true)
      }else{
        ring(x,y-10,13,null,ice,2)
        for(let j=-1;j<=1;j++)line(x+5*j,y-14,x+5*j,y-6,ice,2.5)

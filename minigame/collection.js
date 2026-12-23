@@ -3,6 +3,27 @@
 // 位置用主路里程、左/右偏移定义。第七列是稀有度，未填的藏品均为普通。
 // 第四列是图鉴、藏品柜和明信片共用的故事。每篇三至六行，每行不超过二十字。
 // 第八列为战斗掉落提示，这类藏品不在地图预摆。其他藏品 d 为空时 side 为支路下标。
+const scaleDrop=['star-scale','星灯鳞片','starScale',[
+ '万响擦着盐湖掠过，落下一颗星。',
+ '捞起来一看，是片蓝紫色的鱼鳞。',
+ '关掉头灯，四道金光还在眨眼。'
+],null,null,'稀有','躲开万响的扑击，游近拾取鳞片。']
+const trophies={
+ 7:['reel-comb','缺齿小梳','reelComb',[
+   '梳背上贴着一张工具领用单。',
+   '领用人　卷师傅',
+   '用途　把本人的胡子',
+   '和公家的缆绳分开。'
+ ],null,null,'稀有','击败卷师傅后，游近拾取小梳。'],
+ 9:['echo-record','晚安唱片','echoRecord',[
+   '银鱼夜校的听力考试用唱片。',
+   '正反两面各录着一声“晚安”。',
+   '请辨别哪一面是老师，哪一面是万响。',
+   '翻到背面的参考答案。',
+   '两面都是万响。',
+   '老师那天请假了。'
+ ],null,null,'稀有','击败万响后，游近拾取唱片。']
+}
 const albums=[
  [
    ['port-gull-stamp','海鸥邮票','stamp',[
@@ -89,19 +110,31 @@ const albums=[
      '歪歪扭扭地写着一行字。',
      '“叔叔，能让它踮着脚走吗？”'
    ],null,2]
- ]
-].map(list=>list.map(([key,name,icon,rows,d,side,rarity='普通',dropHint],id)=>({id,key,name,icon,rows,story:rows.join(''),d,side,rarity,dropHint,bit:1<<id})))
+ ],
+ ...require('./photo-story').albumRows.map((list,i)=>i===3?[...list,scaleDrop]:list)
+].map((list,i)=>trophies[i]?[...list,trophies[i]]:list)
+ .map(list=>list.map(([key,name,icon,rows,d,side,rarity='普通',dropHint],id)=>({id,key,name,icon,rows,story:rows.join(''),d,side,rarity,dropHint,bit:1<<id})))
+const bossDrops={}
+for(const i of Object.keys(trophies))bossDrops[i]=albums[i].find(a=>a.key===trophies[i][0])
+function spawnBossDrop(s,point){
+ const item=bossDrops[s.level]
+ if(!item||s.boss?.state!=='dead'||(s.album[s.level]&item.bit))return null
+ s.items.push({...item,kind:'relic',x:point.x,y:point.y,gone:false})
+ return item
+}
 const crabMailBit=albums[2].find(a=>a.key==='crab-mail').bit
+const starScale=albums[8].find(a=>a.key==='star-scale')
 const mapRelics=albums.map(list=>list.filter(a=>!a.dropHint))
-const mapMasks=mapRelics.map(list=>list.reduce((mask,a)=>mask|a.bit,0))
+// 地图只预摆静态物件。动态掉落也用藏品位保存，信件另有旧版阅读标记。
+const savedMasks=albums.map(list=>list.reduce((mask,a)=>a.key==='crab-mail'?mask:mask|a.bit,0))
 // 按关卡和原藏品 id 定点补给，0 为满氧瓶，1/2/3 为步枪、穿甲枪、声爆炮。
 // 教学瓶、清场瓶和侧舱回程瓶附近只补武器，同局复活时补给种类不变。
-const replaySupplies=[[1],[2,1],[3,0,2],[0,2,0],[3,0,1]]
+const replaySupplies=[[1],[2,1],[3,0,2],[0,2,0],[3,0,1],[0],[0],[0],[0],[0]]
 function count(bits){let n=0;while(bits){bits&=bits-1;n++}return n}
 function loadAlbum(load){
  const old=Number(load('letters'))||0
  // 旧存档的信件由账号的拾取记录恢复，不能通过普通藏品存档单独解锁。
- return mapMasks.map((mask,i)=>((Number(load('album'+i))||0)|(i>0&&old&(1<<i)?1:0))&mask)
+ return savedMasks.map((mask,i)=>((Number(load('album'+i))||0)|(i>0&&old&(1<<i)?1:0))&mask)
 }
 function placeRelics(s){
  s.cacheMask=0
@@ -133,6 +166,7 @@ function progress(s,i,includeRun=false){
 // 藏品线索也遵守首领图鉴的相遇条件。
 function dropHint(s,level,item){
  if(!item.dropHint)return ''
+ if(item.key!=='crab-mail'&&bossDrops[level]?.key!==item.key)return item.dropHint
  return s.bossMet[level]?item.dropHint:'击败本关首领后，游近拾取掉落物。'
 }
-module.exports={albums,dropHint,crabMailBit,loadAlbum,placeRelics,refreshSupplies,progress}
+module.exports={albums,dropHint,crabMailBit,starScale,bossDrops,spawnBossDrop,loadAlbum,placeRelics,refreshSupplies,progress}

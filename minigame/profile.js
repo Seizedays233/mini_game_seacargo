@@ -4,12 +4,12 @@ const {merge,crabMailOwned,crabMailBit,enemyLogs,bossLevels,bossVisits,defeated:
 const {level:crabLevel}=require('./crab')
 const {loadAlbum}=require('./collection')
 const clearLog=require('./clear-log')
-const bestKey=i=>(i===2||i===4?'bestBoss':i?'bestB':'best')+i
+const bestKey=i=>(bossLevels.includes(i)?'bestBoss':i?'bestB':'best')+i
 const prefix='harbor-v1-'
 function parse(value,fallback=null){
  try{return typeof value==='string'&&value?JSON.parse(value):fallback}catch(_){return fallback}
 }
-function keys(n){return Array.from({length:5},(_,i)=>n(i))}
+function keys(n){return Array.from({length:10},(_,i)=>n(i))}
 // 微信服务异常时要允许返回，不让登录框或复活面板永久阻塞。
 function timed(work,delay=12000){
  let timer
@@ -72,18 +72,28 @@ function profile(env){
    }catch(_){account.logError=true}
  }
  // 游客沿用已发布版本的键。账号档案分区，设备偏好和教学状态不随登录切换。
- const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|best(B|Boss)?[0-4]|album[0-4]|stamps[0-4]|bossLog[0-4]|survey[0-4]|layout|layoutAt|workshop|pluginBits|started)$/.test(k)
+ const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|best(B|Boss)?[0-9]|album[0-9]|stamps[0-9]|bossLog[0-9]|survey[0-9]|layout|layoutAt|workshop|pluginBits|arsenalBits|started)$/.test(k)
  // 存储空间紧张时先保留本次运行的最新值，上传不能从旧缓存读回过期成绩。
  const deferred=new Map()
  const slot=k=>session&&scoped(k)?session+'-'+k:''
+ // 装备和图鉴每帧都要判断锁定状态，避免反复同步读取微信存储。
+ let arsenalOwner,arsenalBits
  function local(k){
+   if(k==='arsenalBits'&&arsenalOwner===session)return arsenalBits
    const key=slot(k),id=key||prefix+k
    const value=deferred.has(id)?deferred.get(id):key?get(key):env.read(id)
-   if(k==='pluginBits')return Number.isInteger(+value)&&+value>=0&&+value<=7?+value:0
+   if(k==='pluginBits'||k==='arsenalBits'){
+     const bits=Number.isInteger(+value)&&+value>=0&&+value<=7?+value:0
+     if(k==='arsenalBits'){arsenalOwner=session;arsenalBits=bits}
+     return bits
+   }
+   // 第一章旧版的最后一个开放索引是 4，通关后也不会再增长。
+   if(k==='open'&&+value===4&&((+local('stamps4')&1)||+local(bestKey(4))>0))return 5
    return value
  }
  function store(k,v){
    if(k==='enemyLog')enemies=null
+   if(k==='arsenalBits')arsenalOwner=undefined
    const key=slot(k),id=key||prefix+k
    const ok=key?put(key,v):env.write(id,v)
    if(ok===false)deferred.set(id,v)
@@ -152,7 +162,7 @@ function profile(env){
  function snapshot(){
    const album=loadAlbum(local)
    const plan=parse(local('workshop'))
-   return {open:+local('open')||0,...(+local('started')===1?{started:1}:{}),pluginBits:local('pluginBits'),...(plan?{workshop:plan}:{}),stages:keys(i=>({
+   return {open:+local('open')||0,...(+local('started')===1?{started:1}:{}),pluginBits:local('pluginBits'),arsenalBits:local('arsenalBits'),...(plan?{workshop:plan}:{}),stages:keys(i=>({
      best:+local(bestKey(i))||0,stamps:+local('stamps'+i)||0,album:album[i],
      bossBest:log(i).best||0,counts:log(i).counts||{},survey:local('survey'+i)||''
    })),layout:parse(local('layout')),layoutAt:+local('layoutAt')||0,crabMail:Number(hasCrabMail()),
@@ -162,6 +172,7 @@ function profile(env){
    store('open',data.open)
    store('started',data.started||0)
    store('pluginBits',data.pluginBits||0)
+   store('arsenalBits',data.arsenalBits||0)
    if(data.workshop)store('workshop',JSON.stringify(data.workshop))
    store('crabMail',crabMailOwned(data.stages[crabLevel].counts,data.crabMail)?'1':'0')
    store('enemyLog',JSON.stringify(data.enemyCounts||enemyLogs()))
@@ -180,7 +191,7 @@ function profile(env){
    if(session){put(session+'-dirty',1);account.state='pending'}
  }
  function save(k,v){
-   if(k==='pluginBits'){
+   if(k==='pluginBits'||k==='arsenalBits'){
      if(!Number.isInteger(v)||v<0||v>7)return
      v|=local(k)
    }

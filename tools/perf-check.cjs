@@ -17,13 +17,14 @@ async function main(){
   await p.evaluate(()=>{
     const {s,draw}=bench
     window.sample=(level,index,stopped,start)=>{
-      s.reset(level);s.intros=14;s.hints=15;s.begin();s.elapsed=12
+      // 性能采样需要连续游动，首次教学卡由功能测试单独覆盖。
+      s.reset(level);s.intros=127;s.optedOut=true;s.begin();s.elapsed=level===6?2.08:12
       const m=s.pumps[index]
       if(stopped)m.rest=6
       const d=start||s.sea.data.pumps[index]-207,axis=s.sea.section(d)
       s.lookX=axis.ux;s.lookY=axis.uy
       const render=i=>{
-        const xyz=s.sea.at(d+1.6*i)
+        const xyz=level===6?s.sea.at(d+i*.45,-87):s.sea.at(d+1.6*i)
         s.p.x=xyz.x;s.p.y=xyz.y;s.move(axis.ux,axis.uy)
         const t=performance.now()
         s.tick(1/60)
@@ -34,7 +35,7 @@ async function main(){
       return render
     }
   })
-  const runs=[[2,0,false,1110,'第三关普通'],[2,0,false,0,'第三关逆流'],[2,0,true,0,'第三关停机'],[4,0,false,0,'第五关逆流']]
+  const runs=[[2,0,false,1110,'第三关普通'],[2,0,false,0,'第三关逆流'],[2,0,true,0,'第三关停机'],[4,0,false,0,'第五关逆流'],[6,0,false,376,'黑烟花园热泉']]
   for(const [level,index,off,start,name] of runs){
     const result=await p.evaluate(async ({level,index,off,start,n})=>{
       const render=window.sample(level,index,off,start)

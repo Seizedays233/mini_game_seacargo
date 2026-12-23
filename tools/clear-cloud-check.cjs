@@ -132,7 +132,7 @@ async function main(){
    assert.equal((await submit([{...challenge,gear}])).reason,'INVALID')
  }
  // 普通、旧版、舞台预览和带强化档案都不能替换标准挑战的整关计时。
- const {gear,mode,preview,...v1}=first
+ const {gear,mode,preview,guns,...v1}=first
  const legacy={...v1,id:'legacyrun001',v:1,rules:'chapter1-140-v1'}
  const practice={...challenge,id:'practice0001',preview:true,elapsedMs:first.elapsedMs}
  const normal={...first,id:'normalrun001',gear:{...gear,damage:1.15,mods:['last','reserve']}}
@@ -152,8 +152,9 @@ async function main(){
  assert.equal(screened[0].verifiedPlayers,0)
  assert.deepEqual(review(docs.map(r=>({...r,rankCandidate:r.mode==='normal'})),{challenge:true}).groups,[])
  assert.deepEqual((await login()).clearStats,received.clearStats)
- const {rifle,pierce,sonic,speed,armor,...shared}=gear
- const v2={...challenge,id:'oldshared001',v:2,rules:'chapter1-140-v2',gear:shared}
+ const {rifle,pierce,sonic,speed,armor,scatter,charged,disc,...shared}=gear
+ const {guns:loadout,...older}=challenge
+ const v2={...older,id:'oldshared001',v:2,rules:'chapter1-140-v2',gear:shared}
  assert.equal((await submit([{...challenge,id:'badshared001',gear:shared}])).reason,'INVALID')
  const migrated=await submit([v2,{...v2,id:'oldnormal001',mode:'normal',gear:{...shared,damage:1.15}}])
  assert.equal(migrated.clearStats.challengeClears,2)
@@ -162,11 +163,11 @@ async function main(){
  const plan={at:now,levels:[1,2,0,0,0,0,0,1,1,2,3,4,5],mods:[]}
  const previous={at:now-1,levels:[5,2,3,0,1,0,0,1],mods:[]}
  const oldUpload=await syncPlan({...merge(),workshop:previous})
- assert.deepEqual(oldUpload.data.workshop.levels,[0,2,3,0,1,0,0,1,0,0,0,0,0])
+ assert.deepEqual(oldUpload.data.workshop.levels,[0,2,3,0,1,0,0,1,0,0,0,0,0,0,0,0])
  previous.levels[0]=9
  assert.equal((await syncPlan({...merge(),workshop:previous})).reason,'INVALID')
  assert.equal((await syncPlan({...merge(),pluginBits:8})).reason,'INVALID')
- assert.deepEqual((await syncPlan({...merge(),pluginBits:2,workshop:plan})).data.workshop,plan)
+ assert.deepEqual((await syncPlan({...merge(),pluginBits:2,workshop:plan})).data.workshop,{...plan,levels:[...plan.levels,0,0,0],picks:[null,null]})
  assert.equal((await syncPlan({...merge(),pluginBits:1})).data.pluginBits,3)
  assert.equal((await syncPlan(merge())).data.pluginBits,3,'旧版上报不能覆盖插件进度')
  console.log('PASS 首通解锁、固定属性、候选复核、普通和旧版成绩隔离、重复上报及多设备读回')

@@ -185,12 +185,13 @@ for(const level of [2,4]){
  assert.equal(g.boss.powerFraction,-.5000000001)
  assert.equal(g.enemies[0].rifleFraction,-.32);assert.equal(g.boss.pierceFraction,.37);assert.equal(g.boss.sonicFraction,.1)
  const legacy={...snap,v:3,gear:{...snap.gear}}
- for(const k of ['rifle','pierce','sonic','speed','armor'])delete legacy.gear[k]
+ for(const k of ['rifle','pierce','sonic','speed','armor','scatter','charged','disc'])delete legacy.gear[k]
+ delete legacy.guns;delete legacy.charge
  const prior=JSON.stringify(legacy),restored=start(0)
  assert.equal(valid(restored,{...legacy,v:snap.v}),false)
  assert.equal(valid(restored,{...snap,v:3}),false)
  assert(restore(restored,legacy))
- assert.deepEqual(restored.gear,{...legacy.gear,rifle:1.03,pierce:1.03,sonic:1.03,speed:1,armor:1})
+ assert.deepEqual(restored.gear,{...legacy.gear,rifle:1.03,pierce:1.03,sonic:1.03,speed:1,armor:1,scatter:1,charged:1,disc:1})
  assert.equal(JSON.stringify(legacy),prior);assert(restored.reserveUsed)
  assert.equal(restored.boss.hp,s.boss.hp,'旧改装快照不应重复放大血量')
  assert(g.reserveUsed);revive(g);lose(g)

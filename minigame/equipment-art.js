@@ -3,7 +3,7 @@
 module.exports=function equipmentArt(c,art,ui){
  const {box,ring,line,gradient}=ui
  const ink='#03182e',edge='#123d54',white='#f0ffff',ice='#97eaff',mint='#61ffdc',gold='#ffcb49',cream='#fff3ae'
- const gunKeys=['damage','rifle','pierce','sonic']
+ const gunKeys=['damage','rifle','pierce','sonic','scatter','charged','disc']
  const ramp=(y,h,mid,light,deep)=>{
    const g=gradient(y,h,light,deep)
    g.addColorStop(.38,mid);g.addColorStop(.7,mid)
@@ -38,9 +38,10 @@ module.exports=function equipmentArt(c,art,ui){
    ring(x,y,r,gold,ink,.9);ring(x-.38,y-.55,.56,white)
  }
  function gun(i){
-   const k=[1.34,1.2,1.23,1.32][i]
+   const k=[1.34,1.2,1.23,1.32,1.2,1.21,1.28][i]
    c.translate(1.5,0);c.rotate(-.35);c.scale(k,k)
    art.gun(0,0,i)
+   if(i>=4)return
    c.rotate(-.23)
    if(!i){
      line(-10,2,6,2,'#d56618',1.5);line(-10,5,-7,5,gold,1.3)

@@ -2,7 +2,8 @@
 // 客户端、离线试玩和云函数共用同一份档案合并逻辑。只拷贝约定字段，不保留传入对象的引用。
 const slots=['left','right','gun0','gun1','gun2','gun3','dash','reload']
 // 只有沿途藏品可按位合并。第 1-3 关第 4 位单独由有效的拾信记录生成。
-const masks=[1,3,7,7,7],crabMailBit=8
+const masks=[1,3,7,7,7,1,1,1,3,3],crabMailBit=8
+const trophies={7:2,9:4}
 const record=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{}
 const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:0
 const seconds=v=>Number.isFinite(v)&&v>0&&v<=86400?v:0
@@ -27,11 +28,15 @@ function settings(source){
 // 等级与插件是同一份可重配的方案，跨设备整份取最新，避免逐项取高导致重复花费。
 const modIds=['reserve','current','last']
 function workshop(raw){
- const levels=Array.from({length:13},(_,i)=>integer(raw?.levels?.[i],5))
+ const levels=Array.from({length:16},(_,i)=>integer(raw?.levels?.[i],5))
  // 原八项方案的首项强化全部武器。改成按枪强化后，清零首项即可按实际花费全额退回。
  if(raw?.levels?.length===8)levels[0]=0
  const mods=Array.isArray(raw?.mods)?[...new Set(raw.mods.filter(k=>modIds.includes(k)))].slice(0,2):[]
- return {at:integer(raw?.at,Number.MAX_SAFE_INTEGER),levels,mods}
+ const picks=[0,1].map(i=>{
+   const p=raw?.picks?.[i]
+   return Array.isArray(p)&&p.length===3&&new Set(p).size===3&&p.every(v=>integer(v,6)>0)?p.slice():null
+ })
+ return {at:integer(raw?.at,Number.MAX_SAFE_INTEGER),levels,mods,picks}
 }
 function survey(raw){
  if(typeof raw!=='string'||!raw||raw.length>16384)return ''
@@ -66,17 +71,22 @@ function counters(a,b){
 // 与 voyage.units 的顺序一致。旧档的总击退数包含首领，无法据此分摊到小怪。
 function enemyLogs(a,b){
  const left=Array.isArray(a)?a:[],right=Array.isArray(b)?b:[]
- return Array.from({length:5},(_,i)=>counters(left[i],right[i]))
+ return Array.from({length:10},(_,i)=>counters(left[i],right[i]))
 }
-const bossLevels=[2,4],bossMask=bossLevels.reduce((n,i)=>n|(1<<i),0)
+const bossLevels=[2,4,7,9],bossMask=bossLevels.reduce((n,i)=>n|(1<<i),0)
 const defeated=counts=>Object.values(counters(counts)).some(n=>n>0)
 function bossVisits(bits){
- return integer(bits,31)&bossMask
+ return integer(bits,1023)&bossMask
 }
 function queenDropOwned(counts,flag){
  return (flag===1||flag==='1')&&defeated(counts)
 }
 function stage(source,i){return Array.isArray(source.stages)?record(source.stages[i]):{}}
+function albumAt(row,i){
+ const bit=trophies[i]
+ // 首领藏品要与同一份存档的击破记录匹配。单独的照片和另一端的击破不能兑换物品。
+ return integer(row.album,0x7fffffff)&(masks[i]|(bit&&defeated(row.counts)?bit:0))
+}
 // 老版本击破即解锁。先按各自的击破数还原权限，再合并，避免空档案把未捡的信解锁。
 function crabMailOwned(counts,flag){
  const legacy=flag==null||flag===''
@@ -86,24 +96,25 @@ function merge(saved,incoming){
  const a=record(saved),b=record(incoming)
  const left=settings(a),right=settings(b)
  const layout=right.layoutAt>left.layoutAt||(!left.layoutAt&&!left.layout&&right.layout)?right:left
- const stages=masks.map((mask,i)=>{
-   const x=stage(a,i),y=stage(b,i),boss=i===2||i===4
+ const stages=masks.map((_,i)=>{
+   const x=stage(a,i),y=stage(b,i),boss=bossLevels.includes(i)
    return {
      best:fastest(seconds(x.best),seconds(y.best)),
-     album:(integer(x.album,0x7fffffff)|integer(y.album,0x7fffffff))&mask,
+     album:albumAt(x,i)|albumAt(y,i),
      stamps:integer(x.stamps,7)|integer(y.stamps,7),
      bossBest:boss?fastest(seconds(x.bossBest),seconds(y.bossBest)):0,
      counts:boss?counters(x.counts,y.counts):{},
      survey:i?mapUnion(survey(x.survey),survey(y.survey)):''
    }
  })
- const result={open:Math.max(integer(a.open,4),integer(b.open,4)),stages,...layout}
+ const result={open:Math.max(integer(a.open,9),integer(b.open,9),stages[4].best||stages[4].stamps&1?5:0),stages,...layout}
  if(a.workshop!==undefined||b.workshop!==undefined){
    const l=workshop(a.workshop),r=workshop(b.workshop)
    result.workshop=a.workshop===undefined||r.at>l.at?r:l
  }
  // 解锁属于永久进度，与可替换的改装方案单独合并。
  if(a.started===1||b.started===1)result.started=1
+ if(a.arsenalBits!==undefined||b.arsenalBits!==undefined)result.arsenalBits=integer(a.arsenalBits,7)|integer(b.arsenalBits,7)
  if(a.pluginBits!==undefined||b.pluginBits!==undefined)result.pluginBits=integer(a.pluginBits,7)|integer(b.pluginBits,7)
  const mail=crabMailOwned(stage(a,2).counts,a.crabMail)||crabMailOwned(stage(b,2).counts,b.crabMail)
  if(mail)stages[2].album|=crabMailBit

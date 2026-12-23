@@ -1,7 +1,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const createShare=require('../minigame/relic-share')
-const {albums}=require('../minigame/collection')
+const {albums,starScale}=require('../minigame/collection')
 const {routes}=require('../minigame/voyage')
 const {name}=require('../minigame/brand')
 const state={routes,album:albums.map(()=>0),cacheMask:7,openid:'PRIVATE_ACCOUNT'}
@@ -26,6 +26,9 @@ async function check(){
  assert.equal(view.active(),false)
  for(const id of [-1,0,1,'0',NaN])assert.equal(view.open(0,id),false)
  assert.equal(view.show(first.key+'&user=foo'),false)
+ state.album[8]=1
+ assert.equal(view.open(8,starScale.id),false,'照片已入柜，待送达的鳞片不能分享')
+ state.album[8]=0
  assert.deepEqual(render(view),[])
  for(const [level,items] of albums.entries())for(const item of items){
    labels.length=0

@@ -37,14 +37,14 @@ async function main(){
    const canvas=p.locator('main canvas'),box=await canvas.boundingBox()
    assert(box&&box.width>0&&box.height>0)
    const stage=n=>p.locator('[data-stage="'+n+'"]'),boss=n=>p.locator('[data-boss="'+n+'"]')
-   assert.equal(await p.locator('[data-stage]').count(),5)
-   assert.equal(await p.locator('[data-boss]').count(),2)
-   for(let i=1;i<=5;i++){
+   assert.equal(await p.locator('[data-stage]').count(),10)
+   assert.equal(await p.locator('[data-boss]').count(),4)
+   for(let i=1;i<=10;i++){
      const button=await stage(i).boundingBox()
      assert(button&&button.x>=0&&button.x+button.width<=box.x+1,'关卡按钮应在画布左侧 '+i)
      assert(await stage(i).isEnabled())
    }
-   for(const n of [3,5])assert(await boss(n).isVisible())
+   for(const n of [3,5,8,10])assert(await boss(n).isVisible())
    await snap('选关')
    await stage(2).click()
    const start=await ready(2)

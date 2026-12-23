@@ -10,6 +10,20 @@ function replay(stage,tape){
  const local={'harbor-v1-open':4,'harbor-v1-last':stage-1,'harbor-v1-guide':'off','harbor-v1-intros':14,'harbor-v1-hints':65535}
  const g=create({read:k=>local[k],write:(k,v)=>local[k]=v,random:seeded(42)})
  const actions=new Map([['begin',0],['move',2],['aim',3],['choose',1],['dash',0],['off',0],['reloadGun',0],['understood',0]])
+ // 旧录制的穿甲枪与声爆炮在一次拖动中只允许发射一次。
+ // 发射后用摇杆内圈保持瞄准，直到原始输入回中或切枪。整个回放仍使用真实输入和弹药。
+ let single=false
+ function input(key,...args){
+   const fired=g.fired,slot=g.weapon
+   if(key==='off'||key==='aim'&&args[2]<=18)single=false
+   if(key==='aim'&&single)args[2]=24
+   g[key](...args)
+   if(key==='choose'&&g.weapon!==slot)single=false
+   if(slot>=2&&g.fired>fired){
+     single=true
+     g.aim(Math.cos(g.p.angle),Math.sin(g.p.angle),16)
+   }
+ }
  let prev=-1,last='',intervals=0,periodic=0
  for(const [tick,frame] of tape.entries()){
    assert(Array.isArray(frame)&&frame.length<=12)
@@ -25,9 +39,17 @@ function replay(stage,tape){
          prev=tick;last=direction
        }
      }
-     g[key](...args)
+     input(key,...args)
    }
-   g.tick(1/60)
+   input('tick',1/60)
+   // 这份操作带早于灯母让路后的电台对话。对话期间游戏时钟停走，
+   // 等接听结束后再消费下一帧操作，不能让游向塔门的输入落在暂停期间。
+   if(g.dock.call?.key==='gate'){
+     const time=g.elapsed
+     for(let n=0;n<10*60&&g.dock.call;n++)g.tick(1/60)
+     assert(!g.dock.call,'灯母让路对话应自动完成')
+     assert.equal(g.elapsed,time,'对话不计航程用时')
+   }
  }
  assert.equal(g.mode,'win')
  const {stats,rows}=JSON.parse(local['harbor-account-clears-guest-head'])

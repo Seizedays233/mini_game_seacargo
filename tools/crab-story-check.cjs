@@ -102,6 +102,7 @@ async function check(browser,fixture){
      assert(labels[b.stage],kind+' 缺少关卡 '+b.stage+'，当前文字 '+Object.keys(labels))
      assert.equal(!!labels[b.name],!!(known&b.bit),kind+' 首领遇见状态有误 '+b.name)
    }
+   if(known)contains('查看档案')
    for(const key of ['后记','小传','档案'])assert(!labels[key],kind+' 列表不应展示 '+key)
  }
  async function visit(b){
@@ -112,40 +113,52 @@ async function check(browser,fixture){
    }
    const canRead=!!(opened&b.bit),crab=b.bit===4
    await click(b.name)
-   const nightPage=()=>{
-     if(crab)return
-     const text=Object.keys(labels).join('')
-     assert.equal(!!labels['后记'],canRead,kind+' 夜灯拾取决定后记页签是否出现')
-     assert.doesNotMatch(text,/值班表|三百六十一号|育婴室室长/,'灯母不应再展示旧档案')
-     if(!canRead)assert.doesNotMatch(text,/三号塔的小住户们|影响我妈睡觉|晃眼睛|她的影子里/,'未拾取夜灯时不能显示隐藏内容')
-   }
+   const defeated=!!(won&b.bit)
    const story=()=>{
      for(const key of ['小传','档案',b.item,'首领列表'])assert(labels[key],kind+' 缺少 '+key)
-     assert.equal(!!labels['后记'],canRead,kind+' 后记状态有误 '+b.name)
+     assert.equal(!!labels['后记'],defeated,kind+' 后记应由击败解锁 '+b.name)
      if(!crab){
-       nightPage()
        contains('往海里最亮的地方游');contains('那妈妈就再亮一点')
        contains('不影响照明')
-       assert.doesNotMatch(Object.keys(labels).join(''),/影响我妈睡觉|她的影子里/,'基础小传和隐藏内容应分开展示')
+       assert.doesNotMatch(Object.keys(labels).join(''),/影响我妈睡觉|她的影子里/,'初始位置不能直接显示后记末尾')
        return
      }
      contains('我还能横着不走');contains('当然，也没有收到过一件。')
-     if(canRead){
+     if(defeated){
        contains('港务局早在两年前就决定辞退蟹不让了。')
        contains('但是辞退通知书一直没有送进去。')
-     }else assert.doesNotMatch(Object.keys(labels).join(''),/辞退|送不进去|没有送进去/,'未拾取信件不应透露后记')
+     }else assert.doesNotMatch(Object.keys(labels).join(''),/辞退|送不进去|没有送进去/,'未击败时不透露后记')
    }
    story();await snap(b.name+'-小传')
+   if(!crab&&defeated){
+     // 真正拖动纸面或滚动滚轮，底部必须完整露出后记，不能带动页签。
+     const [u,v]=labels['小传'],x=rect.x+rect.width*.5,y=rect.y+rect.height*v+rect.width*.47
+     if(desktop){
+       await p.mouse.move(x,y);await p.mouse.wheel(0,310)
+     }else{
+       const cdp=await p.context().newCDPSession(p)
+       const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+       await touch('touchStart',{x:x,y:y})
+       await touch('touchMove',{x:x,y:y-rect.width*.53})
+       await touch('touchEnd')
+       await cdp.detach()
+     }
+     await frame();await frame()
+     contains(nightStory)
+     assert.deepEqual(labels['小传'],[u,v])
+     assert(!labels['灯母从小就教孩子们如何辨认回家的路。'])
+     await snap(b.name+'-后记')
+   }
    const first=Object.keys(labels)
    await click('档案')
-   if(crab)assert(!labels['后记'])
-   nightPage();assert.notDeepEqual(Object.keys(labels),first)
+   assert(!labels['后记'])
+   assert.notDeepEqual(Object.keys(labels),first)
    if(crab)for(const word of ['钳夹面包','通行证','大门','其他门卫','规定就是规定'])contains(word)
    await snap(b.name+'-档案')
    const facts=Object.keys(labels)
    await click(b.item)
-   if(crab)assert(!labels['后记'])
-   nightPage();assert.notDeepEqual(Object.keys(labels),facts)
+   assert(!labels['后记'])
+   assert.notDeepEqual(Object.keys(labels),facts)
    if(crab&&canRead){
      for(const word of ['辞退通知书','蟹不让先生','解除你的门卫职务','立即放行前来接替你的新门卫','青屿港港务局','公章'])contains(word)
      assert.doesNotMatch(Object.keys(labels).join(''),/一直(?:送不进去|没有送进去)/,'图鉴后记不应出现在正式信件中')
@@ -160,12 +173,6 @@ async function check(browser,fixture){
      assert(!labels['设施维修申请单'],'漏拾夜灯不应打开申请单')
    }
    await snap(b.name+'-掉落物')
-   if(!crab&&canRead){
-     await click('后记');nightPage()
-     contains(nightStory)
-     await snap(b.name+'-后记')
-     await click(b.item);contains('影响我妈睡觉。')
-   }
    await click('小传');story()
    if(desktop)await escape()
    else await click('首领列表')

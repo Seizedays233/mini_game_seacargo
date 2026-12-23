@@ -41,6 +41,14 @@ function drive(g,target,dodge=true){
  const p=g.p
  if(g.mode==='weapon')g.understood()
  const boss=g.boss
+ if(g.lure?.stage==='strike'||g.lure?.stage==='leave'){
+   if(g.lure.stage==='strike'&&g.lure.age>.48&&g.lure.dodgeAt==null)g.dash()
+   return g.tick(1/60)
+ }
+ if(boss?.state==='ambush'){
+   g.move(g.lure.x-p.x,g.lure.y-p.y)
+   return g.tick(1/60)
+ }
  const dist=o=>Math.hypot(o.x-p.x,o.y-p.y)
  const nearest=list=>list.sort((a,b)=>dist(a)-dist(b))[0]
  const useful=o=>o.kind==='gun'&&o.dropped&&!o.gone&&!o.hidden&&
@@ -97,7 +105,13 @@ function drive(g,target,dodge=true){
      const d=dist(o),ahead=((o.x-p.x)*dx+(o.y-p.y)*dy)/len
      return d>46&&d<130&&ahead>d*.78&&ahead<len
    }))
-   if(gun)target=gun
+   // 横流和躲弹会把潜水员带到补给边缘，缺氧时主动向前方的瓶子靠近。
+   const tank=g.level>=5&&g.air<85&&nearest(g.items.filter(o=>{
+     if(o.kind!=='tank'||o.hidden||o.gone||!g.visible(o))return false
+     const d=dist(o),ahead=((o.x-p.x)*dx+(o.y-p.y)*dy)/len
+     return d>32&&d<135&&ahead>d*.65&&ahead<len
+   }))
+   if(tank||gun)target=tank||gun
  }
  g.move(target.x-p.x,target.y-p.y)
  if(b&&!p.boost&&(b.x-p.x)*g.mx+(b.y-p.y)*g.my>0)g.dash()
@@ -116,6 +130,7 @@ function drive(g,target,dodge=true){
  if(!p.dash){
    if(g.pickupTime>2.9&&g.lastGun>0&&g.lastGun!==g.weapon&&g.ammo[g.lastGun]){g.off();g.choose(g.lastGun)}
    const e=nearest(g.enemies.concat(g.pumps.filter(m=>!m.rest)).filter(a=>
+     (a.type!==6||a.state==='inhale'||a.state==='spit')&&
      (a.x-p.x)*g.mx+(a.y-p.y)*g.my>-68&&dist(a)<235&&g.visible(a)))
    if(e){
      if(!g.weapon){

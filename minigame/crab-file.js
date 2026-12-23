@@ -2,23 +2,102 @@
 const crab=require('./crab')
 const queen=require('./queen')
 const createArt=require('./boss-art')
+const {bosses}=require('./deep-battle')
+const deepArt=require('./deep-art')
 const ink='#103446',mint='#70f5dc',paper='#fff5db',gold='#ffcd71',rust='#a43e29'
-const leaders=[crab.level,queen.level]
-const facts=[
- ['最喜欢的食物','钳夹面包'],
- ['最讨厌的东西','通行证'],
- ['最大的梦想','买下一扇属于自己的大门'],
- ['个人爱好','在下班时间检查其他门卫的工作'],
- ['口头禅','“规定就是规定！”']
-]
-// 遭遇决定身份和基本小传；击破后拾取专属物品，才显示后记及物品正文。
+const {bossLevels}=require('./archive')
+const {bossDrops}=require('./collection')
+// 各章共用同一张档案卡。新增首领只填小传、后记、档案与掉落资料，不增加页签。
+const files={
+ [crab.level]:{
+   role:'潜艇码头门卫',tags:['固执','敬业','脾气差'],item:'未送达的信',
+   story:[
+     '蟹不让去应聘门卫的时候，考官问他有什么特长。',
+     '“横着走。”',
+     '“可是所有螃蟹都会横着走啊？”',
+     '“我还能横着不走。”',
+     '他当场就被录用了。',
+     '自从蟹不让上岗以来，码头已经连续',
+     '三年没有丢过一件包裹了。',
+     '当然，也没有收到过一件。'
+   ],
+   emphasis:[3,7],
+   note:['港务局早在两年前就决定辞退蟹不让了。','但是辞退通知书一直没有送进去。'],
+   facts:[
+     ['最喜欢的食物','钳夹面包'],
+     ['最讨厌的东西','通行证'],
+     ['最大的梦想','买下一扇属于自己的大门'],
+     ['个人爱好','在下班时间检查其他门卫的工作'],
+     ['口头禅','“规定就是规定！”']
+   ]
+ },
+ [queen.level]:{...queen.file,emphasis:[3,7],item:'熄灭的夜灯'},
+ 7:{
+   role:'盘缆鳗',tags:['勤快','仔细','怕疼'],
+   story:[
+     '小徒弟头一天上工，就碰上个死结。',
+     '“师傅，这根缆绳的另一头在哪儿？”',
+     '卷师傅正忙着记账，头也没抬。',
+     '“轻轻拽一下，看哪儿动了。”',
+     '小徒弟拽了一下。卷师傅点了点头。',
+     '他又拽了一下。卷师傅又点了点头。',
+     '“师傅，您看我这么拽，对吗？”',
+     '“你先松手，让我摇个头。”'
+   ],
+   emphasis:[7],
+   note:['井里从此多了一条安全守则。','收缆前，先请卷师傅把胡子扎好。'],
+   facts:[
+     ['工龄','打第一口井时就在了'],
+     ['随身工具','两只线盘，一把小梳子'],
+     ['拿手活儿','单手给缆绳打个活结'],
+     ['上班头五分钟','梳胡子'],
+     ['口头禅','“别拽，我自己游。”']
+   ]
+ },
+ 9:{
+   role:'深海鮟鱇',tags:['耳尖','狡猾','嘴馋'],
+   story:[
+     '银鱼夜校正在上一堂安全课。',
+     '老师问大家，海沟里亮起一盏灯，该怎么办？',
+     '“快跑！是鮟鱇！”',
+     '“那要是亮起三盏灯呢？”',
+     '“是夜宵船！”',
+     '“那三盏灯，是横着排，还是竖着排呀？”',
+     '“横着排！”全班齐声回答。',
+     '老师慢慢地放下了粉笔。',
+     '“刚才后面那两个问题是谁问的？”'
+   ],
+   emphasis:[8],
+   note:['第二天晚上，万籁井底果然亮起了三盏灯。','横着排的。','可惜，一条小银鱼也没上当。','第三天，老师在课堂上问大家。','“谁能说说，昨晚那艘夜宵船，','到底是哪里露了馅儿？”','窗外，一盏小灯悄悄往窗边挪了挪。','“老师，这段您讲慢点儿，我记一下。”'],
+   facts:[
+     ['住址','万籁井底，离井口一声远'],
+     ['特长','只听一遍就能学会别人的声音'],
+     ['目前正在学习','照相机的快门声'],
+     ['最喜欢的运动','钓鱼'],
+     ['最讨厌的东西','鱼钩'],
+     ['受教育经历','旁听过七届银鱼夜校'],
+     ['口头禅','“再往前来一点儿。”']
+   ]
+ }
+}
+// 遇见解锁小传和档案，击败解锁小传末尾的后记，拾取才解锁第三栏。
 function canRead(s){return !!s.crabMail}
-function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
- const drawBoss=createArt(c)
+function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,collection}){
+ const drawBoss=createArt(c),trench=deepArt(c)
  const portrait={x:0,y:0,state:'fight',phase:1,progress:1,flash:0,strike:0,big:false}
- const name=i=>i===queen.level?queen.name:crab.fullName
+ const name=i=>bosses[i]?.name||(i===queen.level?queen.name:crab.fullName)
  const known=i=>s.bossMet[i]
- const owns=i=>i===4?s.queenDrop:canRead(s)
+ const owns=i=>i===crab.level?canRead(s):i===queen.level?s.queenDrop:!!(s.album[i]&bossDrops[i].bit)
+ // 只在已拿到藏品且真正打开第三栏时记录已读。暂停、结算和图鉴入口均走这里。
+ const read=new Map()
+ function unread(index,viewing){
+   const key='bossSeen-'+(s.account.user||'guest')+'-'+index
+   if(!read.has(key))read.set(key,!!Number(s.account.get(key)))
+   if(viewing&&!read.get(key)){
+     read.set(key,true);s.account.put(key,'1')
+   }
+   return !read.get(key)
+ }
  function silhouette(big){
    const k='#031928'
    // 只勾出钳子或伞盖的轮廓，不露出面部和战斗特效。
@@ -49,7 +128,7 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
    }
  }
  function porthole(i,x,v){
-   const big=i===4,seen=known(i)
+   const big=i===4||i===9,seen=known(i)
    ring(x,v,38,'#062c40','#5397a2',1.5)
    ring(x,v,34,seen?gradient(v-34,68,...(big?['#575498','#172953']:['#158d98','#07455b'])):gradient(v-34,68,'#678b9d','#33576d'),'#83cdd1')
    for(let j=0;j<8;j++){
@@ -57,26 +136,34 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
      ring(x+36*Math.cos(a),v+36*Math.sin(a),1.3,'#b5d3c7')
    }
    c.save();c.translate(x,v+2);c.lineCap='round';c.lineJoin='round'
-   if(seen){
+   if(bosses[i]){
+     const k=big?.37:.47
+     c.scale(k,k)
+     if(seen)trench.boss({...portrait,big},s.clock)
+     else{
+       ring(0,0,big?60:36,'#031928')
+       for(const d of [-1,1])ring((big?54:39)*d,6,19,'#031928')
+       if(big){line(17,-38,0,-70,'#031928',9);ring(0,-70,12,'#031928')}
+     }
+   }else if(seen){
      const k=big?.315:.68
      portrait.big=big;c.scale(k,k);drawBoss(portrait,s.clock)
    }else silhouette(big)
    c.restore()
  }
- function list(y){
-   leaders.forEach((i,j)=>{
-     const a=y+119+j*179,seen=known(i),won=s.bossRecords[i].kills>0
-     box(38,a,314,166,15,gradient(a,166,seen?'#19516a':'#113b51','#08293d'),seen?'#528a99':'#2c5469')
+ function list(y,chapter=0){
+   reset()
+   bossLevels.filter(i=>Math.floor(i/5)===chapter).forEach((i,j)=>{
+     const a=y+144+j*166,seen=known(i)
+     box(38,a,314,158,15,gradient(a,158,seen?'#19516a':'#113b51','#08293d'),seen?'#528a99':'#2c5469')
      porthole(i,90,a+74)
-     label('1-'+(i+1)+'  '+s.routes[i].name,143,a+48,14,seen?mint:'#b4d1da',true,'left')
+     label((chapter+1)+'-'+(i%5+1)+'  '+s.routes[i].name,143,a+48,14,seen?mint:'#b4d1da',true,'left')
      label(seen?name(i):'？？？',143,a+80,19,seen?gold:'#89a9bb',true,'left')
-     const here=i===s.level&&(s.boss?.lampDrop||s.boss?.mailDrop)
-     const status=!seen?'遇见后解锁小传':owns(i)?'小传 · 档案 · 后记':here?'游近掉落物，解锁后记':won?'重新击破并拾取掉落物':'击破并拾取掉落物解锁后记'
      line(54,a+117,336,a+117,'#2a596a')
-     label(status,55,a+141,13,owns(i)?gold:'#b4d1da',false,'left')
+     label(seen?'查看档案':'遇见后解锁小传',55,a+141,13,seen?gold:'#b4d1da',false,'left')
      if(seen){
        line(330,a+134,336,a+141,gold,2.5);line(336,a+141,330,a+148,gold,2.5)
-       register('bossOpen'+i,38,a,314,166)
+       register('bossOpen'+i,38,a,314,158)
      }else{
        ring(329,a+135,5,null,'#83a6b7',2.4);box(321,a+135,16,13,3,'#9dbac7')
        ring(329,a+140,2,'#14394b');line(329,a+140,329,a+144,'#14394b',2)
@@ -84,12 +171,11 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
    })
  }
  function identity(y,i){
-   const big=i===4
+   const {role,tags}=files[i]
    box(38,y,314,90,14,gradient(y,90,'#19516a','#0a394e'),'#3d7b8e')
    porthole(i,94,y+45)
    label(name(i),150,y+22,19,gold,true,'left')
-   label(s.routes[i].name+'  ·  '+(big?queen.file.role:'潜艇码头门卫'),150,y+46,13,'#d5f3fb',true,'left')
-   const tags=big?queen.file.tags:['固执','敬业','脾气差']
+   label(s.routes[i].name+'  ·  '+role,150,y+46,13,'#d5f3fb',true,'left')
    tags.forEach((text,j)=>{
      const u=150+53*j,w=j===2?62:46
      box(u,y+59,w,22,7,'#072d42')
@@ -104,37 +190,67 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
      line(u,v+1,u+4,v-1,i%2?'#4e919c':'#cc654a',2.3)
    }
  }
- function story(y,opened,big){
-   const rows=big?queen.file.story:[
-     '蟹不让去应聘门卫的时候，考官问他有什么特长。',
-     '“横着走。”',
-     '“可是所有螃蟹都会横着走啊？”',
-     '“我还能横着不走。”',
-     '他当场就被录用了。',
-     '自从蟹不让上岗以来，码头已经连续',
-     '三年没有丢过一件包裹了。',
-     '当然，也没有收到过一件。'
-   ]
-   const offsets=opened&&!big?[19,37,54,71,90,109,126,144]:[24,49,70,91,115,140,160,183]
+ // 纸边固定，只有正文和后记参与滚动。触摸正文、拖动滑块和滚轮共用一个偏移。
+ const scroll={index:-1,offset:0,max:0}
+ function reset(){scroll.index=-1;scroll.offset=scroll.max=0}
+ function scrollBy(dy){
+   if(!scroll.max||!Number.isFinite(dy))return false
+   scroll.offset=Math.max(0,Math.min(scroll.max,scroll.offset+dy))
+   return true
+ }
+ function beginScroll(x,y){
+   const bar=x>=327
+   if(bar&&(y<scroll.thumbY||y>scroll.thumbY+scroll.thumb))
+     scrollBy((y-scroll.thumbY-scroll.thumb/2)*scroll.max/scroll.track)
+   return {y,offset:scroll.offset,ratio:bar?scroll.max/scroll.track:-1,index:scroll.index}
+ }
+ function drag(start,y){
+   if(start.index===scroll.index)scrollBy(start.offset+(y-start.y)*start.ratio-scroll.offset)
+ }
+ function story(y,index,defeated){
+   const file=files[index],note=defeated?file.note:[],rows=file.story
+   if(scroll.index!==index){reset();scroll.index=index}
+   const height=184,top=y+11
+   // 九行小传也要完整露出后记印章和两行引子。更长的故事保留字号，手动滚动。
+   const step=note.length?(rows.length===9?16:17.7):Math.min(21.5,Math.max(18,180/rows.length))
+   const rule=rows.length*step+3,bodyEnd=rule+(note.length?note.length*18+1:0)
+   scroll.max=Math.max(0,bodyEnd-height)
+   scrollBy(0)
+   const end=scroll.max?333:338
+   c.save();c.beginPath();c.rect(43,top,299,height);c.clip()
+   const base=top-scroll.offset
+   function row(text,x,v,size,strong){
+     if(v<top-9||v>top+height+9)return
+     const font=Math.min(size,size*(end-x)/measure(text,size))
+     label(text,x,v,font,strong?rust:ink,strong,'left')
+   }
    rows.forEach((text,i)=>{
-     const punch=i===3||i===7,size=punch?15:14
-     const font=Math.min(size,size*286/measure(text,size))
-     label(text,52,y+offsets[i],font,punch?rust:ink,punch,'left')
+     const strong=file.emphasis.includes(i)
+     row(text,52,base+(i+.5)*step,strong?15:14,strong)
    })
-   if(!opened||big)return
-   line(53,y+156,337,y+156,'#d5b483')
-   box(52,y+165,38,23,5,null,rust,1.2)
-   label('后记',71,y+177,13,rust,true)
-   const note=['港务局早在两年前就决定辞退蟹不让了。','但是辞退通知书一直没有送进去。']
-   label(note[0],99,y+168,13,ink,false,'left')
-   label(note[1],99,y+186,14,rust,true,'left')
+   if(note.length){
+     const v=base+rule
+     line(53,v,end,v,'#d5b483')
+     box(52,v+8,38,23,5,null,rust,1.2)
+     label('后记',71,v+20,13,rust,true)
+     note.forEach((text,i)=>row(text,99,v+11+i*18,i===note.length-1?14:13,i===note.length-1))
+   }
+   c.restore()
+   if(!scroll.max)return
+   scroll.thumb=Math.max(28,height*height/bodyEnd)
+   scroll.track=height-scroll.thumb
+   scroll.thumbY=top+scroll.track*scroll.offset/scroll.max
+   box(339,top,5,height,2.5,'#dcc393')
+   box(339,scroll.thumbY,5,scroll.thumb,2.5,'#30777d')
+   register('bossScroll',38,y,314,206)
  }
  function profile(y,facts){
+   const pitch=180/facts.length
    facts.forEach(([key,value],i)=>{
-     const v=y+31+i*36
-     if(i)line(54,v-18,335,v-18,'#d5bc91')
+     const v=y+13+(i+.5)*pitch
+     if(i)line(54,v-pitch/2,335,v-pitch/2,'#d5bc91')
      label(key,53,v,13,'#79604c',true,'left')
-     label(value,337,v,Math.min(14,14*194/measure(value,14)),i===4?rust:ink,true,'right')
+     label(value,337,v,Math.min(14,14*194/measure(value,14)),i===facts.length-1?rust:ink,true,'right')
    })
  }
  function seal(x,y){
@@ -226,38 +342,61 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp}){
    label('深渊灯母',337,y+20,12,'#a9cbde',true,'right')
    queen.file.lamp.forEach((text,i)=>label(text,i===2?51:121,y+40+i*18,13,'#edfaff',false,'left'))
  }
- function afterword(y){
-   const offsets=[24,49,76,96,116,141,167,187]
-   queen.file.note.forEach((text,i)=>{
-     label(text,52,y+offsets[i],i===7?15:14,i===7?rust:ink,i===7,'left')
+ function keepsake(y,index,item,opened,defeated){
+   if(!opened){
+     const here=s.level===index&&s.items.some(o=>o.key===item.key&&!o.gone)
+     ring(195,y+84,49,'#dfcfad','#b39265',2)
+     ring(195,y+78,15,null,'#92724d',6)
+     box(171,y+78,48,33,7,'#92724d')
+     ring(195,y+92,5,paper);line(195,y+92,195,y+101,paper,4)
+     const hint=here?'藏品还在现场，游近拾取':defeated?'回到'+s.routes[index].name+'，击败首领并拾取藏品':'击败首领后，游近拾取藏品'
+     label(hint,195,y+166,14,ink,true)
+     return
+   }
+   ring(99,y+100,42,'#d1b27a','#b28d54',1.5)
+   ring(99,y+100,39,gradient(y+62,76,'#20617a','#0d3047'))
+   collection.badge(99,y+100,item.icon,2.05)
+   label(item.name,155,y+38,19,rust,true,'left')
+   box(288,y+26,45,23,6,'#d7edeb','#518392')
+   label(item.rarity,310,y+38,12,'#19596a',true)
+   line(155,y+58,335,y+58,'#c5a677')
+   // 图鉴的唱片插图占左栏，长句在窄栏内换行。藏品柜与分享卡仍按原行展示。
+   const rows=item.rows.flatMap(text=>{
+     const split=text.indexOf('，')+1
+     return split&&measure(text,14)>203?[text.slice(0,split),text.slice(split)]:[text]
+   })
+   const step=Math.min(27,108/(rows.length-1))
+   rows.forEach((text,j)=>{
+     const last=j===rows.length-1,size=last?15:14
+     label(text,155,y+(step<27?74:82)+j*step,Math.min(size,180*size/measure(text,size)),last?rust:ink,last,'left')
    })
  }
  function detail(y,index,page){
    if(!known(index))return
-   const big=index===4,opened=owns(index),defeated=s.bossRecords[index].kills>0
-   const tabs=['小传','档案',big?'熄灭的夜灯':'未送达的信']
-   if(big&&opened)tabs.push('后记')
+   const file=files[index],item=bossDrops[index],opened=owns(index),defeated=s.bossRecords[index]?.kills>0
+   const tabs=['小传','档案',file.item||item.name]
    if(page>=tabs.length)page=0
-   if(big&&opened&&page===2)lampHeading(y+102)
+   if(page!==0)reset()
+   if(index===queen.level&&opened&&page===2)lampHeading(y+102)
    else identity(y+102,index)
-   const widths=tabs.length===4?[64,64,104,64]:[92,92,118]
+   const widths=[92,92,118]
    let x=38
    tabs.forEach((text,i)=>{
      const w=widths[i],active=i===page
      box(x,y+201,w,40,11,active?gold:'#0b2539',active?'#ffe4a2':'#416b7b')
-     label(text,x+w/2,y+222,14,active?ink:i>=2&&opened?gold:'#deeff3',true)
-     if(i===2&&opened&&!active)ring(x+w-10,y+211,3.3,gold)
+     label(text,x+w/2,y+222,14,active?ink:i===2&&opened?gold:'#deeff3',true)
+     if(i===2&&opened&&unread(index,active))ring(x+w-10,y+211,3.3,gold)
      register('bossPage'+i,x,y+201,w,40)
      x+=w+6
    })
    const sheet=y+251
    paperSheet(sheet)
-   if(page===0)story(sheet,opened,big)
-   else if(page===1)profile(sheet,big?queen.file.facts:facts)
-   else if(page===3&&big&&opened)afterword(sheet)
-   else if(big)nightlight(sheet,opened,defeated)
-   else letter(sheet,opened,defeated)
+   if(page===0)story(sheet,index,defeated)
+   else if(page===1)profile(sheet,file.facts)
+   else if(index===queen.level)nightlight(sheet,opened,defeated)
+   else if(index===crab.level)letter(sheet,opened,defeated)
+   else keepsake(sheet,index,item,opened,defeated)
  }
- return {list,detail}
+ return {list,detail,reset,beginScroll,drag,scrollBy}
 }
 module.exports={createFile,canRead}

@@ -6,9 +6,9 @@ const {albums,progress,loadAlbum}=require('../minigame/collection')
 const createCabinet=require('../minigame/cabinet')
 const createCollectionView=require('../minigame/collection-view')
 const items=albums.flat()
-assert.equal(items.length,13)
+assert.equal(items.length,22)
 for(const k of ['key','name','icon'])assert.equal(new Set(items.map(a=>a[k])).size,items.length)
-assert(items.every(a=>a.rarity===(a.key==='crab-mail'?'稀有':'普通')&&/^[a-z0-9-]+$/.test(a.key)))
+assert(items.every(a=>a.rarity===(['crab-mail','last-portrait','star-scale','reel-comb','echo-record'].includes(a.key)?'稀有':'普通')&&/^[a-z0-9-]+$/.test(a.key)))
 const s={clock:0,routes,level:0,unlocked:0,album:loadAlbum(()=>0),cacheMask:0,
  bossMet:routes.map(()=>false),bests:routes.map(()=>0),stamps:routes.map(()=>0),bossRecords:routes.map(()=>({kills:0,best:0})),
  progress:(i=s.level,live=true)=>progress(s,i,live)}
@@ -47,10 +47,11 @@ function paint(){
  assert(![...labels].some(t=>/最快通关|通关邮戳|最快击破/.test(t)),'航程数据应放在航程记录')
 }
 function overview(n){
- assert.equal(count('cabLevel'),routes.length)
- assert.equal(count('cabItem'),items.length)
+ const size=buttons.has('cabLevel5')?9:13
+ assert.equal(count('cabLevel'),5)
+ assert.equal(count('cabItem'),size)
  assert.equal(count('cabShare'),0)
- assert(labels.has(n+' / '+items.length))
+ assert(labels.has(n+' / '+size))
  assert.equal(storyLines.length,0)
 }
 function tap(id){
@@ -103,7 +104,9 @@ s.bossRecords[2]={kills:7,best:24.36}
 s.bossRecords[4]={kills:3,best:38.21};s.bossMet[4]=true
 panel.open();paint();overview(13)
 let index=0
+s.unlocked=9
 for(const [level,list] of albums.entries()){
+ if(level===5){tap('cabChapter');overview(9)}
  tap('cabLevel'+level)
  assert(labels.has(routes[level].name));checkStory(list[0])
  tap('cabBack')
@@ -113,10 +116,11 @@ for(const [level,list] of albums.entries()){
    assert(labels.has(routes[level].name));checkStory(a)
    tap('cabShare'+a.key)
    assert.deepEqual(shared.at(-1),[level,a.id])
-   tap('cabBack');overview(13)
+   tap('cabBack');overview(level<5?13:9)
  }
 }
-assert.equal(shared.length,13)
+assert.equal(shared.length,22)
+tap("cabChapter")
 tap('cabItem0')
 for(let i=1;i<items.length;i++){tap('cabNext');checkStory(items[i])}
 for(let i=items.length-2;i>=0;i--){tap('cabPrev');checkStory(items[i])}
@@ -137,6 +141,14 @@ s.album[2]=7
 read(2,3);hidden(mail);assert(labels.has(mail.dropHint))
 s.bossMet[2]=false
 read(2,3);hidden(mail);assert(labels.has(anonymous)&&![...labels].some(t=>/蟹不让/.test(t)))
+for(const level of [7,9]){
+ const trophy=albums[level].at(-1)
+ s.album[level]&=~trophy.bit
+ read(level,trophy.id);hidden(trophy);assert(labels.has(anonymous))
+ s.bossMet[level]=true
+ read(level,trophy.id);hidden(trophy);assert(labels.has(trophy.dropHint))
+ assert(labels.has('拾取后立即入柜，无需送达。'))
+}
 s.level=2;s.album[2]=1;s.cacheMask=coral.bit
 read(2);checkStory(coral);assert(labels.has('待存档'))
 for(const item of items){
@@ -148,4 +160,4 @@ assert.equal(albums[2][0].rows.at(-1),'底下有十七种笔迹写的“好”�
 labels.clear();Object.assign(s,{mode:'play',findName:coral.name,findLeft:1,findNumber:3})
 book.toast(0)
 assert(labels.has('3 / 4'))
-console.log('PASS cabinet overview, stage and relic details, album layout, next/previous, 13 share targets, locked, pending, rare mail and stale share guards')
+console.log('PASS cabinet overview, stage and relic details, album layout, next/previous, 22 share targets, locked, pending, rare mail and stale share guards')

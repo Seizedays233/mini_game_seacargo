@@ -2,14 +2,14 @@
 // 同一目标独立记连击，按战斗帧倒计时。命中和暴击都不消耗首领的随机数。
 const comboWindow=1
 const {sonic}=require('./sonic')
-const shotDamage=[10,10,120,sonic.peak]
-const weaponStats=['damage','rifle','pierce','sonic']
-const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction']
+const shotDamage=[10,10,120,sonic.peak,7,14,24]
+const weaponStats=['damage','rifle','pierce','sonic','scatter','charged','disc']
+const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
 function swimSpeed(level,boss=false){return level>=3&&!boss?100:96}
 // 面板和弹体共用未取整伤害。声爆炮默认显示中心值，命中时传入所在衰减环的威力。
 function weaponDamage(gear,k,crit=false,base=shotDamage[k]){
  // 暴击奖励按旧伤害档位向上取整：10→20、30→50、120→180。
- if(crit)base=(base+Math.ceil(base/20)*10)*gear.critical
+ if(crit)base=(k>=4?base*1.5:base+Math.ceil(base/20)*10)*gear.critical
  return base*(gear[weaponStats[k]]??1)
 }
 function createImpact(s,sound,effect){

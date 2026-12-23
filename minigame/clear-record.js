@@ -1,13 +1,17 @@
 'use strict'
 // 逐局记录与通用存档分开。此文件也打进云函数，旧规则有未上传记录时须保留校验分支。
-const legacyRules='chapter1-140-v1',sharedWeaponRules='chapter1-140-v2',rules='chapter1-140-v3'
-const goals=[45,54,126,120,140],totals=[1,2,4,3,3]
+const legacyRules='chapter1-140-v1',sharedWeaponRules='chapter1-140-v2',oldRules='chapter1-140-v3',rules='photo-v4'
+const goals=[45,54,126,120,140,72,90,150,110,158],totals=[1,2,4,3,3,1,1,2,2,3]
+// 每关新添动态收藏后更新本关的结算规则，旧版离线局保留原来的收藏总数。
+const extraRules={8:'trench-trophy-v4',9:'star-scale-v4',10:'trench-trophy-v4'}
 // v2 伤害与敌人血量同时扩大十倍，逐局冻结出发时的装备。旧局保留原数值和单位。
 const sharedLimits={damage:[1,1.15],tank:[1,1.1],drain:[.95,1],critical:[1,1.2],combo:[1,1.3],reload:[.8,1],magnet:[1,1.3],bubble:[1,1.1]}
-const limits={...sharedLimits,rifle:[1,1.15],pierce:[1,1.15],sonic:[1,1.15],speed:[1,1.1],armor:[.9,1]}
+const original={...sharedLimits,rifle:[1,1.15],pierce:[1,1.15],sonic:[1,1.15],speed:[1,1.1],armor:[.9,1]}
+const limits={...original,scatter:[1,1.15],charged:[1,1.15],disc:[1,1.15]}
+const originalAttributes=Object.keys(original)
 const sharedAttributes=Object.keys(sharedLimits),currentAttributes=Object.keys(limits)
-function validGear(gear,standard,shared=false){
- const attributes=shared?sharedAttributes:currentAttributes
+function validGear(gear,standard,shared=false,photo=gear?.scatter!==undefined){
+ const attributes=shared?sharedAttributes:photo?currentAttributes:originalAttributes
  if(!gear||typeof gear!=='object'||Array.isArray(gear)||Object.keys(gear).length!==attributes.length+1)return false
  const {mods}=gear
  if(!Array.isArray(mods)||mods.length>(standard?0:2)||new Set(mods).size!==mods.length||
@@ -28,7 +32,9 @@ function makeRun(s,id,finishedAt){
  const picked=s.cacheMask|(stage===3&&s.crabMail&&s.boss?.letterUnlocked?8:0)
  const newCount=count(picked),collected=count(album),medals=1|(s.medals[1]?2:0)|(s.medals[2]?4:0)
  const gear={...s.gear,mods:s.gear?.mods.slice()}
- return {v:3,rules,gameVersion:s.gameVersion,id,finishedAt,chapter:1,stage,
+ const modern=gear.scatter!==undefined
+ return {v:modern?4:3,rules:modern?(extraRules[stage]||rules):oldRules,gameVersion:s.gameVersion,id,finishedAt,chapter:stage>5?2:1,stage,
+   ...(modern?{guns:s.guns.slice()}:{}),
    mode:s.challenge?'challenge':'normal',gear,preview:!!(s.previewRun||s.previewBoss||s.gatePreview||s.dockPreview||s.replay),
    elapsedMs:ms(s.elapsed),towerMs:ms(s.approachTime||0),bossMs:ms(s.boss?.time||0),parMs:s.route.par*1000,
    medals,stamps,noHit:!!s.medals[2],onTime:!!s.medals[1],
@@ -44,18 +50,21 @@ const fields=['v','rules','gameVersion','id','finishedAt','chapter','stage','ela
  'medals','stamps','noHit','onTime','total','picked','newCount','album','collected','score','runScore','mapPercent','arrivalAir','shots',...counters]
 const gearFields=[...fields,'mode','gear','preview']
 // v2 按旧版八项校验离线待传局。v3 严格要求十三项，不能省略部分倍率冒充标准挑战。
-const gearRules=r=>r.v===2&&r.rules===sharedWeaponRules||r.v===3&&r.rules===rules
+const gearRules=r=>r.v===2&&r.rules===sharedWeaponRules||r.v===3&&r.rules===oldRules||r.v===4&&(r.rules===rules||r.rules===(extraRules[r.stage]||rules))
 // 校验档案内部一致性，不据此授予公开榜资格。合法输入也可能来自脚本。
 function validRun(r){
  if(!r||typeof r!=='object'||Array.isArray(r))return false
- const legacy=r.v===1&&r.rules===legacyRules,keys=legacy?fields:gearFields
+ const legacy=r.v===1&&r.rules===legacyRules,keys=legacy?fields:r.v===4?[...gearFields,"guns"]:gearFields
  if(!legacy&&(!gearRules(r)||!['normal','challenge'].includes(r.mode)||
-    typeof r.preview!=='boolean'||!validGear(r.gear,r.mode==='challenge',r.v===2)))return false
- if(Object.keys(r).length!==keys.length||!keys.every(k=>Object.prototype.hasOwnProperty.call(r,k))||r.chapter!==1||
+    typeof r.preview!=='boolean'||!validGear(r.gear,r.mode==='challenge',r.v===2,r.v===4)))return false
+ if(r.v===4&&(!Array.isArray(r.guns)||r.guns.length!==4||r.guns[0]!==0||new Set(r.guns).size!==4||
+    !r.guns.every(g=>int(g,r.chapter===1&&r.mode==='challenge'?3:6))))return false
+ if(Object.keys(r).length!==keys.length||!keys.every(k=>Object.prototype.hasOwnProperty.call(r,k))||r.chapter!==(r.stage>5?2:1)||
     !validId(r.id)||!int(r.finishedAt,Number.MAX_SAFE_INTEGER)||!r.finishedAt||
     typeof r.gameVersion!=='string'||!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(r.gameVersion)||
-    !int(r.stage,goals.length)||!r.stage||r.parMs!==goals[r.stage-1]*1000)return false
- const tower=r.stage===5,boss=tower||r.stage===3,total=totals[r.stage-1],mask=(1<<total)-1
+    !int(r.stage,r.v===4?goals.length:5)||!r.stage||r.parMs!==goals[r.stage-1]*1000)return false
+ const tower=r.stage===5,boss=tower||[3,8,10].includes(r.stage)
+ const total=totals[r.stage-1]-Number(r.rules===rules&&!!extraRules[r.stage]),mask=(1<<total)-1
  if(!int(r.elapsedMs,86400000)||!r.elapsedMs||!int(r.towerMs,r.elapsedMs)||!!r.towerMs!==tower||
     !int(r.bossMs,86400000)||!!r.bossMs!==boss||!counters.every(k=>int(r[k]))||
     r.revives>2||r.towerRevives>r.revives||(!tower&&r.towerRevives)||(!boss&&(r.retries||r.bossDamage))||
@@ -73,15 +82,15 @@ function validRun(r){
 function challengeEligible(r){
  return gearRules(r)&&r.mode==='challenge'&&r.preview===false&&validGear(r.gear,true,r.v===2)&&
    r.revives===0&&r.retries===0&&r.untrackedShots===0&&
-   r.bossDamage===(r.stage===3?2500:r.stage===5?3300:0)
+   r.bossDamage===(r.stage===3?2500:r.stage===5?3300:r.stage===8?2800:r.stage===10?3900:0)
 }
 const best=(old,time)=>old&&time?Math.min(old,time):old||time||0
 function addRun(stats,r){
- const stages=stats?stats.stages.slice():goals.map(()=>null),i=r.stage-1,a=stages[i]||{}
+ const stages=goals.map((_,i)=>stats?.stages?.[i]||null),i=r.stage-1,a=stages[i]||{}
  const album=(a.album||0)|r.album,stamps=(a.stamps||0)|r.stamps,collected=count(album)
  const full=r.newCount===r.total,assisted=!!(r.revives||r.retries)
  const challenge=challengeEligible(r),normal=r.v===1||r.mode==='normal'&&!r.preview
- stages[i]={clears:(a.clears||0)+1,album,stamps,collected,score:score(stamps,collected,r.total),
+ stages[i]={clears:(a.clears||0)+1,album,stamps,collected,score:score(stamps,collected,totals[i]),
    bestNormalMs:best(a.bestNormalMs??a.bestMs,normal?r.elapsedMs:0),
    bestChallengeMs:best(a.bestChallengeMs,challenge?r.elapsedMs:0),
    challengeClears:(a.challengeClears||0)+Number(challenge),

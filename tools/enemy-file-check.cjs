@@ -42,18 +42,63 @@ function firstEncounter(){
  assert(advance());assert(labels.includes('机械蟹'))
  assert(advance(53));assert(labels.includes('重甲蟹'))
  assert(!advance(55));assert.deepEqual(writes,[1,3])
- for(const i of [2,3,4]){
+ for(let i=2;i<entries.length;i++){
    meet(i);assert(advance());assert(labels.includes(units[i][0]))
    for(const text of entries[i].tip)assert(labels.includes(text))
    assert(!advance(52))
  }
  file=create()
  for(let i=0;i<units.length;i++)meet(i)
- assert(!advance());assert.deepEqual(writes,[1,3,7,15,31])
+ assert(!advance());assert.deepEqual(writes,entries.map((_,i)=>(1<<(i+1))-1))
  store.clear();file=create()
  meet(1,{gun:0});assert(advance());assert(labels.includes('携带铆钉枪'))
  s.boss={active:true};assert(!advance());s.boss=null;assert(!advance())
- console.log('PASS 初遇视野、同屏排队、持枪变种、暂停与首领互斥、五种小怪跨局只展示一次')
+ console.log('PASS 初遇视野、同屏排队、持枪变种、暂停与首领互斥、十种小怪跨局只展示一次')
+}
+function sceneEncounters(){
+ const noop=()=>{},ctx=new Proxy({},{get:()=>noop})
+ const cuts=[
+   ...['shadow','bait','strike','caught','leave','report'].map(stage=>({lure:{stage}})),
+   {boss:{state:'ambush',active:true},lure:{stage:'bait',final:true}},
+   ...['fight','shift','dying'].map(state=>({boss:{state,active:true}})),
+   {boss:{state:'dead',release:.7}},{dock:{call:{age:-.3}}},{dock:{aboard:true}},
+   {mode:'ready',dock:{photoIntro:0}},{mode:'intro'},{mode:'transit'},{mode:'win'}
+ ]
+ assert.equal(units[5][0],'雪鳞鱼')
+ for(const cut of cuts){
+   const writes=[],labels=[]
+   const normal={mode:'play',dock:{},boss:null,lure:{stage:'done'}}
+   const s={...normal,units,clock:0,p:{},account:{load:()=>0,save:(k,v)=>writes.push([k,v])}}
+   const file=createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,label:x=>labels.push(x)})
+   const fish={type:5,r:11,hp:21}
+   const meet=e=>file.observe(e,180,190,0,460)
+   function frame(...enemies){
+     s.clock+=.1;labels.length=0
+     if(file.beginFrame()){
+       enemies.forEach(meet)
+       file.firstSight(0)
+     }
+     return labels.includes('初遇')
+   }
+   // 初遇卡还在滑入，另有一张待展示。即使本帧没有小怪或跳过整个场景，也必须撤卡。
+   assert(frame(fish,{...fish,type:6}));assert(frame(fish))
+   Object.assign(s,cut)
+   assert.equal(file.beginFrame(),false,JSON.stringify(cut))
+   assert(!frame(fish))
+   // 单独调用观察和显示也不能绕过剧情限制。
+   for(let i=0;i<6;i++){s.clock+=.1;meet(fish);file.firstSight(0)}
+   assert.deepEqual(labels,[]);assert.deepEqual(writes,[])
+   Object.assign(s,normal)
+   assert(!frame());assert(!frame({...fish,hp:0}));assert(!frame({...fish,reinforcement:true}))
+   s.boss={...fish,state:'waiting'};assert(!frame(s.boss))
+   // 让位给拾取提示后，游出画面的目标不能再弹卡。
+   s.findLeft=1;assert(!frame(fish));s.findLeft=0;assert(!frame())
+   assert.deepEqual(writes,[])
+   for(let i=0;i<5;i++)assert(frame(fish))
+   assert(labels.includes('雪鳞鱼'))
+   assert.deepEqual(writes,[['enemyTips',1<<5]])
+ }
+ console.log('PASS 掠影、诱灯、扑咬、撤离、电台、首领战与前后剧情期间不触发初遇，恢复后只提示仍在视野内的普通怪')
 }
 async function check(browser,desktop){
  const p=await browser.newPage(desktop?{viewport:{width:1280,height:800}}:
@@ -64,11 +109,13 @@ async function check(browser,desktop){
    const log=new URLSearchParams(location.search).get('testEnemy')
    if(log)localStorage.setItem(storageKey,JSON.stringify(log.split(',').map(n=>({device:+n}))))
    else localStorage.removeItem(storageKey)
+   localStorage.setItem(storageKey.replace('enemyLog','bossMet'),String((1<<7)|(1<<9)))
+   localStorage.setItem(storageKey.replace('enemyLog','bossLog9'),JSON.stringify({counts:{device:1},best:90}))
    const proto=CanvasRenderingContext2D.prototype,paint=proto.fillText,draw=proto.drawImage
    window.shown=new Map()
    window.shadows=new Set()
    proto.drawImage=function(src,...args){
-     if(this.canvas.parentElement?.tagName==='MAIN'&&src.width===480&&src.height===96&&args.length===8){
+     if(this.canvas.parentElement?.tagName==='MAIN'&&src.width===960&&src.height===96&&args.length===8){
        shadows.add(src)
      }
      return draw.call(this,src,...args)
@@ -136,18 +183,22 @@ async function check(browser,desktop){
    await settle('敌人')
  }
  function locked(i){
-   has('档案 0'+(i+1));has('累计击败同类')
+   has('档案 '+String(i+1).padStart(2,'0'));has('累计击败同类')
    assert(!labels[units[i][0]]&&!labels[units[i][3]]&&!labels[entries[i].subtitle])
  }
  await open()
- entries.forEach((_,i)=>{locked(i);has('0 / '+thresholds[i])})
+ for(let j=0;j<2;j++){
+   await click(j?'第二章':'第一章')
+   for(let i=j*5;i<j*5+5;i++){locked(i);has('0 / '+thresholds[i])}
+ }
+ await click('第一章')
  assert(!Object.keys(labels).some(t=>t.startsWith('O₂ +')))
  await click('档案 01');locked(0);assert(!labels['小传'])
  await snap('未解锁')
  const silhouettes=await p.evaluate(()=>{
    if(shadows.size!==1)return []
    const ctx=Array.from(shadows)[0].getContext('2d')
-   return Array.from({length:5},(_,i)=>{
+   return Array.from({length:10},(_,i)=>{
      const {data}=ctx.getImageData(i*96,0,96,96)
      let dark=0,color=0
      for(let j=0;j<data.length;j+=4)if(data[j+3]>240){
@@ -157,7 +208,7 @@ async function check(browser,desktop){
      return [dark,color]
    })
  })
- assert.equal(silhouettes.length,5,'离屏剪影图应只创建一次')
+ assert.equal(silhouettes.length,10,'离屏剪影图应只创建一次')
  silhouettes.forEach(([dark,color])=>assert(dark>500&&!color,'剪影应为深色且有可辨识的轮廓'))
  await open([5,2,4,4,1]);await click(units[0][0]);has(entries[0].subtitle)
  assert(!labels['上一只']&&!labels['下一只'])
@@ -176,6 +227,7 @@ async function check(browser,desktop){
  assert.equal(entries.length,units.length)
  for(let i=0;i<entries.length;i++){
    const e=entries[i]
+   if(i===5)await click('第二章')
    await click(units[i][0])
    has(e.subtitle);has(units[i][3]);e.story.forEach(has)
    assert(!labels['未送达的信']&&!labels['口头禅'])
@@ -190,21 +242,30 @@ async function check(browser,desktop){
    has(e.subtitle);await click('小传');has(e.story[5])
    if(desktop)await key('Escape')
    else await click('敌人列表')
-   units.forEach(([name])=>has(name))
+   const start=Math.floor(i/5)*5
+   units.slice(start,start+5).forEach(([name])=>has(name))
  }
+ await click('第一章')
  await click(units[0][0]);await click('首领');assert(!labels[entries[0].subtitle])
+ await click('第二章')
+ has('查看档案');await click('收线工·卷师傅');has('缺齿小梳');has('“你先松手，让我摇个头。”');assert(!labels['后记'])
+ await click('档案');has('两只线盘，一把小梳子');await click('缺齿小梳');has('击败首领后，游近拾取藏品')
+ await click('首领列表');await click('吞声鮟鱇·万响')
+ has('“刚才后面那两个问题是谁问的？”');has('后记');await click('档案');has('旁听过七届银鱼夜校');has('照相机的快门声');await click('晚安唱片');has('回到万籁井底，击败首领并拾取藏品')
+ await click('首领列表');await click('第一章')
  await click('敌人');has('连珠乌贼');await click('返回暂停菜单')
  await settle('继续投递','潜航图鉴')
  assert.deepEqual(await p.evaluate(()=>Object.entries(localStorage)),marks)
  await click('继续投递')
  assert(!labels['潜航图鉴']&&!labels['航程暂停'])
- console.log('PASS',desktop?'电脑':'手机','全锁剪影、单只与部分解锁、跳过未解锁项、五种小传和档案、首领切换、返回及存档隔离')
+ console.log('PASS',desktop?'电脑':'手机','全锁剪影、单只与部分解锁、跳过未解锁项、十种小传和档案、首领切换、返回及存档隔离')
  await p.close()
 }
 ;(async()=>{
- assert.deepEqual(thresholds,[5,3,5,5,2])
+ assert.deepEqual(thresholds,[5,3,5,5,2,5,3,3,3,2])
  fallback()
  firstEncounter()
+ sceneEncounters()
  const browser=await chromium.launch({headless:true,channel:'chrome'})
  try{await check(browser,false);await check(browser,true)}finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1})

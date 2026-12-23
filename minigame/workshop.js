@@ -1,11 +1,12 @@
 'use strict'
 const {workshop,modIds}=require('./archive')
+const arsenal=require('./arsenal')
 // 装备只在出发时结算。津贴由去重后的通关、邮戳与收藏记录计算，不单存可重复发放的余额。
 const parts=[
  ['damage','铆钉枪',3,'提高铆钉枪每发伤害'],
  ['tank','氧气瓶',2,'增加储氧量，氧气表始终按百分比显示'],
  ['drain','潜水面罩',-1,'减缓自然耗氧，不改变冲刺和受击消耗'],
- ['critical','增压枪管',4,'提高四种武器的第三击暴击伤害'],
+ ['critical','增压枪管',4,'提高所有武器的第三击暴击伤害'],
  ['combo','瞄准镜',6,'延长对同一目标保持连击的时间'],
  ['reload','快拆弹匣',-4,'缩短铆钉枪的换弹时间'],
  ['magnet','磁力手套',6,'更远就能拾取武器、补给和藏品'],
@@ -14,10 +15,13 @@ const parts=[
  ['pierce','穿甲枪',3,'提高穿甲枪每次贯穿的伤害'],
  ['sonic','声爆炮',3,'提高整片爆炸范围的伤害，中心最强'],
  ['speed','推进脚蹼',2,'游得更快，冲刺距离不变'],
- ['armor','防护背心',-2,'减少受击损失的氧气，仍会打破无伤徽章']
+ ['armor','防护背心',-2,'减少受击损失的氧气，仍会打破无伤徽章'],
+ ['scatter','碎浪霰弹枪',3,'提高每颗弹丸的伤害，贴近时多颗命中'],
+ ['charged','潮压蓄能枪',3,'提高连射和蓄满后的单发伤害'],
+ ['disc','回潮环刃',3,'同时提高飞出和回收时的伤害']
 ].map(([key,name,step,tip])=>({key,name,step,tip}))
 const groups=[
- {name:'武器',slots:[0,8,9,10]},
+ {name:'武器',slots:[0,8,9,10,13,14,15]},
  {name:'潜水装备',slots:[1,2,11,12,7]},
  {name:'配件',slots:[3,4,5,6]}
 ]
@@ -57,11 +61,12 @@ function read(s){
  try{raw=JSON.parse(s.account.load('workshop')||'null')}catch(_){}
  const plan=workshop(raw)
  plan.mods=plan.mods.filter(k=>unlocked(s,modIds.indexOf(k)))
+ groups[0].slots.forEach((index,id)=>{if(!arsenal.unlocked(s,id))plan.levels[index]=0})
  return plan
 }
 function gear(plan=workshop()){
  const g={mods:Object.freeze([...plan.mods])}
- parts.forEach((p,i)=>{g[p.key]=(100+p.step*plan.levels[i])/100})
+ parts.forEach((p,i)=>{g[p.key]=(100+p.step*(plan.levels[i]||0))/100})
  return Object.freeze(g)
 }
 function loadout(s,standard){
@@ -71,6 +76,8 @@ function loadout(s,standard){
 }
 function change(s,action,index){
  const plan=read(s),n=plan.levels[index],funds=total(s)-cost(plan.levels)
+ const gun=groups[0].slots.indexOf(index)
+ if((action==='up'||action==='down')&&gun>=0&&!arsenal.unlocked(s,gun))return '进入普通航程 '+arsenal.source(gun)+' 解锁'
  if(action==='up'){
    if(n==null||n>=prices.length)return '已升至最高等级'
    if(funds<prices[n])return '津贴不足，完成投递后再来吧'
@@ -85,9 +92,18 @@ function change(s,action,index){
    else if(plan.mods.length>=2)return '已装满，请先卸下一个插件'
    else plan.mods.push(p.id)
  }else return '未找到改装项目'
+ return savePlan(s,plan)
+}
+function select(s,level,challenge,picks){
+ if(picks&&(!Array.isArray(picks)||picks.length!==3||new Set(picks).size!==3||!picks.every(id=>id&&arsenal.allowed(s,id,level,challenge))))return '当前航程无法装备该武器'
+ const plan=read(s)
+ plan.picks[+challenge]=picks
+ return savePlan(s,plan)
+}
+function savePlan(s,plan){
  plan.at=Math.max(s.account.now(),plan.at+1)
  s.account.save('workshop',JSON.stringify(plan))
  s.account.flush()
  return ''
 }
-module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,read,cost,gear,loadout,change}
+module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,read,cost,gear,loadout,change,select}

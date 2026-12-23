@@ -8,13 +8,14 @@ module.exports=function createCabinet(c,s,ui){
  function footer(id,y,text,main,x,w){
    ui.plateButton(id,x,y+481,w,45,text,main)
  }
- let selected=-1
- function open(){selected=-1}
+ let selected=-1,chapter=0
+ function open(){selected=-1;chapter=Math.floor((s.mode==='pause'||s.mode==='win'?s.level:s.unlocked)/5)}
  function back(){
    if(selected<0)return true
-   open();return false
+   chapter=Math.floor(slots[selected].level/5);selected=-1;return false
  }
  function act(id){
+   if(id==='cabChapter'){chapter=1-chapter;return false}
    if(id==='cabBack')return back()
    if(selected<0){
      if(id.startsWith('cabLevel')){
@@ -39,16 +40,18 @@ module.exports=function createCabinet(c,s,ui){
    return false
  }
  function overview(y){
-   const total=slots.filter(({level,item})=>collection.status(level,item).owned).length
-   const color=total===slots.length?gold:mint
-   board(y,1,'藏品柜','第一章  ·  '+s.routes[0].chapter.name)
+   const items=slots.filter(({level})=>Math.floor(level/5)===chapter)
+   const total=items.filter(({level,item})=>collection.status(level,item).owned).length
+   const color=total===items.length?gold:mint
+   board(y,1,'藏品柜',(chapter?'第二章':'第一章')+'  ·  '+s.routes[chapter*5].chapter.name)
    label('本章收集',38,y+79,13.5,pale,true,'left')
-   label(total+' / '+slots.length,351,y+79,16,color,true,'right')
+   label(total+' / '+items.length,351,y+79,16,color,true,'right')
    box(38,y+94,314,6,3,ink)
-   if(total)box(38,y+94,314*total/slots.length,6,3,color)
+   if(total)box(38,y+94,314*total/items.length,6,3,color)
    let index=0
    albums.forEach((list,i)=>{
-     const r=s.routes[i],q=s.progress(i,false),center=y+149+70*i,locked=i>s.unlocked
+     if(Math.floor(i/5)!==chapter){index+=list.length;return}
+     const r=s.routes[i],q=s.progress(i,false),center=y+149+70*(i%5),locked=i>s.unlocked
      const done=q.found===q.total
      const firstX=327-(list.length-1)*51
      box(31,center-31,328,62,12,gradient(center-31,62,locked?'#0c2b41':'#164357','#092739'),locked?'#234455':'#346376')
@@ -65,7 +68,8 @@ module.exports=function createCabinet(c,s,ui){
        register('cabItem'+index++,x-25,center-29,50,58)
      })
    })
-   footer('cabBack',y,'返回',false,32,326)
+   footer('cabBack',y,'返回',false,32,155)
+   footer('cabChapter',y,chapter?'‹  第一章':'第二章  ›',true,201,157)
  }
  function detail(y){
    const {level,item}=slots[selected],r=s.routes[level]

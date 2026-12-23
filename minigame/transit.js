@@ -3,11 +3,13 @@ const sprites=require('./sprites')
 const {colors}=require('./cabin')
 const {voyageSeconds,lockTiming}=require('./docking')
 const createSubmarine=require('./submarine')
+const createDeepDock=require('./deep-dock')
 
 // 用归一化航程驱动整段镜头，停帧、跳过和重新进入不会留下单独的粒子状态。
 module.exports=function createTransit(c){
  const art=sprites(c),ink='#031a30',ice='#d9fffd',mint='#7affda',gold='#ffcf49',tau=2*Math.PI
  const submarine=createSubmarine(c,art)
+ const deep=createDeepDock(c)
  const clamp=x=>Math.max(0,Math.min(1,x))
  const ease=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)}
  const rand=i=>{const v=4439.23*Math.sin(i*761.14+12.7);return v-Math.floor(v)}
@@ -138,7 +140,8 @@ module.exports=function createTransit(c){
    const p=clamp(s.transit)
    if(p>=1)return
    c.save();c.lineJoin='round';c.lineCap='round'
-   if(s.level===3)voyage(w,h,top,bottom,p)
+   if(s.level>=5)deep.transit(s,w,h,top,bottom,p)
+   else if(s.level===3)voyage(w,h,top,bottom,p)
    else lock(s,w,h,(h+top-bottom)*.5,p)
    c.restore()
  }

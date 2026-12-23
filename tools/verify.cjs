@@ -27,7 +27,13 @@ fire();tick(59);assert.equal(g.ammo[1],88);tick(460);assert.equal(g.ammo[1],0);a
 g.off();g.choose(1);assert.equal(g.weapon,0)
 for(const [k,max] of [[2,10],[3,8]]){
  g.reset(1);take(k);assert.equal(g.weapon,k);g.enemies=[]
- for(let j=1;j<=max;j++){fire();tick(56);fire();assert.equal(g.ammo[k],max-j);g.off()}
+ fire()
+ const cooldown=Math.ceil(g.cadence[k]*60)
+ for(let j=1;j<=max;j++){
+   assert.equal(g.ammo[k],max-j);tick(cooldown-1)
+   assert.equal(g.ammo[k],max-j);tick(1)
+ }
+ g.off()
  assert.equal(g.weapon,0);assert.equal(g.ammo[0],12)
 }
 g.reset(1);take(2);fire();tick(31);assert(g.kills>=2);g.off()
@@ -48,12 +54,17 @@ for(const k of tracks){
  assert(peak>1000&&peak<30000)
 
 }
-for(const key of ['harbor','tide','battle']){
+const scores=['harbor','tide','battle','memory','trench','predator'],checked=[]
+for(const key of scores){
  const bytes=fs.readFileSync('minigame/audio/'+key+'.mp3')
- assert(bytes.length>(key==='harbor'?450000:600000)&&bytes.includes('LAME'),key+' missing score')
+ const mp3=bytes.toString('ascii',0,3)==='ID3'||bytes[0]===255&&(bytes[1]&224)===224
+ assert(mp3&&bytes.length>200000,key+' missing score')
+ if(checked.length<3)assert(bytes.length>(key==='harbor'?450000:600000)&&bytes.includes('LAME'),key+' incomplete score')
+ assert(!checked.some(b=>bytes.equals(b)),key+' duplicate score')
+ checked.push(bytes)
  assert(!tracks.includes(key+'.wav'))
 }
-console.log('PASS',tracks.length,'non-silent effects and three MP3 scores')
+console.log('PASS',tracks.length,'non-silent effects and',scores.length,'MP3 scores')
 async function checkAd(){
  const source=fs.readFileSync('minigame/reward.js','utf8')
  const mod={}

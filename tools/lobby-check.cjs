@@ -66,7 +66,9 @@ async function main(){
      assert.equal(await mode(),'home');await snap('首页')
      assert.match(await texts(),/当前进度.*1-1.*旧港邮局.*选择关卡.*开始游戏/)
      await click('library');await click('tab1');await snap('武器说明')
-     assert.match(await texts(),desktop?/单击左键/:/回中再推/)
+     const trigger=desktop?'按住左键连射':'推满右摇杆连射'
+     assert((await texts()).includes(trigger+'，可贯穿多个敌人。'))
+     assert((await texts()).includes(trigger+'，越靠近爆心伤害越高。'))
      assert.doesNotMatch(await texts(),desktop?/右摇杆/:/左键|鼠标/)
      await click('tab2');await snap('道具说明')
      assert.match(await texts(),/首领战中击败小兵掉落/)

@@ -101,7 +101,7 @@ console.log('PASS swim-through, four guns, piercing, sonic splash, fuse timing a
 
 {
  const g=arena()
- const victims=g.units.map((_,i)=>enemy(g,i,45,29*i-58,i===1?{gun:2}:{}))
+ const victims=g.units.slice(0,5).map((_,i)=>enemy(g,i,45,29*i-58,i===1?{gun:2}:{}))
  const edge=enemy(g,1,96),outside=enemy(g,0,97)
  const b=ignite(g)
  until(g,()=>b.gone)
@@ -111,16 +111,16 @@ console.log('PASS swim-through, four guns, piercing, sonic splash, fuse timing a
  assert.equal(g.items.filter(i=>i.kind==='bubble').length,g.kills)
  assert.equal(g.items.filter(i=>i.dropped&&i.gun===2).length,1)
  tick(g,35);assert.equal(g.kills,victims.length+1)
- assert.deepEqual(g.enemyCounts,[1,2,1,1,1])
+ assert.deepEqual(g.enemyCounts,[1,2,1,1,1,0,0,0,0,0])
  g.reset();assert.deepEqual(g.enemyCounts,g.account.enemyCounts())
- assert.deepEqual(g.enemyCounts,[1,2,1,1,1])
+ assert.deepEqual(g.enemyCounts,[1,2,1,1,1,0,0,0,0,0])
 }
 {
  const g=arena(),b=g.barrels[0]
  enemy(g,1,30);b.owner='enemy';b.fuse=.1
  until(g,()=>b.gone)
  assert.equal(g.kills,1)
- assert.deepEqual(g.enemyCounts,[0,0,0,0,0],'敌人误伤不计入邮差的图鉴')
+ assert.deepEqual(g.enemyCounts,Array(g.units.length).fill(0),'敌人误伤不计入邮差的图鉴')
 }
 for(const d of [60,96,97]){
  const g=arena(d),b=ignite(g)

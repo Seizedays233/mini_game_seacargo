@@ -1,6 +1,7 @@
 'use strict'
 // 所有时间均由游戏帧推进。泊位始终使用原航道坐标，艇身移动时镜头留在码头。
 const voice=require('./voice')
+const photos=require('./photo-story')
 const clamp=x=>Math.min(1,Math.max(0,x))
 function ease(a,b,t){
  const k=clamp((t-a)/(b-a))
@@ -12,7 +13,7 @@ const lockTiming={closed:.32,reopen:.61}
 module.exports=function createDocking(s,sound){
  function reset(){
    const aboard=s.level===3
-   s.dock={radio:0,reply:false,arrival:aboard?0:1,open:0,opening:0,aboard,diver:aboard?0:1,
+   s.dock={photoIntro:s.level===5&&!s.challenge?0:-1,introAge:0,autoIntro:true,remaining:16-(s.level-5)*3,photoAt:-5,radio:0,reply:false,arrival:aboard?0:1,open:0,opening:0,aboard,diver:aboard?0:1,
      close:0,depart:0,queuedDash:false,queuedShot:false}
    s.resultDelay=0
  }
@@ -44,6 +45,7 @@ module.exports=function createDocking(s,sound){
      // 自动播放的预计结束时间。提前点完时以实际收线时间重排插画和结算。
      showFinale(s.resultDelay+s.route.finale.tower.length*hold)
    }
+   if(win&&s.level===9&&!s.challenge)showFinale(s.resultDelay)
    if(!win)sound('chainDrop')
  }
  // 等关舱、离港或回港剧情结束再响起通关旋律。重温回港只重放面板链条声。
@@ -56,16 +58,19 @@ module.exports=function createDocking(s,sound){
  }
  // 以关门后经过的时间为基准。回看只改变结算面板的出场时间，不再次结算。
  function showFinale(at=s.clock-s.screenStart){
-   if(s.mode!=='win'||!s.route.finale)return
+   if(s.mode!=='win'||!s.route.finale&&s.level!==9)return
    s.dock.finaleAt=at
-   s.resultDelay=at+s.route.finale.duration
+   s.resultDelay=at+(s.level===9?photos.finale.length*photos.span:s.route.finale.duration)
  }
  // 在插画中翻到下一句，只平移演出时间轴，通关耗时和奖励不再更新。
  function advancePier(){
-   const {pierSpan,signalAt}=s.route.finale,age=s.clock-s.screenStart
+   const {pierSpan,signalAt}=s.route.finale||{pierSpan:photos.span,signalAt:photos.finale.length*photos.span},age=s.clock-s.screenStart
    const t=age-s.dock.finaleAt
    if(s.mode!=='win'||t<0||t>=signalAt)return
-   showFinale(age-(Math.floor((t+1e-8)/pierSpan)+1)*pierSpan)
+   const next=Math.floor((t+1e-8)/pierSpan)+1
+   if(s.level===9&&next===photos.finale.length)return skipFinale()
+   showFinale(age-next*pierSpan)
+   if(s.level===9)sound(next===1?'shutter':'click')
  }
  function skipFinale(){
    const age=s.clock-s.screenStart
@@ -82,7 +87,13 @@ module.exports=function createDocking(s,sound){
  }
  function transit(dt){
    const prev=s.transit,sub=s.level===3
-   s.transit=Math.min(1,prev+dt/(sub?voyageSeconds:1.2))
+   const deep=s.level>=5
+   s.transit=Math.min(1,prev+dt/(deep?[1.6,1.6,1.9,2.5,2.2][s.level-5]:sub?voyageSeconds:1.2))
+   if(deep){
+     if(!prev)sound('subEngine')
+     if(prev<.77&&s.transit>=.77)sound('hatchOpen')
+     return
+   }
    if(sub){
      if(prev===0&&s.transit>0)sound('subVoyage')
      return
@@ -105,6 +116,7 @@ module.exports=function createDocking(s,sound){
    const d=s.dock,sub=s.level===2,t=s.clock-s.screenStart,prev=d.settled
    d.settled=t
    tickCall(t-prev)
+   if(s.level===9&&t<s.resultDelay&&prev<d.finaleAt+photos.span&&t>=d.finaleAt+photos.span)sound('shutter')
    if(s.route.finale&&t<s.resultDelay)pierSound(prev-d.finaleAt,t-d.finaleAt)
    const k=clamp(t/.62),q=1-(1-k)**2
    s.p.x=s.berth.x+(s.goal.x-s.berth.x)*q

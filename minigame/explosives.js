@@ -34,7 +34,7 @@ function createExplosives(s,{damage,hurt,effect,sound,blocked,visible}){
     b.gone=true;b.fuse=0
     effect('detonation',b.x,b.y,'#ff853f',.62,radius)
     // 敌我引爆的冲击相同。走常规击败和受伤流程，保留武器、气泡掉落和冲刺无敌。
-    for(const e of s.enemies)if(e.hp>0&&reaches(b,e,radius))damage(e,e.hp,null,b.owner)
+    for(const e of s.enemies)if(e.hp>0&&reaches(b,e,radius))damage(e,e.hp,null,b.owner,b)
     if(reaches(b,s.p,radius))hurt(cost)
     wave(b,radius,b.owner)
   }

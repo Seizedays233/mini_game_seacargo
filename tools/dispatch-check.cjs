@@ -17,7 +17,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    await p.goto('http://review.test/?preview=1'+(desktop?'&desktop=1':''))
    await p.evaluate(name=>{
      const s=window.dive,ctx=document.querySelector('main canvas').getContext('2d'),raw=ctx.fillText
-     s.unlocked=4;s.chosen=true;s.guide=false
+     s.unlocked=s.routes.length-1;s.chosen=true;s.guide=false
      let words=[]
      ctx.fillText=function(str,x,y,...args){
        if(str===name||str==='邮局调度员 · 阿波'||[...s.route.call,...s.route.reply].some(v=>v.startsWith(str))){
@@ -54,6 +54,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    for(let i=0;i<routes.length;i++){
      const [call,reply]=await p.evaluate(i=>{dive.reset(i);step();return [dive.route.call,dive.route.reply]},i)
      assert.deepEqual([call,reply],[routes[i].call,routes[i].reply])
+     if(i===5){
+       const n=require('../minigame/photo-story').intro.length
+       for(let k=0;k<n;k++){
+         assert.equal(await p.evaluate(()=>dive.dock.photoIntro),k)
+         const v=await step(25)
+         assert.equal(v.mode,'ready');assert.equal(v.air,100);assert.equal(v.time,0)
+         await tap()
+       }
+       assert.equal(await p.evaluate(()=>dive.dock.photoIntro),-1)
+     }
      if(i===3){
        await tap()
        assert.deepEqual((await step(80)).words,[])
@@ -98,7 +108,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.equal((await step()).mode,'play','字还没打完也能点两次直接出发')
    assert.deepEqual(errors,[])
    await p.close()
-   console.log('PASS',width,height,'同框逐字、点按推进、暂停、靠泊、误触隔离与五关开局计时')
+   console.log('PASS',width,height,'同框逐字、点按推进、暂停、靠泊、误触隔离与十关开局计时')
   }
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

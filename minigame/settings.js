@@ -116,7 +116,7 @@ module.exports=function settings(s,ui,env){
        label(key,47,v,14,mint,true,'left')
        label(action,343,v,14,white,true,'right')
      })
-     label('铆钉枪、步枪按住连射，穿甲枪、声爆炮单击。',195,y+390,13,pale)
+     label('所有武器都能按住左键连射，松开即停。',195,y+390,13,pale)
      label('按键布局只调整手机触控位置。',195,y+413,12,pale)
    }else if(view==='support'){
      label(gameName,195,y+103,23,gold,true)

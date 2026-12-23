@@ -1,5 +1,6 @@
 'use strict'
 const {cutView}=require('./channels')
+const abyss=require('./abyss-art')
 function visibleCut(s,e,windows=cutView(s,e.cut,s.sea.locate(s.p))){
  const out=[]
  for(const [from,to] of windows){
@@ -23,6 +24,7 @@ module.exports=function createSeascape(c,makeCanvas){
    ['#0e1d32','#432f37','#905032','#ffbd78','#315466','#306275','#b99474','#ff9557'],
    ['#101b39','#282852','#3d4b77','#9eaffc','#203f69','#265579','#71b4dc','#55ede2']
  ]
+ palettes.push(...abyss.palettes)
  const random=n=>{const k=Math.sin(n*377.22+7.17)*5713.68;return k-Math.floor(k)}
  function brush(c){
    function disk(x,y,r,f,k,w=1){c.beginPath();c.arc(x,y,r,0,tau);if(f){c.fillStyle=f;c.fill()}if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}}
@@ -89,6 +91,7 @@ module.exports=function createSeascape(c,makeCanvas){
  }
  const material=textures()
  function rocks(ctx,i,p,L,T,R,B,repeat=false){
+   if(i>=5)return abyss.rocks(ctx,i,p,L,T,R,B,repeat)
    const {rect,disk,coral}=brush(ctx)
    rect(L,T,R-L,B-T,p[0])
    for(let a=Math.floor(L/86)-1;a<=R/86+1;a++)for(let b=Math.floor(T/87)-1;b<=B/87+1;b++){
@@ -100,6 +103,7 @@ module.exports=function createSeascape(c,makeCanvas){
    }
  }
  function tiles(ctx,i,p,L,T,R,B,repeat=false){
+   if(i>=5)return abyss.floor(ctx,i,p,L,T,R,B,repeat)
    const {rect,disk,line}=brush(ctx)
    rect(L,T,R-L,B-T,p[4])
    const step=i===3?34:52,count=i===3?15:10
@@ -177,7 +181,7 @@ module.exports=function createSeascape(c,makeCanvas){
    material.prepare(i)
    if(!material.background(L,T,R,B))rocks(c,i,p,L,T,R,B)
    // 鱼群仍随时间游动。相同的描边合并成两次提交。
-   for(let tail=0;tail<2;tail++){
+   for(let tail=0;i<5&&tail<2;tail++){
      c.beginPath()
      for(let a=Math.floor(L/86)-1;a<R/86+1;a++)for(let b=Math.floor(T/87)-1;b<B/87+1;b++){
        const n=random(a*314+b)
@@ -205,6 +209,7 @@ module.exports=function createSeascape(c,makeCanvas){
        if(!vis(e.a.x+u*e.ux,e.a.y+u*e.uy,e.r+60))continue
        for(const side of [-1,1]){
          const y=(e.r-12)*side
+         if(i>=5){abyss.rail(c,i,k,u,y,side,n,t);continue}
          if(i===2){
            disk(u,y,4,'#39877c','#93cfaa',1.5);disk(u+7,y+side*3,2,'#a5deb0')
            if(random(n)>.7&&!material.coral(u,y,side))coral(u,y,side<0?Math.PI:0,.68,true)
@@ -276,6 +281,7 @@ module.exports=function createSeascape(c,makeCanvas){
      disk(2,0,r*.95,tint)
      c.restore()
    }
+   if(i>=5)return abyss.overlay(c,s,L,T,W,H,t)
    const g=c.createLinearGradient(0,T,0,B)
    g.addColorStop(0,'rgba(170,255,238,.155)');g.addColorStop(1,'rgba(75,202,231,.0)')
    for(let j=0;j<6;j++){

@@ -27,7 +27,8 @@ function bubble(){
 function frames(n){while(n-->0)s.tick(1/60)}
 function warn(state=s){
  labels.length=0;hud(state,9)
- assert.match(labels.join(''),/游出警戒带/,'气泡不能挤掉粗激光的闪避提示')
+ assert(!labels.some(t=>t.includes('游出警戒带')||state.boss.skill&&t.includes(state.boss.skill)),'激光用场内光带预警，血条不写技能名和躲法')
+ assert(labels.includes(['','一阶段','二阶段','三阶段'][state.boss.phase]))
 }
 function rescue(line){
  s.air=.001;frames(1);assert.equal(s.mode,'lost')

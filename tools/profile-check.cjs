@@ -26,7 +26,8 @@ const layout=geo.encode({...base,left:base.right,right:base.left})
 async function checkWorkshop(){
  const original={at:900,levels:[5,2,4,0,3,0,1,2],mods:['reserve']}
  const migrated=workshop(original)
- assert.deepEqual(migrated.levels,[0,2,4,0,3,0,1,2,0,0,0,0,0])
+ assert.deepEqual(migrated.levels,[0,2,4,0,3,0,1,2,0,0,0,0,0,0,0,0])
+ assert.deepEqual(migrated.picks,[null,null])
  assert.deepEqual(workshop(migrated),migrated)
  assert.equal(original.levels[0],5)
  assert.deepEqual(merge({workshop:original}).workshop,migrated)
@@ -42,16 +43,19 @@ async function checkWorkshop(){
  assert(await b.login()&&await b.flush())
  assert.equal(b.load('pluginBits'),1)
  a.save('pluginBits',2);b.save('pluginBits',4)
- const next={...migrated,at:1200,levels:[1,2,0,0,1,0,2,3,1,2,3,4,5],mods:['last']}
+ a.save('arsenalBits',1);b.save('arsenalBits',6)
+ const next={...migrated,at:1200,levels:[1,2,0,0,1,0,2,3,1,2,3,4,5,0,1,2],mods:['last'],picks:[[5,2,4],[6,3,1]]}
  b.save('workshop',JSON.stringify(next))
  assert(await b.flush()&&await a.flush()&&await b.flush(true))
  assert.deepEqual(JSON.parse(a.load('workshop')),next)
  for(const account of [a,b])assert.equal(account.load('pluginBits'),7)
  assert.equal(archives.Mechanic.pluginBits,7)
+ for(const account of [a,b])assert.equal(account.load('arsenalBits'),7)
  a.logout()
  assert.equal(a.load('pluginBits'),1)
  user='NewMechanic'
  assert(await a.login()&&await a.flush())
+ assert.equal(a.load('arsenalBits'),0)
  assert.equal(a.load('pluginBits'),0)
  assert(!a.load('workshop'))
  a.save('pluginBits',8);a.save('pluginBits',-1)
@@ -60,10 +64,10 @@ async function checkWorkshop(){
  assert(await a.login()&&await a.flush())
  assert.equal(a.load('pluginBits'),7)
  assert.deepEqual(JSON.parse(a.load('workshop')),next)
- console.log('PASS 旧八项改装仅退回首项、十三项整份同步、插件位多端合并和换号隔离')
+ console.log('PASS 旧八项改装仅退回首项、十六项和配装同步、武器和插件多端合并和换号隔离')
 }
 async function checkFieldGuide(){
- const blank=[0,0,0,0,0]
+ const blank=Array(10).fill(0)
  const old=JSON.stringify({counts:{phone:1},best:20})
  const legacy=phone({'harbor-v1-bossLog2':old,'harbor-v1-bossLog4':old,
    'harbor-account-clears-guest-head':JSON.stringify({stats:{kills:99},rows:[],offset:0})}).game.account
@@ -84,9 +88,9 @@ async function checkFieldGuide(){
  const a=local.game.account
  assert(!a.meetBoss(1)&&!a.metBoss(1)&&!a.metBoss(2)&&!a.metBoss(4))
  assert(a.meetBoss(2)&&!a.meetBoss(2)&&a.metBoss(2)&&!a.hasCrabMail())
- for(const i of [-1,1.5,5,'0',NaN])assert(!a.defeatEnemy(i))
+ for(const i of [-1,1.5,10,'0',NaN])assert(!a.defeatEnemy(i))
  for(const i of [0,1,2,3,4,4])assert(a.defeatEnemy(i))
- const guestCounts=[1,1,1,1,2]
+ const guestCounts=[1,1,1,1,2,0,0,0,0,0]
  const cold=create(local.env).account
  assert(cold.metBoss(2)&&!cold.metBoss(4))
  assert.deepEqual(cold.enemyCounts(),guestCounts)
@@ -100,11 +104,11 @@ async function checkFieldGuide(){
  const b=phone().game.account
  assert(await b.login()&&await b.flush())
  assert(b.metBoss(2)&&b.metBoss(4)&&!b.hasQueenDrop())
- assert.deepEqual(b.enemyCounts(),[1,2,1,1,3])
+ assert.deepEqual(b.enemyCounts(),[1,2,1,1,3,0,0,0,0,0])
  a.defeatEnemy(4);b.defeatEnemy(4)
  await Promise.all([a.flush(),b.flush()])
  await a.flush(true);await b.flush(true)
- assert.deepEqual(a.enemyCounts(),[1,2,1,1,5])
+ assert.deepEqual(a.enemyCounts(),[1,2,1,1,5,0,0,0,0,0])
  assert.deepEqual(a.enemyCounts(),b.enemyCounts())
  b.defeated(4,31);await b.flush();await a.flush(true)
  assert(!a.hasQueenDrop()&&!a.hasCrabMail())
@@ -123,7 +127,7 @@ async function checkFieldGuide(){
  assert(await returner.login()&&await returner.flush())
  assert(await b.flush(true))
  assert(b.hasQueenDrop()&&!b.takeQueenDrop())
- assert.deepEqual(b.enemyCounts(),[1,3,1,1,5])
+ assert.deepEqual(b.enemyCounts(),[1,3,1,1,5,0,0,0,0,0])
  assert.equal(archives.Scout.stages[4].album,0,'夜灯不占沿途藏品位')
  assert.equal(archives.Scout.bossMet,20)
  let resume
@@ -132,7 +136,7 @@ async function checkFieldGuide(){
  returner.defeatEnemy(2);returner.defeatEnemy(2)
  resume()
  assert(await pending&&await b.flush(true))
- assert.deepEqual(b.enemyCounts(),[1,3,3,1,5],'上一轮同步的回包不能清掉刚击败的小怪')
+ assert.deepEqual(b.enemyCounts(),[1,3,3,1,5,0,0,0,0,0],'上一轮同步的回包不能清掉刚击败的小怪')
  const low=phone(),write=low.env.write
  let full=true
  low.env.write=(k,v)=>full&&k.endsWith('-Scout-enemyLog')?false:write(k,v)
@@ -141,10 +145,10 @@ async function checkFieldGuide(){
  limited.defeatEnemy(3)
  assert(!await limited.flush())
  assert.equal(limited.state,'storage')
- assert.deepEqual(limited.enemyCounts(),[1,3,3,2,5])
+ assert.deepEqual(limited.enemyCounts(),[1,3,3,2,5,0,0,0,0,0])
  full=false
  assert(await limited.flush()&&await b.flush(true))
- assert.deepEqual(b.enemyCounts(),[1,3,3,2,5],'本机空间恢复后补写，不重复累计')
+ assert.deepEqual(b.enemyCounts(),[1,3,3,2,5,0,0,0,0,0],'本机空间恢复后补写，不重复累计')
  user='Alice'
  console.log('PASS 分类击退、多端合并、游客归属、首领初遇、灯母夜灯、断网与换号')
 }

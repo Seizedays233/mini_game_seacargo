@@ -1,4 +1,5 @@
 'use strict'
+const {guardGun}=require('./arsenal')
 const {charts,measure,chart,cabin,inside,base,pos}=require('./channels')
 const courier={name:'阿驰'}
 const stations=['旧港邮局','中途补给舱','分拣中继站','潜艇补给舱','船坞升降站','三号航标塔']
@@ -51,12 +52,25 @@ const routes=[
   '三号航标塔重新亮了。',
   homecoming]
 ].map(([name,length,par,drain,call,reply,ending,finale],i)=>({name,finale,chapter:chapters[0],number:i+1,parAtBoss:i===4,from:stations[i],to:stations[i+1],length:i?measure(charts[i].path):length,par,drain,call,reply,ending}))
+const trench=require('./trench')
+const {story}=require('./photo-story')
+chapters.push(trench.chapter)
+trench.charts.forEach(({name,par,drain,path,depth},i)=>{
+ const chapter=trench.chapter
+ routes.push({name,par,drain,depth,chapter,number:i+1,from:chapter.stations[i],to:chapter.stations[i+1],
+   parAtBoss:false,length:measure(path),...story(i)})
+})
 const units=[
  ['机械蟹',40,14,'冲撞时会伸出双钳，往两侧游开。'],
  ['重甲蟹',120,18,'连射能打出暴击，穿甲枪一发就够。'],
  ['棘刺水母',50,14,'远距离发射毒刺，利用转角躲避。'],
  ['闪电鳐',30,13,'它会突然加速冲撞，保持侧移或连射。'],
- ['连珠乌贼',70,16,'它会朝你连甩六发，持续横移或找掩体。']
+ ['连珠乌贼',70,16,'它会朝你连甩六发，持续横移或找掩体。'],
+ ['雪鳞鱼',21,11,'鱼群靠拢时，一发霰弹可以打中好几条。'],
+ ['滤壳蚌',90,17,'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴补两发铆钉。'],
+ ['剪线蠕虫',50,14,'避开绷紧的缆绳，击败看守它的蠕虫。'],
+ ['镜甲鱼',80,16,'绕到背后开火，或用飞回来的环刃。'],
+ ['拟声海绵',60,15,'提防迎面而来的回声，开火后记得侧游。']
 ]
 const posts=[[],[],[[5200,8,true]],[[3810,-9,true],[6460,12],[9030,10,true]],
   [[1160,-14],[2310,12,true],[3335,9,true],[6520,15],[8680,-15,true]]]
@@ -91,6 +105,12 @@ function layout(s){
  s.home=cabin(sea.start.x,sea.start.y,main[0].angle)
  s.goal=cabin(sea.end.x,sea.end.y,main[main.length-1].angle+Math.PI)
  s.p.angle=s.p.face=s.home.angle
+ if(level>=5)return trench.layout(s,spawn,place,pos)
+ // 按本局实际枪种限制狭道火力，避免自选换槽后在窄道刷出步枪或声爆炮。
+ function patrolGun(e,slot){
+   const id=guardGun(s,slot)
+   return (id===1||id===3)&&sea.locate(e).edge.r<96?0:id
+ }
  const pnt=(d,offset)=>{const p=at(d,offset);return [startY-p.y,p.x]}
  // 每个补给点对应连续两波，前锋与后卫之间没有弹药补给。
  data.waves.forEach(([d,k],i)=>{
@@ -102,7 +122,7 @@ function layout(s){
      if(delta===(level===1&&!i?308:594)){
        const gun=patrolGuns[level][i]
        if(gun!=null){
-         e.gun=(gun===1||gun===3)&&sea.locate(e).edge.r<96?0:gun
+         e.gun=patrolGun(e,gun)
          e.angle=section(d+delta).angle+Math.PI
        }
      }
@@ -152,7 +172,7 @@ function layout(s){
      e.inCut=route.kind==='cut'
      if(!armed&&type!==4&&type!==3){
        const wide=edge.r>=96
-       e.gun=wide?(index%2?3:1):level>=3&&index%2?2:0
+       e.gun=patrolGun(e,wide?(index%2?3:1):level>=3&&index%2?2:0)
        e.angle=edge.angle+Math.PI;armed=true
      }
    }
@@ -182,7 +202,7 @@ function layout(s){
  for(const [d,type,side,gun] of data.guards||[]){
    const e=spawn(...pnt(d,side),type)
    e.angle=section(d).angle+Math.PI
-   if(gun!=null)e.gun=gun
+   if(gun!=null)e.gun=patrolGun(e,gun)
  }
 }
 module.exports={courier,chapters,routes,layout,units,inside,base}

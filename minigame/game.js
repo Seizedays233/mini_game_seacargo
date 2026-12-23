@@ -27,9 +27,17 @@ function music(enabled,trackName=musicName){
    }else if(!playing){
      if(!track){
        const next=track=channel(musicName,true)
-       if(next&&next.onError)next.onError(()=>{if(track===next)playing=false})
+       // 真机可能在跳过片头、切后台后才通知播放开始，旧曲回调不能影响新曲。
+       next?.onPlay?.(()=>{
+         if(track===next&&(hidden||!wantMusic)){playing=false;try{next.pause()}catch(e){}}
+       })
+       next?.onError?.(()=>{
+         if(track!==next)return
+         track=null;playing=false
+         try{next.destroy()}catch(e){}
+       })
      }
-     if(track){track.play();playing=true}
+     if(track){playing=true;track.play()}
    }
  }catch(e){playing=false}
 }

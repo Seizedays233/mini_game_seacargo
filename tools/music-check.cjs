@@ -6,7 +6,7 @@ const {chromium}=require('playwright')
 const url=pathToFileURL(require('./preview-paths.cjs').demo)
 url.searchParams.set('desktop','1')
 url.searchParams.set('preview','1')
-const duration={tide:68+4/15,battle:51.2}
+const duration={tide:68+4/15,battle:51.2,memory:48,trench:64,predator:60}
 
 function observe({duration,delayed}){
  const song=b=>Object.keys(duration).find(k=>Math.abs(b.duration-duration[k])<.1)
@@ -24,7 +24,7 @@ function observe({duration,delayed}){
  window.decodeGate={release,waiting:false}
  BaseAudioContext.prototype.decodeAudioData=function(input,success,error){
    const result=decode.call(this,input).then(async buf=>{
-     if(song(buf)==='tide'){
+     if(song(buf)===delayed){
        decodeGate.waiting=true
        await wait
      }
@@ -40,8 +40,11 @@ async function check(browser,test){
  p.on('pageerror',e=>errors.push(e.message))
  p.setDefaultTimeout(10000)
  try{
-   await p.addInitScript(observe,{duration,delayed:test!=='normal'})
-   await p.goto(url.href)
+   const deep=test.startsWith('deep'),entry=new URL(url)
+   if(deep)entry.searchParams.set('preview','6')
+   const delayed=deep?(test==='deep-skip'?'memory':null):test==='normal'?null:'tide'
+   await p.addInitScript(observe,{duration,delayed})
+   await p.goto(entry.href)
    const settle=()=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true)))))
    const press=key=>p.keyboard.press(key)
    const history=()=>p.evaluate(()=>plays.map(v=>v.name))
@@ -55,7 +58,7 @@ async function check(browser,test){
      await p.waitForFunction(()=>port.inspect().mode==='play'&&audio?.state==='running')
    }
    async function playing(key){
-     await p.waitForFunction(key=>musicName===key&&musicNode?.loop&&musicNode.buffer,key)
+     await p.waitForFunction(key=>audio?.state==='running'&&musicName===key&&musicNode?.loop&&musicNode.buffer===buffers[key],key)
      const [seconds,channels,sound]=await p.evaluate(()=>{
        const b=musicNode.buffer
        return [b.duration,b.numberOfChannels,Array.from({length:b.numberOfChannels},(_,i)=>{
@@ -79,6 +82,23 @@ async function check(browser,test){
      const b=await p.locator('main canvas').boundingBox()
      await p.mouse.click(b.x+b.width*99/390,b.y+b.height/2+b.width*148/390)
      await settle()
+   }
+   if(deep){
+     await press('Space')
+     assert.equal(await p.evaluate(()=>port.inspect().mode),'ready')
+     if(delayed)await p.waitForFunction(()=>decodeGate.waiting)
+     else await playing('memory')
+     await press('Escape');await playing('trench')
+     if(delayed){await p.evaluate(()=>decodeGate.release());await settle()}
+     await press('Space');await settle();await press('Space')
+     await p.waitForFunction(()=>port.inspect().mode==='play')
+     await playing('trench')
+     await p.locator('[data-boss="8"]').click();await play();await playing('predator')
+     assert.deepEqual(await history(),delayed?['trench','predator']:['memory','trench','predator'])
+     assert(await p.evaluate(()=>Object.keys(musicTracks).filter(k=>buffers[k]).length<=2))
+     assert.deepEqual(errors,[])
+     console.log('PASS offline chapter 2 music',test)
+     return
    }
    assert(await p.evaluate(()=>port.inspect().mode==='ready'&&!musicNode))
    await play()
@@ -118,6 +138,6 @@ async function check(browser,test){
 ;(async()=>{
  const browser=await chromium.launch({channel:'chrome',headless:true})
  try{
-   for(const test of ['normal','pause','switch'])await check(browser,test)
+   for(const test of ['normal','pause','switch','deep','deep-skip'])await check(browser,test)
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

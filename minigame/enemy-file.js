@@ -1,7 +1,7 @@
 'use strict'
 const oxygen=require('./oxygen')
 const createSprites=require('./sprites')
-const thresholds=[5,3,5,5,2]
+const thresholds=[5,3,5,5,2,5,3,3,3,2]
 
 // 顺序对应 voyage.units。初遇只显示战斗情报，不提前解锁图鉴小传。
 const entries=[
@@ -70,6 +70,71 @@ const entries=[
    ],
    facts:[['随身物品','六支灌满墨的笔'],['最大的心愿','妈妈搬到隔壁'],['第四轮邮量','一千二百九十六封']],
    colors:['#288da1','#10315c'],scale:1.62
+ },{
+   tip:['翻白后两翼合围','迎着空隙前游'],
+   subtitle:'海雪里 · 集体照',style:'结队 · 包夹',traits:['合群','爱抢镜'],
+   story:[
+     '给雪鳞鱼拍集体照最难的是点数。',
+     '一条游到左边，另一条就游到右边。',
+     '摄影师想了个办法。',
+     '“谁眨眼，就得重拍！”',
+     '这回，大家都睁大了眼睛。',
+     '相片上却只有五片雪白的肚皮。'
+   ],
+   facts:[['最爱的位置','镜头正中间'],['拿手绝活','同时翻个身'],['重拍次数','从涨潮拍到落潮']],
+   colors:['#547eaf','#134974'],scale:1.55
+ },{
+   tip:['合壳挨打会后退','躲过散弹打内珠'],
+   subtitle:'热泉旁 · 一杯热茶',style:'合壳 · 散射',traits:['好客','急着续杯'],
+   story:[
+     '每次热泉冒泡，滤壳蚌都请大家喝茶。',
+     '它把水烧开，倒进小杯子里。',
+     '客人嫌烫，它就帮着吹一吹。',
+     '一吹，整桌人都看不见了。',
+     '雾里传来一声小心翼翼的问话。',
+     '“这次能不能给我上一杯凉的？”'
+   ],
+   facts:[['家当','岩缝里的整套茶具'],['拿手好茶','玄武岩焙海带'],['今日歇业原因','找不到桌子了']],
+   colors:['#985c67','#402c57'],scale:1.29
+ },{
+   tip:['三结亮起就拉紧','从背后打尾结'],
+   subtitle:'绞索深井 · 打个结',style:'拉索 · 横断',traits:['手巧','健忘'],
+   story:[
+     '剪线蠕虫怕忘事，',
+     '每有一件事，就在尾巴上打个结。',
+     '到了晚上，它对着尾巴数了又数。',
+     '两件办妥，还剩一件。',
+     '直到天亮，它才想起来。',
+     '最后那个结，是提醒自己早点睡。'
+   ],
+   facts:[['工作地点','两枚铆钉之间'],['最拿手的结','闭着眼打的活结'],['睡前习惯','解开最后一个结']],
+   colors:['#388685','#12334c'],scale:1.38
+ },{
+   tip:['正面镜甲减伤','绕背或用回刃'],
+   subtitle:'倒影盐湖 · 领舞',style:'镜甲 · 冲锋',traits:['慢半拍','爱漂亮'],
+   story:[
+     '镜甲鱼报名参加了双人舞。',
+     '它和舞伴配合得天衣无缝。',
+     '左转，右转，摆尾，谢幕。',
+     '评委请舞伴也上台领个奖。',
+     '镜甲鱼慢慢转过身去。',
+     '盐湖里的那条鱼也转了身。'
+   ],
+   facts:[['保养秘诀','每天用软藻擦三遍'],['镜面朝向','总对着看客'],['第二份奖品','留在了湖边']],
+   colors:['#7766b0','#293054'],scale:1.17
+ },{
+   tip:['沿来向放出回声','开火后向旁游'],
+   subtitle:'万籁井底 · 请留言',style:'记录 · 回波',traits:['好耳朵','只记一句'],
+   story:[
+     '听音站请拟声海绵帮忙接电话。',
+     '第一位客人说，',
+     '“喂？能听见吗？”',
+     '它把这句话一字不差地记了下来。',
+     '接下来整整一天，',
+     '谁拿起听筒，都得先回答这个问题。'
+   ],
+   facts:[['值班地点','听音站一号分机'],['记忆容量','刚好一句话'],['最常听见的回答','听见啦！']],
+   colors:['#5867a8','#222855'],scale:1.39
  }
 ]
 const ink='#103446',rust='#a43e29',mint='#70f5dc',gold='#ffcd71'
@@ -84,33 +149,48 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    }
    return -1
  }
- const model=i=>({x:0,y:0,type:i,hp:1,max:1,angle:i===4?Math.PI/2:-Math.PI/2})
+ const model=i=>({x:0,y:0,type:i,hp:1,max:1,angle:i>=5?-.19:i===4?Math.PI/2:-Math.PI/2})
  function portrait(i,x,y,scale){
    c.save();c.translate(x,y);c.scale(scale,scale)
    art.enemy(model(i),s.clock)
    c.restore()
  }
- // 使用独立的本机标记。多种小怪同时入镜时依次展示，未展示的提示不写入存档。
- let seen=Number(s.account?.load('enemyTips'))||0,diver=null,card=null,coveredAt=-1
+ // 同屏小怪按入镜顺序排队。剧情打断时丢弃旧卡和队列，结束后重新按当前视野收集。
+ let seen=Number(s.account?.load('enemyTips'))||0,diver=null,card=null,coveredAt=-1,visible=0
  const waiting=[]
+ function canObserve(){
+   const stage=s.lure?.stage,b=s.boss
+   // 诱灯出现到电台收尾期间仍是 play，不能只看操作是否被锁住。
+   const scene=stage&&stage!=='idle'&&stage!=='done'
+   const blocked=scene||s.replay||s.dock?.aboard||s.dock?.call||
+     b?.active||b?.state==='ambush'||b?.release>0||
+     (s.mode!=='play'&&s.mode!=='pause'&&s.mode!=='weapon'&&s.mode!=='fan')
+   if(diver!==s.p||blocked){
+     diver=s.p;card=null;waiting.length=0;coveredAt=-1;visible=0
+   }
+   return !blocked&&s.mode==='play'
+ }
+ function beginFrame(){
+   visible=0
+   return canObserve()
+ }
  function observe(e,x,y,top,bottom){
+   if(!canObserve()||e===s.boss)return
    if(card&&x<174+e.r&&y>top+83-e.r&&y<top+171+e.r)coveredAt=s.clock
-   if(s.mode!=='play'||s.replay||s.boss?.active||s.dock.aboard||s.dock.call||
-      e.training||e.reinforcement||e.hp<=0||!entries[e.type]||seen&(1<<e.type))return
+   if(e.training||e.reinforcement||e.hp<=0||!entries[e.type]||seen&(1<<e.type))return
    // 场景绘制有预加载边距，等小怪真正游出顶部状态栏、右侧小地图和底部操作栏。
    const above=x>246&&s.exploration&&s.elapsed>=1.8?156:78
    if(x<e.r||x>390-e.r||y<top+above+e.r||y>bottom-e.r)return
-   if(diver!==s.p){diver=s.p;card=null;waiting.length=0}
+   visible|=1<<e.type
    if(card?.type!==e.type&&!waiting.some(item=>item.type===e.type))waiting.push({type:e.type,gun:e.gun})
  }
  function firstSight(top){
-   if(s.p!==diver||s.mode!=='play'||s.boss?.active||s.dock.call){
-     if(diver!==s.p||s.boss?.active){waiting.length=0;card=null}
-     return
-   }
+   if(!canObserve())return
    // 拾取信息优先占用同一片空间，暂停和弹窗期间不消耗阅读时间。
    if(s.noticeTime>0||s.findLeft>0)return
    if(!card){
+     // 提示让位给拾取信息后，只展示本帧仍能看到的小怪。
+     while(waiting.length&&!(visible&(1<<waiting[0].type)))waiting.shift()
      if(!waiting.length)return
      card={...waiting.shift(),age:0,last:s.clock}
    }
@@ -139,7 +219,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    label(weakness,43,75,13.5,'#ffdf9b',true,'left')
    c.restore()
  }
- // 首次遇到锁定行时合绘五张剪影，着色只在离屏画布上操作。
+ // 首次遇到锁定行时合绘所有剪影，着色只在离屏画布上操作。
  const tile=96,shade='#031929'
  let silhouettes
  function makeSilhouettes(){
@@ -167,7 +247,14 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
      catch(_){silhouettes=null}
    }
    // 不支持离屏绘制的设备也只展示外形，不露出原色或眼睛。
-   if(i<2){
+   if(i>=5){
+     ring(x,y,i===7?7:11,shade)
+     for(const d of [-1,1]){
+       if(i===7||i===9)ring(x+8*d,y+2*d,5,shade)
+       else if(i===6)line(x-8,y+3*d,x+8,y+8*d,shade,6)
+       else line(x-12,y+d*8,x,y,shade,5)
+     }
+   }else if(i<2){
      ring(x,y,i?9:8,shade)
      if(i)box(x-6,y-10,12,7,2,shade)
      for(const d of [-1,1]){
@@ -192,7 +279,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    box(38,a,314,62,13,'#0c3043','#244c60')
    ring(65,v,21,gradient(v-17,34,'#648798','#385d72'),'#7597a3')
    silhouette(i,65,v)
-   label('档案 0'+(i+1),94,v-10,13,'#c1d6df',true,'left')
+   label('档案 '+String(i+1).padStart(2,'0'),94,v-10,13,'#c1d6df',true,'left')
    label('累计击败同类',153,v-10,12,'#93b6c7',false,'left')
    label(got+' / '+need,308,v-10,13,got?mint:'#b0c9d4',true,'right')
    const gap=4,w=(214-gap*(need-1))/need
@@ -204,9 +291,10 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
  function fitted(text,x,y,size,width,color,bold,align='left'){
    label(text,x,y,Math.min(size,size*width/measure(text,size)),color,bold,align)
  }
- function list(y){
+ function list(y,chapter=0){
    entries.forEach((e,i)=>{
-     const a=y+118+71*i,v=a+31
+     if(Math.floor(i/5)!==chapter)return
+     const a=y+144+66*(i%5),v=a+31
      if(!unlocked(i))return lockedRow(i,a,v)
      box(38,a,314,62,13,'#103b50','#285668')
      ring(65,v,21,'#072b40','#3c7582')
@@ -230,7 +318,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    }
    portrait(i,x,v+1.7*Math.sin(s.clock*2.5),e.scale)
    label(s.units[i][0],144,y+22,20,gold,true,'left')
-   label('0'+(i+1)+' / 0'+entries.length,335,y+22,12,'#9bced6',true,'right')
+   label(String(i+1).padStart(2,'0')+' / '+entries.length,335,y+22,12,'#9bced6',true,'right')
    label(e.subtitle,144,y+46,13,'#e3f7fc',true,'left')
    let u=144
    e.traits.forEach((text,j)=>{
@@ -285,6 +373,6 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    button('enemyList',481,'敌人列表',false,136,118,46)
    button('enemyNext',481,'下一只',false,261,91,46)
  }
- return {list,detail,unlocked,step,observe,firstSight}
+ return {list,detail,unlocked,step,beginFrame,observe,firstSight}
 }
 module.exports={createEnemyFile,entries,thresholds}

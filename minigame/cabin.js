@@ -1,7 +1,9 @@
 'use strict'
 // 同一站换向后保留颜色、编号和设施。局部 -y 为本段航道，+y 为另一侧的水闸。
-const colors=['#9bdae9','#75f7ce','#ffc182','#ffda53','#9fc6ff','#fff0ad']
+const createDeepDock=require('./deep-dock')
+const colors=['#9bdae9','#75f7ce','#ffc182','#ffda53','#9fc6ff','#fff0ad',...createDeepDock.colors]
 module.exports=function createCabin(c){
+ const dock=createDeepDock(c)
  const ink='#041c31',steel='#6391a2',aqua='#82ffe0',cream='#ffe49e'
  function rect(x,y,w,h,k){c.fillStyle=k;c.fillRect(x,y,w,h)}
  function panel(x,y,w,h,r,k,s,l=1.5){
@@ -211,6 +213,11 @@ module.exports=function createCabin(c){
  }
  return function draw(x,y,angle,start,t,inside,id=0,open=1){
    c.save();c.translate(x,y);c.rotate(angle+Math.PI/2)
+   if(id>=6){
+     const q=Math.max(0,Math.min(1,open))
+     dock.cabin(id-6,start,t,inside,q);hatch(q,t,angle)
+     c.restore();return
+   }
    if(id===3){berth(start,t);c.restore();return}
    const tint=colors[id]
    if(id>0&&id<5)channel(id,start)

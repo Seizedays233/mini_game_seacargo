@@ -37,7 +37,8 @@ function createDesktop(port,surface,refit,illustrations,unlock){
  .desk .split button{margin:0;padding:0 6px;justify-content:center;font-size:13px;gap:6px}
  .desk .quick{padding:0 12px 0 3px;height:59px;justify-content:flex-start;background:linear-gradient(100deg,#643631,#202e40 90%);color:#ffda98;border-color:#ba75436b;gap:10px}
  .desk .quick small{display:block;font-size:11px;font-weight:500;margin-bottom:2px}
- .desk .quick[data-boss="5"]{background:linear-gradient(100deg,#332e59,#152c43);border-color:#6f82bc99;color:#d5c7ff}
+ .desk h2:nth-of-type(2){margin-top:17px}
+ .desk .quick[data-boss="5"],.desk .quick[data-boss="10"]{background:linear-gradient(100deg,#332e59,#152c43);border-color:#6f82bc99;color:#d5c7ff}
  .desk .quick:hover,.desk .quick[aria-pressed=true]{border-color:var(--a);color:#fff;background:#19566b}
  .desk .quick canvas{width:65px;height:54px;cursor:pointer}
  .desk .foot{color:var(--p);font-size:12px;text-align:center;line-height:1.7;margin:12px 0 0}
@@ -61,15 +62,23 @@ function createDesktop(port,surface,refit,illustrations,unlock){
  const stages=requireLocal('./voyage').routes,crab=requireLocal('./crab')
  const btn=(cmd,text,key,cls='')=>'<button class="'+cls+'" data-action="'+cmd+'">'+text+(key?'<kbd>'+key+'</kbd>':'')+'</button>'
  const routes=make('routes','<h1><img src="'+imageURL('title.png','png')+'" alt="'+gameName+'"></h1>'+
-   '<section><h2>青屿港邮路<span>第一章</span></h2>'+
-   stages.map((r,i)=>'<button class="route" data-stage="'+(i+1)+'"><i>1-'+(i+1)+'</i>'+r.name+'<em>'+(i===0?'教学':i===2||i===4?'首领':'')+'</em></button>').join('')+
+   '<section><button data-action="secondSave">'+(secondSave?'第二章连续试玩 · 自动存档':'第二章连续试玩  ›')+'</button><h2 style="margin-top:14px">青屿港邮路<span>第一章</span></h2>'+
+   stages.map((r,i)=>(i===5?'<h2>海沟里的摄影师<span>第二章</span></h2>':'')+'<button class="route" data-stage="'+(i+1)+'"><i>'+r.chapter.id+'-'+r.number+'</i>'+r.name+'<em>'+(i===0?'教学':[2,4,7,9].includes(i)?'首领':'')+'</em></button>').join('')+
    '<div class="split">'+btn('prev','上关','[')+btn('next','下关',']')+'</div></section>'+
    '<section><h2>首领直达</h2>'+
    '<button class="quick" data-boss="3"><canvas width="150" height="124"></canvas><span aria-label="'+crab.fullName+'"><small>'+crab.title+'</small>'+crab.name+'</span></button>'+
-   '<button class="quick" data-boss="5"><canvas width="150" height="124"></canvas>深渊灯母</button></section>'+
+   '<button class="quick" data-boss="5"><canvas width="150" height="124"></canvas>深渊灯母</button>'+
+   '<button class="quick" data-boss="8"><canvas width="150" height="124"></canvas><span><small>收线工</small>卷师傅</span></button>'+
+   '<button class="quick" data-boss="10"><canvas width="150" height="124"></canvas><span><small>吞声鮟鱇</small>万响</span></button></section>'+
    '<p class="foot">电脑试玩 · 不影响正式存档</p>')
+ if(secondSave)routes.querySelector('[data-action="secondSave"]').disabled=true
  for(const c of routes.querySelectorAll('canvas')){
-   const big=c.parentElement.dataset.boss==='5',ctx=c.getContext('2d')
+   const n=Number(c.parentElement.dataset.boss),big=n===5||n===10,ctx=c.getContext('2d')
+   if(n>5){
+     ctx.translate(75,66);ctx.scale(.78,.78)
+     requireLocal('./deep-art')(ctx).boss({state:'fight',phase:1,x:0,y:0,big},.75)
+     continue
+   }
    ctx.translate(75,big?70:60)
    const z=big ? .59 : 1.07;ctx.scale(z,z)
    requireLocal('./boss-art')(ctx)({state:'fight',phase:1,x:0,y:0,r:big?68:39,big,hp:100,max:100,progress:1,flash:0,strike:0},.75)
@@ -107,12 +116,12 @@ function createDesktop(port,surface,refit,illustrations,unlock){
      action('pause').firstChild.data=g.mode==='pause'?'继续':'暂停'
      state.textContent=g.frozen?'已定格':({login:'登录',home:'主界面',routes:'选关',garage:'改装室',profile:'个人资料',times:'航程记录',ready:'待出发',play:'进行中',lost:'氧气耗尽',win:'已送达',transit:'转场',pause:'已暂停',weapon:'武器说明',fan:'风扇教学',intro:'教学'})[g.mode]||''
    }
-   info.textContent=['login','home','routes','garage','profile','times'].includes(g.mode)?'本机试玩 · 左侧为独立审关入口':'1-'+(g.level+1)+'  '+g.name+'  ·  '+g.elapsed.toFixed(1)+' 秒\n'+
+   info.textContent=['login','home','routes','garage','profile','times'].includes(g.mode)?'本机试玩 · 左侧为独立审关入口':stages[g.level].chapter.id+'-'+stages[g.level].number+'  '+g.name+'  ·  '+g.elapsed.toFixed(1)+' 秒\n'+
      '坐标  '+Math.round(g.x)+' , '+Math.round(g.y)+'   ·   余氧 '+Math.ceil(g.air)+'%'
    if(performance.now()>until)status.textContent=g.frozen?'按 F 返回游戏':'截图只保留游戏画面'
  }
  function capture(copy){
-   const g=port.inspect(),name=gameName+'_1-'+(g.level+1)+'_'+g.name+'_X'+Math.round(g.x)+'_Y'+Math.round(g.y)+'_'+Date.now()+'.png'
+   const g=port.inspect(),name=gameName+'_'+stages[g.level].chapter.id+'-'+stages[g.level].number+'_'+g.name+'_X'+Math.round(g.x)+'_Y'+Math.round(g.y)+'_'+Date.now()+'.png'
    const save=blob=>{
      const a=document.createElement('a')
      a.href=URL.createObjectURL(blob);a.download=name;body.appendChild(a);a.click();a.remove()
@@ -129,6 +138,7 @@ function createDesktop(port,surface,refit,illustrations,unlock){
    png.then(save)
  }
  function command(cmd){
+   if(cmd==='secondSave'){if(!secondSave)location.search='?desktop=1&chapter=2';return}
    const g=port.inspect()
    if(cmd==='save'||cmd==='copy')return capture(cmd==='copy')
    if(['login','home','routes','garage','profile','times'].includes(g.mode)&&['step','retry','pause'].includes(cmd))return

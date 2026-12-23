@@ -3,11 +3,13 @@ const createArt=require('./boss-art')
 const voice=require('./voice')
 const crab=require('./crab')
 const queen=require('./queen')
+const deepBattle=require('./deep-battle')
+const deepArt=require('./deep-art')
 module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
+ const trench=deepArt(c)
  const creature=createArt(c),tau=2*Math.PI
  const white='#f2fffe',mint='#6cfbd8',amber='#ffd485',ink='#061e32'
  const color=b=>!b.big?(b.phase===2?'#ff593c':'#ffae55'):[null,'#a597ff','#ff71bf','#ff623c'][b.phase]
- const title=b=>b.phase===1?'':!b.big?'二阶段 · 暴怒':b.phase===2?'二阶段':'三阶段 · 暴怒'
  // 铁闸嵌在水道两侧。锁舌在门扇碰合后才落下，震动只作用在门体上。
  function sluice(b,y){
    const k=b.gate||0,closing=b.state!=='dying'&&b.active
@@ -107,6 +109,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
      const a=t*.09+i*tau/8
      c.beginPath();c.arc(0,0,89,a,a+.34);c.strokeStyle='rgba(92,163,180,.22)';c.lineWidth=3;c.stroke()
    }
+   if(b.deep)trench.floor(b)
    for(const end of [-1,1])sluice(b,dir*end*197)
    if(b.state==='fight'&&b.spawn<=1&&b.side){
      const x=b.side*154,y=-dir*54
@@ -272,6 +275,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  }
  function paint(s){
    const b=s.boss,t=b.clock
+   if(b.deep)return trench.boss(b,t)
    if(!b.big){creature(b,t);return}
    const tint=veins[b.phase]
    if(b.prep>0&&b.laneTargets)for(const h of b.laneTargets)warning(b,h)
@@ -309,7 +313,8 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  const queenChat=queen.banter.map(words=>({...calm,words,span:queen.spans.banter}))
  function cueFor(s){
    const b=s.boss
-   if(!b||!b.active||s.mode==='ready')return null
+   if(!b||!b.active||b.state==='ambush'||s.mode==='ready')return null
+   if(b.deep)return deepBattle.cue(b)
    if(b.big){
      const q=queenCues
      if(b.state==='dying')return q.defeat
@@ -336,6 +341,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  }
  // 气泡与拟声共用同一个出场判断和战斗时钟，不因重复绘制或暂停而重播。
  function cueAge(b,cue){
+   if(b.deep)return cue.age
    if(b.state==='dying')return b.progress*b.span
    if(cue===queenCues.enter||cue===cues.enter)return b.time
    if(cue===queenCues.phase2||cue===queenCues.rage)return b.time-b.phaseAt
@@ -344,7 +350,20 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  }
  function speak(s,dt,sound){
    const cue=cueFor(s)
-   if(cue)voice.boss(cue.words,s.boss.big).play(cueAge(s.boss,cue),dt,sound)
+   if(cue)voice.boss(cue.words,s.boss.big,s.boss.deep).play(cueAge(s.boss,cue),dt,sound)
+ }
+ // 海沟首领会横穿、腾空和分身。气泡从血条下方弹出，既不盖住落点，也不暴露真身。
+ function trenchSpeech(cue,top){
+   const text=cue.words.join(''),size=Math.min(14,336/text.length),w=text.length*size+26
+   const t=Math.min(1,cue.age/.16),fade=Math.min(1,(cue.span-cue.age)/.17)
+   c.save();c.globalAlpha*=fade*(.72+.28*t)
+   c.translate(195,top+125);const scale=1-.16*(1-t)**3;c.scale(scale,scale)
+   box(-w/2,-13,w,26,13,gradient(-13,26,'#fffef6',cue.paper),ink,5)
+   c.beginPath();c.moveTo(-8,-12);c.lineTo(-14,-19);c.lineTo(6,-12)
+   c.fillStyle=cue.edge;c.fill()
+   box(-w/2,-13,w,26,13,null,cue.edge,2)
+   label(text,0,1,size,cue.accent,true)
+   c.restore()
  }
  // 灯母在战场下半部。对白朝下排，避开头顶飘字，玩家绕到身后时让出落脚点。
  function queenSpeech(b,cue,x,y,zoom,top,playBottom,playerX,playerY){
@@ -382,7 +401,8 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  function speech(s,x,y,zoom,top,playBottom,playerX,playerY){
    const cue=cueFor(s)
    if(!cue)return
-   if(s.boss.big)return queenSpeech(s.boss,cue,x,y,zoom,top,playBottom,playerX,playerY)
+   if(s.boss.deep&&s.boss.state!=='dying')return trenchSpeech(cue,top)
+   if(s.boss.big||s.boss.deep)return queenSpeech(s.boss,cue,x,y,zoom,top,playBottom,playerX,playerY)
    const b=s.boss,dying=cue===cues.defeat,rage=cue===cues.rage
    const span=dying?b.span:cue.span
    const age=cueAge(b,cue)
@@ -453,32 +473,22 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const b=s.boss,p=b.hp/b.max,d=b.state==='dying',col=d?mint:color(b)
    box(12,y+55,366,52,14,'#041729','#3a5971',1.2)
    label(b.name,26,y+71,15,white,true,'left')
-   // 灯母气泡位于下方，顶部始终保留粗激光预警和转阶段提示。
-   const speaking=!b.big&&cueFor(s)
-   const attacking=b.prep>0||b.flight>0||b.after>0||b.volley||b.strike>0
-   label(d?'击败':speaking&&attacking?b.skill:title(b),b.big?153:209,y+71,12,col,true)
+   // 血条只保留阶段和生命值。攻击预警在场内绘制，气泡只承载角色对白。
+   label(d?'击败':['','一阶段','二阶段','三阶段'][b.phase],209,y+71,12,col,true)
    label(Math.ceil(b.hp)+' / '+b.max,362,y+71,13,white,true,'right')
    box(26,y+85,336,12,6,'#30354c')
    if(b.trailTime>0&&b.trailHp>b.hp)box(26,y+85,b.trailHp/b.max*336,12,6,'#ffe0a3')
    if(p>0)box(26,y+85,p*336,12,6,gradient(y+85,12,col,b.big&&b.phase!==3?'#bb4fbe':'#de4338'))
-   if(speaking)return
    if(s.mode==='ready'){
      label(s.keyboard?'按 WASD 开战  ·  左键射击':'拖动左摇杆开战  ·  右摇杆射击',195,y+121,13,mint,true)
      return
    }
-   if(!b.big||b.state==='fight'){
-     const warningLane=b.big&&(b.laneTargets.length||(b.flight&&b.hazards[0].kind==='lane'))
-     const txt=warningLane?b.skill+'  ·  游出警戒带':attacking?b.skill:s.noticeTime>0?s.notice:b.big&&b.gate<1?'满氧满弹  ·  闸门关闭中':'击败守卫，靠近氧气泡补氧'
-     label(txt,195,y+121,13,attacking?amber:mint,true)
-     return
-   }
-   if(b.state==='shift'){
-     label(b.phase===2?'二阶段 · 雷潮':'三阶段 · 暴怒',195,y+121,13,amber,true)
-     return
-   }
    if(d){
-     label(b.progress<.66?'深渊灯母已被击败':'补氧 +18%  ·  出口正在开启',195,y+121,13,mint,true)
-     return
+     const photo=b.deep===9&&!s.challenge&&s.dock.remaining===1
+     const text=photo?'咔嚓  ·  剩余 1 张':b.name+'已被击败'
+     label(b.progress<.66?text:'补氧 +18%  ·  出口正在开启',195,y+121,13,mint,true)
+   }else if(!b.deep&&s.noticeTime>0&&s.notice&&(b.big||!cueFor(s))){
+     label(s.notice,195,y+121,13,mint,true)
    }
  }
  return {floor,paint,speech,hud,speak}

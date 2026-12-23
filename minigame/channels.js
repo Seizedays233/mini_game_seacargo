@@ -60,6 +60,9 @@ const shortcuts=[null,
   [[[310,0,13],[552,4,-10],[803,3,4]],
    [[320,3,-9],[430,0,12],[744,4,-12],[970,1,7],[1108,2,-9]],
    [[305,0,12],[584,4,12],[712,2,-10],[804,1,2]]]]
+for(const data of require('./trench').charts){
+ charts.push(data);spurs.push(data.spurs);shortcuts.push(data.shortcuts)
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 function edge(a,b,r,kind){
  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)

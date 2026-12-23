@@ -1,6 +1,6 @@
 'use strict'
 // 与 voyage.units 的编号对应。伤害来源不改变掉落，武器编号 0 也算持枪。
-const base=[3,6,5,4,7] // 机械蟹、重甲蟹、棘刺水母、闪电鳐、连珠乌贼
+const base=[3,6,5,4,7,3,6,5,6,5] // 第一章五种、雪鳞鱼、滤壳蚌、剪线蠕虫、镜甲鱼、拟声海绵
 const guardBonus=9
 function reward(e){
   return base[e.type]+(e.gun!=null?1:0)+(e.reinforcement?guardBonus:0)

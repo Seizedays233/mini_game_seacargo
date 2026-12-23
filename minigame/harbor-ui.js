@@ -105,7 +105,8 @@ module.exports=function harborUI(c,{box,line,ring,label,gradient,measure,registe
    const tx=sub?78:195-measure(title,21)/2+17
    c.save();c.translate(tx-24,center);c.scale(.84,.84);icon(kind,0,0);c.restore()
    label(title,tx,center,21,'#fff5d8',true,'left')
-   if(sub){
+   if(typeof sub==='function')sub()
+   else if(sub){
      const room=346-tx-measure(title,21)-10
      label(sub,346,center,Math.min(14,14*room/measure(sub,14)),gold,true,'right')
    }else{

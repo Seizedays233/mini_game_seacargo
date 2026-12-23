@@ -122,6 +122,11 @@ for(const [evt,op] of [['pointerdown','down'],['pointermove','motion'],['pointer
     port[op](e.pointerId,e.clientX-r.left,e.clientY-r.top,evt==='pointercancel'||evt==='lostpointercapture')
   },{passive:false})
 }
+surface.addEventListener('wheel',e=>{
+  const r=surface.getBoundingClientRect()
+  const unit=e.deltaMode===1?18:e.deltaMode===2?r.height:1
+  if(!e.ctrlKey&&port.wheel(e.clientX-r.left,e.clientY-r.top,e.deltaY*unit))e.preventDefault()
+},{passive:false})
 if(desktop)surface.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')port.point('leave',e.pointerId,0,0,e.button)})
 surface.addEventListener('contextmenu',e=>e.preventDefault())
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false})
