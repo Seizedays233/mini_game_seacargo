@@ -479,16 +479,11 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    box(26,y+85,336,12,6,'#30354c')
    if(b.trailTime>0&&b.trailHp>b.hp)box(26,y+85,b.trailHp/b.max*336,12,6,'#ffe0a3')
    if(p>0)box(26,y+85,p*336,12,6,gradient(y+85,12,col,b.big&&b.phase!==3?'#bb4fbe':'#de4338'))
-   if(s.mode==='ready'){
-     label(s.keyboard?'按 WASD 开战  ·  左键射击':'拖动左摇杆开战  ·  右摇杆射击',195,y+121,13,mint,true)
-     return
-   }
+   // 开战、转阶段和交火期间不透传通用操作提示，战斗结束后才展示结算信息。
    if(d){
      const photo=b.deep===9&&!s.challenge&&s.dock.remaining===1
      const text=photo?'咔嚓  ·  剩余 1 张':b.name+'已被击败'
      label(b.progress<.66?text:'补氧 +18%  ·  出口正在开启',195,y+121,13,mint,true)
-   }else if(!b.deep&&s.noticeTime>0&&s.notice&&(b.big||!cueFor(s))){
-     label(s.notice,195,y+121,13,mint,true)
    }
  }
  return {floor,paint,speech,hud,speak}

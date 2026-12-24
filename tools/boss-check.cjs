@@ -17,11 +17,17 @@ function dive(level,preview=false,random=seeded(42)){
  for(const level of [2,4,7,9]){
    const s=create({read:k=>({'harbor-v1-open':9,'harbor-v1-guide':'off','harbor-v1-last':level})[k],write:noop,bossPreview:level+1})
    const b=s.boss
-   for(const preview of [true,false])for(const state of ['fight','shift']){
-     s.previewBoss=preview;s.mode='play';s.noticeTime=0
-     Object.assign(b,{state,phase:2,prep:.5,skill:'绞盘拖网 · 从缺口穿过去',cast:{move:'hush',age:.34,cover:true,hit:2.32}})
-     labels.length=0;hud(s,0)
-     assert.deepEqual(labels,[b.name,'二阶段',Math.ceil(b.hp)+' / '+b.max],level+' '+state+' preview='+preview)
+   const skills={2:'双钳重砸',4:'触须横扫',7:'绞盘拖网 · 从缺口穿过去',9:'吞潮 · 躲到岩柱后方'}
+   for(const preview of [true,false])for(const keyboard of [true,false]){
+     for(let phase=1;phase<=(b.big?3:2);phase++)for(const state of ['ready','fight','shift']){
+       Object.assign(s,{previewBoss:preview,keyboard,mode:state==='ready'?'ready':'play',
+         noticeTime:1.5,notice:'穿甲枪 · 按住连射',noticeAction:''})
+       Object.assign(b,{active:true,state:state==='ready'?'fight':state,phase,time:8,phaseAt:0,rageAt:0,
+         prep:.5,skill:skills[level],cast:{move:'hush',age:.34,cover:true,hit:2.32}})
+       labels.length=0;hud(s,0)
+       assert.deepEqual(labels,[b.name,['','一阶段','二阶段','三阶段'][phase],Math.ceil(b.hp)+' / '+b.max],
+         [level,phase,state,preview,keyboard].join(' '))
+     }
    }
  }
 }

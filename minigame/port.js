@@ -872,24 +872,18 @@ function createPort(canvas,env){
        box(126,t+76,138,29,14,'#092538',a<.3?white:gold)
        label('咔嚓  ·  剩余 '+s.dock.remaining+' 张',195,t+91,13,gold,true)
      }
+     // 重试和审关在门前等候时，跳过入场说明和残留的航程提示。
+     const atGate=s.mode==='ready'&&(s.atBossGate||s.gatePreview)
      if(s.mode==='ready'&&s.previewClam){
        box(52,t+79,286,32,12,navy,'#5e9a9e')
        label('合壳时连射压制，停火等它开口',195,t+95,14,mint,true)
      }else if(s.mode==='ready'&&s.previewLure){
        box(55,t+79,280,32,12,navy,'#5e9a9e')
        label(desktop&&!phone?'按 S 向下游':'向下拖动左摇杆',195,t+95,14,mint,true)
-     }else if(s.mode==='ready'&&s.atBossGate){
-       const down=s.boss.dir>0,dir=down?'向下':'向上'
-       const move=desktop&&!phone?'按 '+(down?'S':'W')+' '+dir+'游':dir+'拖动左摇杆'
-       box(60,t+79,270,32,12,'rgba(4,31,47,.94)','#5e9a9e')
-       playLabel(move+'，挑战'+(down?s.boss.name:'蟹不让'),195,t+95,14,mint,true)
      }else if(s.mode==='ready'&&s.dockPreview){
        box(50,row-46,290,32,12,'rgba(4,31,47,.94)','#5e9a9e')
        label('按 W 游进潜艇，前往沉船船坞',195,row-30,14,white,true)
-     }else if(s.mode==='ready'&&s.gatePreview){
-       box(16,t+78,222,30,12,'rgba(4,31,47,.94)')
-       label(s.boss.deep?'按 S 向下游，拾取满氧瓶入场':s.boss.big?'按 S 向下游，进入灯母战':'按 W 向上游，拾取满氧瓶入场',127,t+93,14,white,true)
-     }else if(s.dock.aboard&&s.dock.arrival<1){
+     }else if(!atGate&&s.dock.aboard&&s.dock.arrival<1){
        box(119,t+79,152,30,12,'rgba(4,31,47,.94)')
        label('潜艇正在靠泊',195,t+94,14,mint,true)
      }else if(s.mode==='play'&&s.noticeTime>0&&s.noticeAction==='readLampNow'&&s.queenDrop){
@@ -898,7 +892,7 @@ function createPort(canvas,env){
        label(s.notice,99,t+99,16,gold,true,'left')
        label('查看申请单  ›',322,t+99,14,mint,true,'right')
        register('readLampNow',50,t+76,290,44)
-     }else if(!dodging&&!report&&['ready','play'].includes(s.mode)&&s.noticeTime>0&&!s.dock.call){
+     }else if(!atGate&&!dodging&&!report&&['ready','play'].includes(s.mode)&&s.noticeTime>0&&!s.dock.call){
        box(42,t+77,306,31,13,'rgba(4,31,47,.94)');label(s.notice,195,t+93,14,white,true)
      }
      c.fillStyle=gradient(row-64,108,'rgba(2,30,44,0)','rgba(3,28,44,.85)');c.fillRect(0,row-64,W,H-row+64)
@@ -1183,7 +1177,9 @@ function createPort(canvas,env){
        label(s.replay&&env.lobby?'重练教学不计成绩，选择普通航程可正式送达。':s.route.ending,195,y+100,s.replay?12.5:13.5,white,true)
        collection.result(y)
      }else{
-       label(s.lure?.stage==='caught'?'星灯一暗，立刻冲刺躲开扑咬':s.boss&&s.boss.active?s.boss.name+'还剩 '+Math.ceil(100*s.boss.hp/s.boss.max)+'% 生命':'距'+s.goal.name+'还有 '+Math.max(1,Math.ceil(s.nav().remain/10))+' 米',195,y+115,14,white,true)
+       const caught=s.lure?.stage==='caught'
+       const ambushResult=s.lure?.final?'星灯熄灭，投递中断':'星灯一暗，立刻冲刺躲开扑咬'
+       label(caught?ambushResult:s.boss&&s.boss.active?s.boss.name+'还剩 '+Math.ceil(100*s.boss.hp/s.boss.max)+'% 生命':'距'+s.goal.name+'还有 '+Math.max(1,Math.ceil(s.nav().remain/10))+' 米',195,y+115,14,white,true)
        label('用时 '+s.elapsed.toFixed(1)+' 秒    ·    击退 '+s.kills+' 只    ·    补氧 '+Math.round(s.bonus)+'%',195,y+148,14,pale)
        if(s.challenge){
          label('标准挑战需从起点完成全程',195,y+194,16,gold,true)

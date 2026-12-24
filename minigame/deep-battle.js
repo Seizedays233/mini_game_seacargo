@@ -174,31 +174,27 @@ function loopCenters(b,p,twin){
  const x=clamp(p.x,b.cx-87,b.cx+87),y=clamp(p.y,b.cy-94,b.cy+94)
  return [{x:x-57,y},{x:x+57,y}]
 }
+// 动作、碰撞和场内预警共用 cast.move，不再生成招式说明和躲法。
 function start(b,p,sound,random){
  const move=drawMove(b,random),x=b.cx,y=b.cy,i=b.round++,from=pos(b)
  if(!b.big){
    const strong=b.phase===2
    if(move==='rush'){
      b.cast={move,age:0,span:strong?4.78:3.49,...aimRush(b,p)}
-     b.skill=strong?'反弹追撞':'双锚弹射'
    }else if(move==='slam'){
      b.cast={move,age:0,span:strong?3.86:3.23,from,target:spot(b,p),lock:1.35,land:2.35}
-     b.skill=strong?'裂地重砸':'飞索重砸'
    }else if(move==='snare'){
      const [center,other]=loopCenters(b,p,strong)
      b.cast={move,age:0,span:2.71,from,center,other,radius:strong?84:94,lock:.74,tight:2.04}
-     b.skill=strong?'双扣绳套':'收圈绳套'
    }else if(move==='haul'){
      // 两张网同向错峰，第二个缺口在第一张的另一侧。两次触网各自最多判伤一次。
      const fromY=y+(p.y>=y?-190:190),side=random()<.5?-70:70
      b.cast={move,age:0,span:strong?5.5:3.72,from,netY:fromY,fromY,toY:2*y-fromY,
        gapX:x+side,gapR:strong?44:57,launch:1.18,end:3.1}
      if(strong)b.cast.second={gapX:x-side,netY:fromY}
-     b.skill=strong?'交错双网':'绞盘拖网'
    }else{
      const side=i%2?1:-1,pivot={x:x+side*173,y},angle=side>0?pi:0
      b.cast={move,age:0,span:4.53,from,pivot,radius:214,start:angle-side*.70,end:angle+side*.70}
-     b.skill='单锚回摆 · 靠近锚点躲两次'
    }
    sound('anchorFire')
  }else if(move==='breath'){
@@ -209,7 +205,7 @@ function start(b,p,sound,random){
        from,to:{x:x+Math.sign(from.x-x)*176,y:y-159}
      }))}
    }
-   b.skill='吞潮 · 躲到岩柱后方';sound('echoCharge')
+   sound('echoCharge')
  }else if(move==='sonar'){
    // 缺口尽量朝向场地内部，隔着井壁或贴边时也能顺着弧线游入。
    const dx=p.x-b.x,dy=p.y-b.y,side=dx*(y-b.y)-dy*(x-b.x)>=0?1:-1
@@ -223,11 +219,11 @@ function start(b,p,sound,random){
        angle:b.cast.angle-side*(2*arc+.10),arc,radius:reverse?440:26,reverse}
      b.cast.span=reverse?7.38:5.88
    }
-   b.skill='断弧音浪 · 穿过声波缺口';sound('echoCharge')
+   sound('echoCharge')
  }else if(move==='snap'){
    b.cast={move,age:0,span:b.phase===1?4.25:5.35,from,spots:[],biteR:57}
    if(b.phase===2)b.cast.fork=true
-   b.skill='诱灯连咬 · 看到亮灯就游开';sound('echoMark')
+   sound('echoMark')
  }else if(move==='hush'){
    const side=random()<.5?1:-1,offset=b.phase===3?76:58
    b.cast={move,age:0,span:3.7,from,hit:2.32,safeR:b.phase===1?61:49,
@@ -238,18 +234,18 @@ function start(b,p,sound,random){
        origin:b.cast.safe.map(pos),dest:b.cast.safe.map(q=>({x:q.x,y:2*y-q.y}))}
    }
    checkShelter(b.cast,p)
-   b.skill='静音气泡 · 游进任一气泡';sound('lightOut')
+   sound('lightOut')
  }else if(move==='hunt'){
    b.cast={move:'hunt',age:0,span:5.83,from,mark:null,markAt:null,target:null,side:i%2?-1:1}
    if(b.phase===3){b.cast.span=7.13;b.cast.echo=null}
-   b.skill='听声潜猎 · 开一枪，停火游开';sound('lightOut')
+   sound('lightOut')
  }else{
    const real=b.lastReal==null?Math.floor(random()*3):(b.lastReal+1+Math.floor(random()*2))%3
    b.lastReal=real
    const fish=[pos(b),pos(b),pos(b)]
    b.cast={move:'trio',age:0,span:5.02,from,fish,real,scale:.229,lamp:{x:b.x,y:b.y-283*.229},
      hits:0,broken:null,targets:null}
-   b.skill='三灯围猎 · 打金色星灯三次';sound('echoCharge')
+   sound('echoCharge')
  }
 }
 // 只在武器真正扣弹时记声。换弹、空枪、飞行中的子弹都不会刷新落点。
@@ -288,9 +284,9 @@ function hit(b,n,sound,shot,part){
    a.hits=shot.k===5&&shot.charge>=chargeTime?3:a.hits+1
    if(a.hits===3){
      a.broken=a.age;a.span=a.age+1.6;b.exposed=1.6
-     b.skill='星灯熄灭 · 趁眩晕反击';sound('lureBreak')
+     sound('lureBreak')
    }else{
-     b.skill='三灯围猎 · 星灯还差 '+(3-a.hits)+' 击';sound('lurePing')
+     sound('lurePing')
    }
  }
  return b.exposed>0?Math.ceil(1.45*n):n
@@ -313,7 +309,7 @@ function sweep(a,p,x,y,b,pass,hurt){
  }
 }
 function stagger(b,a,sound,key){
- b.exposed=a.span-a.age;b.skill='线盘卡住 · 集火腹扣';sound(key);sound('cableSnap')
+ b.exposed=a.span-a.age;sound(key);sound('cableSnap')
 }
 function sweepNet(a,net,delay,p,old,hurt,sound){
  const t=a.age-delay,prevTime=old-delay
@@ -347,7 +343,6 @@ function reel(b,a,p,old,hurt,sound){
  }else if(a.move==='slam'){
    if(old<a.lock)a.target=spot(b,p)
    if(cross(.56))sound('chainDrop')
-   if(cross(a.lock))b.skill='落点已锁定 · 游出红圈'
    if(t>=1.14&&old<1.9)glide(b,a.from,a.target,ease((t-1.14)/.76))
    if(cross(1.9))sound('reelRush')
    if(cross(a.land)){
@@ -378,7 +373,6 @@ function reel(b,a,p,old,hurt,sound){
    glide(b,a.from,{x:a.pivot.x+Math.cos(theta)*a.radius,y:a.pivot.y+Math.sin(theta)*a.radius},ease(t/.85))
    if(cross(.85)||cross(2.7))sound('reelSwing')
    if(t>=.85&&old<1.75)sweep(a,p,x,y,b,1,hurt)
-   if(cross(1.75))b.skill='别急着回头 · 还有一次回摆'
    if(t>=2.7&&old<3.48)sweep(a,p,x,y,b,2,hurt)
    if(cross(3.48))stagger(b,a,sound,'reelSlam')
  }
@@ -410,7 +404,7 @@ function trio(b,a,p,old,hurt,sound){
  b.x=real.x;b.y=real.y;a.lamp.x=b.x;a.lamp.y=b.y-283*a.scale
  if(old<4.37&&t>=4.37){
    if(a.targets.some(m=>gap(p,m)<=53))hurt(14)
-   b.skill='围猎结束 · 追击真身';sound('echoBite')
+   sound('echoBite')
  }
 }
 // 岩柱背面的回喷只有图示水柱覆盖到的位置才会伤人，端点按圆头计算。
@@ -448,27 +442,24 @@ function echo(b,a,p,old,hurt,sound){
    }
    if(cross(2.45)){
      if(a.backwash){
-       b.skill='逆潮回喷 · 快离开岩柱背后';sound('echoCharge')
+       sound('echoCharge')
      }else{
-       b.exposed=a.span-t;b.skill='双鳃泄压 · 抓住机会反击';sound('gillVent')
+       b.exposed=a.span-t;sound('gillVent')
      }
    }
    const jet=a.backwash
    if(jet&&cross(jet.at)){
      if(jet.lanes.some(l=>inJet(l,p,jet.half)))hurt(12)
-     b.exposed=a.span-t;b.skill='回喷结束 · 抓住机会反击';sound('gillVent')
+     b.exposed=a.span-t;sound('gillVent')
    }
  }else if(a.move==='sonar'){
    wave(b,a,p,old,t,hurt,sound)
    if(a.reply){
-     if(cross(a.reply.show)){
-       b.skill=a.reply.reverse?'反响收拢 · 留意井壁缺口':'双重音浪 · 第二道要换边'
-       sound('echoMark')
-     }
+     if(cross(a.reply.show))sound('echoMark')
      wave(b,a.reply,p,old,t,hurt,sound)
    }
    if(cross((a.reply||a).end)){
-     b.exposed=a.span-t;b.skill='音浪消散 · 趁机反击';sound('echoMark')
+     b.exposed=a.span-t;sound('echoMark')
    }
  }else if(a.move==='snap'){
    // 亮灯瞬间确定一次落点；下一盏才重新取位，前一口不会在最后一帧拐弯。
@@ -478,7 +469,6 @@ function echo(b,a,p,old,hurt,sound){
      if(a.fork&&a.spots.length===count-1){
        const x=clamp(p.x,b.cx-126,b.cx+126)
        for(const side of [-1,1])a.spots.push({x:x+side*39,y,show,at:show+1.30})
-       b.skill='双灯夹咬 · 往上或往下游'
      }else a.spots.push({x:clamp(p.x,b.cx-146,b.cx+146),y,show,at:show+1.03})
      sound('lurePing')
    }
@@ -487,7 +477,7 @@ function echo(b,a,p,old,hurt,sound){
    if(latest&&cross(latest.at)){
      if(a.spots.some(q=>q.at===latest.at&&gap(p,q)<=a.biteR))hurt(10+b.phase)
      sound('echoBite')
-     if(a.spots.length>=count){b.exposed=a.span-t;b.skill='诱灯熄灭 · 趁机反击'}
+     if(a.spots.length>=count)b.exposed=a.span-t
    }
  }else if(a.move==='hush'){
    const drift=a.drift,end=drift?drift.end:a.hit
@@ -496,15 +486,12 @@ function echo(b,a,p,old,hurt,sound){
      const u=clamp((t-drift.begin)/(end-drift.begin),0,1)
      a.safe.forEach((q,i)=>glide(q,drift.origin[i],drift.dest[i],u))
    }
-   if(old<end){
-     checkShelter(a,p)
-     b.skill=drift&&t>=a.hit?'气泡漂移 · 跟着气泡游':a.cover?'躲进气泡 · 声爆已隔绝':'静音气泡 · 游进任一气泡'
-   }
+   if(old<end)checkShelter(a,p)
    if(cross(.6)||cross(1.6))sound('echoMark')
    if(cross(a.hit)||drift&&drift.pulses.some(cross)){
      if(!a.cover)hurt(drift?10:b.phase===1?11:14)
      sound('gillVent')
-     if(cross(end)){b.exposed=a.span-t;b.skill='气泡散开 · 趁机反击'}
+     if(cross(end))b.exposed=a.span-t
    }
  }else if(a.move==='hunt'){
    if(old<3.3){
@@ -512,7 +499,6 @@ function echo(b,a,p,old,hurt,sound){
      if(t>=3.3){
        a.launch=pos(b)
        a.target=a.mark?spot(b,a.mark):{x:b.cx+(p.x>b.cx?-102:102),y:b.cy+84}
-       b.skill=a.mark?'锁定最后一声 · 游出牙印':'扑向快门回声 · 远离牙印'
        sound('echoCharge')
      }
    }
@@ -524,12 +510,12 @@ function echo(b,a,p,old,hurt,sound){
      if(a.echo===null){
        // 真身扑向最后的枪声。紧接着只记录一次当前脚下的水声，玩家仍有 1.3 秒离开。
        a.echo={...pos(p),show:4.75,at:6.05,r:58}
-       b.skill='回声追咬 · 再游出牙印';sound('echoMark')
-     }else{b.exposed=a.span-t;b.skill='万响现身 · 反击'}
+       sound('echoMark')
+     }else b.exposed=a.span-t
    }
    if(a.echo&&cross(a.echo.at)){
      if(gap(p,a.echo)<=a.echo.r)hurt(12)
-     b.exposed=a.span-t;b.skill='回声消失 · 反击';sound('echoBite')
+     b.exposed=a.span-t;sound('echoBite')
    }
  }else trio(b,a,p,old,hurt,sound)
 }
