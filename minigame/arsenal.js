@@ -1,10 +1,11 @@
 'use strict'
 // 武器 ID 随图鉴、改装和弹体保存。航程中的补给、按键和弹数始终使用四个槽位。
-const weapons=['铆钉枪','潮汐步枪','穿甲枪','声爆炮','碎浪霰弹枪','潮压蓄能枪','回潮环刃']
+const {weapons:spec}=require('./studio-stats')
+const weapons=spec.map(w=>w.name)
 const colors=['#ffbf50','#6effcf','#88dbff','#da9dff','#ff9469','#67efff','#ffdb73']
-const capacity=[12,100,10,8,18,24,16],cadence=[1/5,1/12,.36,.88,.56,.26,.82]
-const salvage=[12,42,3,3,6,8,5],sounds=['nail','rifle','spear','wave','scatter','charged','disc']
-const sources=[0,0,0,0,5,5,5],chargeTime=1.5
+const capacity=spec.map(w=>w.ammo),cadence=spec.map(w=>w.interval)
+const salvage=spec.map(w=>w.salvage),sounds=['nail','rifle','spear','wave','scatter','charged','disc']
+const sources=[0,0,0,0,5,5,5],chargeTime=spec[5].chargeTime
 const chapter=level=>Math.floor(level/5)
 const source=id=>(chapter(sources[id])+1)+'-'+(sources[id]%5+1)
 // 旧版分关拾取的任意一把、第二章通关记录或已开放 2-2 都能证明到过第二章。

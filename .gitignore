@@ -21,3 +21,6 @@ project.private.config.json
 Thumbs.db
 .vscode/
 .idea/
+
+# 本机编辑器的草稿、历史版本及恢复记录
+/.studio/

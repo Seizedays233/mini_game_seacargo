@@ -10,14 +10,15 @@ const durations=intro.map((row,i)=>i===0?4.75:i===intro.length-1?3.5:row.seconds
 const starts=[0]
 for(const duration of durations)starts.push(Math.round(100*(starts.at(-1)+duration))/100)
 if(starts.at(-1)!==seconds-2)throw Error('开场对白长度变动，请同步调整画面与音轨时间。')
-const modules=['photo-story','voice','trench-actors','photo-art','dive-memory','commission']
+const modules=['studio-copy','photo-story','voice','trench-actors','photo-art','dive-memory','commission']
 const picture=path.join(root,'测试','第二章开场_对白画面.mp4')
 function sources(){
  const js=modules.map(name=>{
    const code=fs.readFileSync(path.join(game,name+'.js'),'utf8')
    return "local['./"+name+"']=(function(module,require){\n"+code+"\nreturn module.exports\n})({},key=>local[key])"
  }).join(';\n')
- return 'const local={};\n'+js+';\nwindow.commission=local["./commission"]'
+ const data=JSON.stringify({copy:require('../minigame/studio-data.json').copy||{}}).replace(/</g,'\\u003c')
+ return 'const local={"./studio-data":'+data+'};\n'+js+';\nwindow.commission=local["./commission"]'
 }
 function art(){
  return Object.fromEntries(['commission','receiver','title'].map(id=>{

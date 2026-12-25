@@ -34,7 +34,7 @@ const playerOptions={
    const b=s.boss
    if(b.state==='ambush'){s.lure=null;awaken(true)}
    b.phase=phase
-   b.hp=b.max*(phase===1?1:!b.big?.4:phase===2?.65:.30)
+   b.hp=Math.round(b.max*(phase===1?1:!b.big?.4:phase===2?.65:.30))
    if(phase===3){
      b.riseFrom=b.y;b.y=b.cy-98
      s.p.y=b.cy+150;s.p.angle=s.p.face=-Math.PI/2;s.lookY=-1

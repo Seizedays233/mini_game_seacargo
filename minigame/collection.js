@@ -114,6 +114,7 @@ const albums=[
  ...require('./photo-story').albumRows.map((list,i)=>i===3?[...list,scaleDrop]:list)
 ].map((list,i)=>trophies[i]?[...list,trophies[i]]:list)
  .map(list=>list.map(([key,name,icon,rows,d,side,rarity='普通',dropHint],id)=>({id,key,name,icon,rows,story:rows.join(''),d,side,rarity,dropHint,bit:1<<id})))
+require('./studio-copy').relics(albums)
 const bossDrops={}
 for(const i of Object.keys(trophies))bossDrops[i]=albums[i].find(a=>a.key===trophies[i][0])
 function spawnBossDrop(s,point){

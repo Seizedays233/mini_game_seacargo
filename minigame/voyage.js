@@ -60,18 +60,28 @@ trench.charts.forEach(({name,par,drain,path,depth},i)=>{
  routes.push({name,par,drain,depth,chapter,number:i+1,from:chapter.stations[i],to:chapter.stations[i+1],
    parAtBoss:false,length:measure(path),...story(i)})
 })
-const units=[
- ['机械蟹',40,14,'冲撞时会伸出双钳，往两侧游开。'],
- ['重甲蟹',120,18,'连射能打出暴击，穿甲枪一发就够。'],
- ['棘刺水母',50,14,'远距离发射毒刺，利用转角躲避。'],
- ['闪电鳐',30,13,'它会突然加速冲撞，保持侧移或连射。'],
- ['连珠乌贼',70,16,'它会朝你连甩六发，持续横移或找掩体。'],
- ['雪鳞鱼',21,11,'鱼群靠拢时，一发霰弹可以打中好几条。'],
- ['滤壳蚌',90,17,'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴补两发铆钉。'],
- ['剪线蠕虫',50,14,'避开绷紧的缆绳，击败看守它的蠕虫。'],
- ['镜甲鱼',80,16,'绕到背后开火，或用飞回来的环刃。'],
- ['拟声海绵',60,15,'提防迎面而来的回声，开火后记得侧游。']
+// 主路长度参与出发位置、剩余里程与续航快照。布点仍以原始里程生成，再统一投影。
+const studioMap=require('./studio-map')
+routes.forEach((route,i)=>{
+ const data=studioMap.geometry(i,charts[i])
+ if(data&&data!==charts[i])route.length=measure(data.path)
+})
+const {enemies:foes,weapons}=require('./studio-stats')
+const clamHit=Math.round(weapons[0].damage*foes[6].weak)
+const hints=[
+ '冲撞时会伸出双钳，往两侧游开。',
+ weapons[2].damage>=foes[1].hp?'连射能打出暴击，穿甲枪一发就够。':'注意躲开冲撞，朝同一目标连射能打出暴击。',
+ '远距离发射毒刺，利用转角躲避。',
+ '它会突然加速冲撞，保持侧移或连射。',
+ '它会朝你连甩六发，持续横移或找掩体。',
+ '鱼群靠拢时，一发霰弹可以打中好几条。',
+ Math.ceil(foes[6].hp/clamHit)===2?'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴补两发铆钉。':'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴还击。',
+ '避开绷紧的缆绳，击败看守它的蠕虫。',
+ '绕到背后开火，或用飞回来的环刃。',
+ '提防迎面而来的回声，开火后记得侧游。'
 ]
+const units=foes.map(({name,hp,r},i)=>[name,hp,r,hints[i]])
+require('./studio-copy').scenes(routes,homecoming)
 const posts=[[],[],[[5200,8,true]],[[3810,-9,true],[6460,12],[9030,10,true]],
   [[1160,-14],[2310,12,true],[3335,9,true],[6520,15],[8680,-15,true]]]
 // 每组至多一名持枪手。步枪与声爆炮只放在能侧移的宽水道。

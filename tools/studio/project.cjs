@@ -1,0 +1,108 @@
+'use strict'
+// 游戏、离线版和编辑器共用原有模块。每次试算都创建独立的闭包，绝不修改 require.cache 或磁盘上的正式配置。
+const path=require('node:path'),fs=require('node:fs')
+const {modules,packageGame}=require('../package-game.cjs')
+const source=new Map()
+const base=path.resolve(__dirname,'../..')
+const groups=['maps','copy','stats']
+function checkJSON(data){
+ let nodes=0
+ function check(x,depth){
+   if(++nodes>45000||depth>9)throw Error('配置过大或层级过深')
+   if(x===null||typeof x==='boolean'||typeof x==='string'||Number.isFinite(x))return
+   if(typeof x!=='object'||Array.isArray(x))throw Error('配置值类型错误')
+   for(const k of Object.keys(x)){
+     if(k.length>250||['__proto__','constructor','prototype'].includes(k))throw Error('不支持该配置键')
+     check(x[k],depth+1)
+   }
+ }
+ if(!data||typeof data!=='object'||Object.keys(data).some(k=>!groups.includes(k)||!data[k]||typeof data[k]!=='object'))throw Error('需要地图、文案或参数配置')
+ check(data,0)
+}
+function project(data={}){
+ checkJSON(data)
+ const loaded=new Map([['./studio-data',data]])
+ function use(id){
+   if(loaded.has(id))return loaded.get(id)
+   if(!id.startsWith('./')||!modules.includes(id.slice(2)))throw Error('未注册游戏模块 '+id)
+   const file=path.join(base,'minigame',id+'.js'),time=fs.statSync(file).mtimeMs
+   if(source.get(id)?.time!==time){
+     const body=fs.readFileSync(file,'utf8')
+     source.set(id,{time,fn:new Function('module','require','exports',body+'\n//# sourceURL='+id+'.js')})
+   }
+   const m={exports:{}}
+   loaded.set(id,m.exports)
+   source.get(id).fn(m,request=>use('./'+path.posix.join(path.posix.dirname(id),request)),m.exports)
+   loaded.set(id,m.exports)
+   return m.exports
+ }
+ const geo=use('./studio-map'),stat=use('./studio-stats')
+ geo.validate(data.maps||{});stat.validate(data.stats||{})
+ const create=use('./core')
+ use('./port')
+ for(const id of ['crab','queen','trench-dialogue','photo-story','voyage','collection','crab-file','enemy-file','studio-notes'])use('./'+id)
+ const copy=use('./studio-copy')
+ copy.validate(data.copy||{})
+ const {units,routes}=use('./voyage'),arsenal=use('./arsenal')
+ const stages=routes.map(({name,chapter,number,par,length,from,to},level)=>({name,chapter:chapter.name,number,par,length,from,to,level}))
+ function inspect(level){
+   if(!Number.isInteger(level)||!stages[level])throw Error('关卡不存在')
+   const store={'harbor-v1-open':9,'harbor-v1-last':level,'harbor-v1-arsenalBits':7,'harbor-v1-guide':'off','harbor-v1-intros':127}
+   const s=create({read:k=>store[k],write:(k,v)=>{store[k]=v},random:()=>.5})
+   if(s.level!==level&&!s.reset(level))throw Error('关卡无法载入')
+   const model=geo.describe(s)
+   model.guns=s.guns
+   model.units=units.map(([name,hp,r])=>({name,hp,r}))
+   return model
+ }
+ function validateMaps(){
+   const warnings=[]
+   for(const {level,name} of stages){
+     const m=inspect(level)
+     for(const issue of m.warnings||[])warnings.push({level,message:name+' · '+issue})
+   }
+   return warnings
+ }
+ return {inspect,validateMaps,stages,fields:[...stat.fields.map(f=>({...f,area:'stats'})),...copy.fields.map(f=>({...f,area:'copy'}))],weapons:arsenal.weapons,units}
+}
+// 试玩页隔离于正式存档。去掉离线版的两侧面板，保留原游戏的图鉴测试、手势、声音与键鼠路径。
+function trial(data){
+ let {desktop}=packageGame(data,null,true)
+ const replace=(from,to)=>{
+   if(!desktop.includes(from))throw Error('无法定位试玩入口 '+from)
+   desktop=desktop.replace(from,()=>to)
+ }
+ replace('if(desktopTools)desk=createDesktop','if(false)desk=createDesktop')
+ // 创作台两章均可按阶段调试。第一章大首领的转阶段阈值和深海不同。
+ replace('bossPreview===8?2:bossPreview===10?3:0','[3,8].includes(bossPreview)?2:[5,10].includes(bossPreview)?3:0')
+ replace('!b.big?.4:phase===2?.65:.30','!b.big?.4:b.deep?(phase===2?.65:.30):(phase===2?.6:.2)')
+ replace('if(phase===3){\n     b.riseFrom','if(phase===3&&b.deep){\n     b.riseFrom')
+ replace("upgradeLab?.setup()",`upgradeLab?.setup()
+ if(!upgradeLab){
+   const mem=new Map()
+   const read=k=>mem.get(k),write=(k,v)=>{mem.set(k,v);return true}
+   Object.assign(playerOptions,{deviceRead:read,deviceWrite:write})
+   if(trial)Object.assign(playerOptions,{read:k=>mem.has(k)?read(k):trial[k],write})
+   if(trial){trial['harbor-v1-arsenalBits']=7;trial['harbor-v1-intros']=127}
+ }
+ const snapshot=params.get('id')
+ playerOptions.review=(n,boss,gate,dock)=>{location.search='?id='+snapshot+'&'+(boss?'boss':'preview')+'='+(n+1)+(gate?'&approach=1':'')+(dock?'&dock=1':'')}
+ if(review)playerOptions.exitReview=()=>{location.search='?id='+snapshot+'&gallery=1'}
+ playerOptions.studioStart=s=>{
+   if(!review||bossPreview||params.get('start')!=='quick')return
+   const x=Number(params.get('x')),y=Number(params.get('y'))
+   if(Number.isFinite(x)&&Number.isFinite(y)&&params.has('x')&&params.has('y')){
+     const tx=195+x,ty=s.startY+y
+     if(requireLocal('./voyage').base(s,tx,ty,s.p.r,'player')){s.p.x=tx;s.p.y=ty}
+   }
+   Object.assign(s.dock,{aboard:false,arrival:1,open:1,diver:1,photoIntro:-1,waitForPlay:false,reply:true})
+   s.guide=false;s.lesson='';s.catchup=false;s.protected=false
+   s.owned.fill(true);s.ammo=s.capacity.slice()
+   const slot=s.guns.indexOf(Number(params.get('gun')))
+   if(slot>=0)s.weapon=slot
+   s.begin()
+ }`)
+ replace("const c=canvas.getContext('2d'),s=createDive(env),art=createSprites(c),map=createReef(c)","const c=canvas.getContext('2d'),s=createDive(env),art=createSprites(c),map=createReef(c);env.studioStart?.(s)")
+ return desktop
+}
+module.exports={base,project,trial,checkJSON}

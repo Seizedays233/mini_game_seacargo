@@ -1,6 +1,7 @@
 'use strict'
 // 海沟生物和首领共用游戏时钟。预警与伤害判定读取同一份攻击坐标。
 const {chargeTime}=require('./arsenal')
+const {enemies:foes,bosses:tuning}=require('./studio-stats')
 const pi=Math.PI,clamp=(n,l,h)=>Math.min(h,Math.max(l,n))
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 function turn(e,aim,dt){
@@ -10,23 +11,23 @@ function turn(e,aim,dt){
 }
 function rest(e,time){e.state='rest';e.wait=time}
 // 开壳蓄势、吐弹后停留、合壳休息。封口时间覆盖基础枪自动换弹，但不能无限累积。
-const clam={wind:.2,exposed:1.35,cool:1.9,hold:1.4,speed:142,life:2.1}
+const clam={wind:foes[6].wind,exposed:foes[6].exposed,cool:foes[6].cool,hold:foes[6].hold,speed:foes[6].v,life:2.1}
 function closedClam(e){return e.type===6&&e.state!=='inhale'&&e.state!=='spit'}
 function repel(e,shot,blast,slide){
  const source=blast||(shot?.k===3?shot:null)
  const a=source&&gap(source,e)>.01?Math.atan2(e.y-source.y,e.x-source.x):shot?.a??(e.angle+pi)
  e.impactAngle=a;e.blockGlow=.16
- e.wait=Math.min(clam.cool+.35,Math.max(clam.hold,e.wait+.24))
+ e.wait=Math.max(clam.hold,Math.min(clam.cool+.35,e.wait+.24))
  // 每个命中都沿来弹方向推开，由水道、拦网和舱门的实际碰撞限制位移。
  slide(e,5*Math.cos(a),5*Math.sin(a))
 }
 function impact(e,n,shot){
- if(e.type===6)return closedClam(e)?0:shot?Math.round(n*4.5):n
+ if(e.type===6)return closedClam(e)?0:shot?Math.round(n*foes[6].weak):n
  if(!shot||!Number.isFinite(shot.a))return n
  const d=Math.cos(shot.a-e.angle)
  if(e.type===8&&d<-.44){
    e.blockGlow=.12
-   return Math.max(1,Math.round(n*.35))
+   return Math.max(1,Math.round(n*foes[8].armor))
  }
  if(e.type===7&&e.state==='pull'&&(d>.1||shot.k===3)){
    rest(e,2.3)
@@ -39,7 +40,7 @@ function impact(e,n,shot){
  return n
 }
 function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
- const aim=Math.atan2(dy,dx),p=s.p
+ const aim=Math.atan2(dy,dx),p=s.p,unit=foes[e.type]
  function clear(limit){
    if(dist>limit)return false
    for(let i=12;i<dist;i+=12)if(blocked({x:e.x+dx*i/dist,y:e.y+dy*i/dist,r:4}))return false
@@ -52,7 +53,7 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
  if(e.blockGlow>0)e.blockGlow-=dt
  if(e.type===5){
    if(e.state==='rush'){
-     if(drift(e.angle,274)||powder.strike(e,'enemy')||e.wait<=0)rest(e,1.15)
+     if(drift(e.angle,unit.rush)||powder.strike(e,'enemy')||e.wait<=0)rest(e,unit.cool)
    }else if(e.state==='flank'){
      if(e.wait<=0){e.state='rush';e.wait=.57;warn()}
    }else if(e.state!=='rest'||e.wait<=0){
@@ -61,7 +62,7 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
      if(sight&&dist<145){
        e.state='flank';e.wait=.39
        e.angle+=e.reinforcement?0:(e.id%2?1:-1)*Math.min(.23,19/Math.max(1,dist))
-     }else if(sight)drift(aim+(e.id%2?.29:-.29),76)
+     }else if(sight)drift(aim+(e.id%2?.29:-.29),unit.speed)
      else drift(Math.atan2(e.oy-e.y,e.ox-e.x+Math.cos(e.phase*2.4+e.id)*28),19)
    }
  }else if(e.type===6){
@@ -94,39 +95,39 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
    const [l,r]=e.wire
    if(e.state==='pull'){
      if(e.wait<=0){
-       if(Math.abs(p.y-e.y)<p.r+5&&p.x>l-p.r&&p.x<r+p.r)hurt(10)
+       if(Math.abs(p.y-e.y)<p.r+5&&p.x>l-p.r&&p.x<r+p.r)hurt(unit.wire)
        sound('clawHit');rest(e,1.68)
      }
    }else{
-     if(drift(e.angle,95)||e.x<=l||e.x>=r)e.angle=e.x>(l+r)/2?pi:0
+     if(drift(e.angle,unit.speed)||e.x<=l||e.x>=r)e.angle=e.x>(l+r)/2?pi:0
      if(e.wait<=0&&Math.abs(dy)<111&&p.x>l-30&&p.x<r+30){e.state='pull';e.wait=1.23;warn()}
    }
  }else if(e.type===8){
    if(e.state==='rush'){
-     if(drift(e.angle,212)||powder.strike(e,'enemy')||e.wait<=0)rest(e,1.03)
+     if(drift(e.angle,unit.rush)||powder.strike(e,'enemy')||e.wait<=0)rest(e,unit.cool)
    }else if(e.state!=='rest'||e.wait<=0){
      turn(e,aim,dt*1.24)
      if(clear(215)){
        if(dist<114&&Math.cos(e.angle-aim)>.97){e.state='rush';e.wait=.62;warn()}
-       else drift(e.angle,44)
+       else drift(e.angle,unit.speed)
      }
    }
  }else if(e.type===9){
    if(e.state==='echo'){
      if(e.wait<=0){
-       s.darts.push({x:e.x,y:e.y,a:e.angle,r:7,gun:2,v:340,range:347,muzzleRange:332,damage:11,life:1.2,inCut:e.inCut})
-       sound('sting');rest(e,1.29)
+       s.darts.push({x:e.x,y:e.y,a:e.angle,r:7,gun:2,v:unit.v,range:347,muzzleRange:332,damage:unit.projectile,life:Math.max(1.2,347/unit.v),inCut:e.inCut})
+       sound('sting');rest(e,unit.cool)
      }
    }else turn(e,aim,dt*2.3)
  }
- if(gap(p,e)<p.r+e.r&&hurt(e.type===8?11:7)&&(e.type===5||e.type===8)){
+ if(gap(p,e)<p.r+e.r&&hurt(unit.touch)&&(e.type===5||e.type===8)){
    rest(e,1.4);drift(aim,-430)
  }
 }
 const dialogue=require('./trench-dialogue')
 const bosses={
- 7:{name:'收线工·卷师傅',max:2800,r:43,lines:dialogue.lines[7]},
- 9:{name:'吞声鮟鱇·万响',max:3900,r:62,shutterAt:.62,lines:dialogue.lines[9]}
+ 7:{name:'收线工·卷师傅',max:tuning[7].hp,r:43,lines:dialogue.lines[7]},
+ 9:{name:'吞声鮟鱇·万响',max:tuning[9].hp,r:62,shutterAt:.62,lines:dialogue.lines[9]}
 }
 function cue(b){
  const line=dialogue.cue(b,bosses[9].shutterAt)
@@ -531,7 +532,7 @@ function step(b,s,dt,{hurt,sound,random=Math.random}){
  let contact=false,landed=false
  function strike(n){
    contact=true
-   const hit=hurt(n)
+   const hit=hurt(Math.max(1,Math.round(n*tuning[b.deep].damage[b.phase])))
    if(hit)landed=true
    return hit
  }

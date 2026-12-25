@@ -1,4 +1,5 @@
 'use strict'
+const {weapons:wp}=require('./studio-stats')
 const createSeascape=require('./seascape')
 const createCabin=require('./cabin')
 const createSubmarine=require('./submarine')
@@ -125,12 +126,12 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  function modal(y){
    const k=s.guns[s.lastGun],col=s.colors[k]
    box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
-   const info=[null,['高速连射',s.keyboard?'移动鼠标瞄准，按住左键连续射击。':'右摇杆推到底，按住连续射击。','每秒 12 发，短点射能省下更多子弹。'],
+   const info=[null,['高速连射',s.keyboard?'移动鼠标瞄准，按住左键连续射击。':'右摇杆推到底，按住连续射击。','每秒 '+wp[1].rate+' 发，短点射能省下更多子弹。'],
      ['穿透重甲',s.keyboard?'轻点左键打一发，按住连射。':'轻推右摇杆瞄准，推到外圈持续连射。','一发能打穿重甲，也能贯穿一排敌人。'],
      ['范围震晕',(s.keyboard?'按住左键连射，':'推满右摇杆连射，')+'爆心伤害 '+s.sonic.peak+' 点。','越靠边伤害越低，震晕时间也越短。'],
-     ['近身散射','每发射出九颗弹丸，距离越远越分散。','靠近目标再开火，九颗全中可打出 63 点。'],
-     ['停火蓄力','握枪停火 1.5 秒，单发伤害升至 98 点。','持续开火每发 14 点，切走保留蓄力。'],
-     ['折返切割','飞出造成 24 点伤害，碰墙或到达射程折返。','横移引导回程，能再打出 36 点伤害。']][k]
+     ['近身散射','每发射出'+(wp[4].pellets===9?'九':wp[4].pellets)+'颗弹丸，距离越远越分散。','靠近目标再开火，'+(wp[4].pellets===9?'九':wp[4].pellets)+'颗全中可打出 '+(wp[4].damage*wp[4].pellets)+' 点。'],
+     ['停火蓄力','握枪停火 '+wp[5].chargeTime+' 秒，单发伤害升至 '+(wp[5].damage+wp[5].bonus)+' 点。','持续开火每发 '+wp[5].damage+' 点，切走保留蓄力。'],
+     ['折返切割','飞出造成 '+wp[6].damage+' 点伤害，碰墙或到达射程折返。','横移引导回程，能再打出 '+wp[6].back+' 点伤害。']][k]
    label(k>=4&&!s.previewRun?'武器解锁 · 可在邮路页配装':'首次拾取',195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)

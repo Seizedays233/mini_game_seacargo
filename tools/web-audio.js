@@ -1,6 +1,7 @@
 // 两个网页入口共用。音乐、短音效各自遵循游戏设置，共用一个前台音频会话。
 let audio,musicNode,musicGain,musicOffset=0,musicStart=0,musicEnabled=false,musicName='tide',backgrounded=document.hidden
 let effectsEnabled=true,audioWanted=true,ownsSession=false,mediaOnly=false,interacted=false
+let musicVolume=1,mediaSeek=null
 const buffers={},activeSounds=new Set(),recent={}
 function playbackSession(enable){
  // iOS 默认可能将 Web Audio 当作随响铃开关静音的环境音。仅在游戏有声时申请媒体播放。
@@ -32,9 +33,11 @@ function playMediaTrack(){
    mediaName=musicName
    mediaTrack.src='data:audio/mpeg;base64,'+musicTracks[mediaName]
  }
+ if(mediaSeek!=null){try{mediaTrack.currentTime=mediaSeek}catch(e){}mediaSeek=null}
+ mediaTrack.volume=musicVolume
  if(mediaTrack.paused)mediaTrack.play()?.catch(()=>{}) // 若被拦截，下一次真实手势会重试。
 }
-function playMediaSound(k){
+function playMediaSound(k,cue){
  let el=mediaSounds.get(k)
  if(!el){
    if(mediaSounds.size>=12){
@@ -47,6 +50,8 @@ function playMediaSound(k){
    el.currentTime=0
  }
  mediaSounds.set(k,el)
+ el.volume=cue?.volume??1
+ el.playbackRate=cue?.pitch??1
  el.play()?.catch(()=>{})
 }
 function clip(key){
@@ -85,12 +90,17 @@ function loadScore(name){
    },failed)?.catch(failed)
  }catch(e){failed(e)}
 }
-function music(enabled,trackName=musicName){
- const changed=trackName!==musicName
+function music(enabled,trackName=musicName,cue){
+ // 片内跳句时重定位。手势解锁和异步解码回调只续播，不重复定位。
+ const changed=trackName!==musicName||cue?.offset!=null
+ const oldVolume=musicVolume
+ if(cue||changed)musicVolume=cue?.volume??1
  musicName=trackName
  musicEnabled=enabled
  const play=enabled&&!document.hidden&&!backgrounded
+ if(changed)mediaSeek=cue?.offset??null
  if(!audio&&!mediaOnly){
+   if(changed)musicOffset=cue?.offset??0
    // 已登录的玩家可能直接回到主页。能自动播放就直接开始，否则由首个按键或触摸解锁。
    if(play&&trackName==='harbor')unlock(false)
    return
@@ -107,7 +117,12 @@ function music(enabled,trackName=musicName){
      gain.linearRampToValueAtTime(0,now+.09)
      musicNode.stop(now+.09);musicNode=musicGain=null
    }
-   if(changed)musicOffset=0
+   if(changed)musicOffset=cue?.offset??0
+   if(play&&musicNode&&oldVolume!==musicVolume){
+     const now=audio.currentTime,g=musicGain.gain
+     g.cancelScheduledValues(now);g.setValueAtTime(g.value,now)
+     g.linearRampToValueAtTime(musicVolume,now+.045)
+   }
    if(play&&!musicNode){
      if(mediaOnly||failedScores.has(musicName))return playMediaTrack()
      if(!buffers[musicName])return loadScore(musicName)
@@ -116,7 +131,7 @@ function music(enabled,trackName=musicName){
      node.buffer=buffers[musicName];node.loop=true;node.connect(gain);gain.connect(audio.destination)
      node.onended=()=>{node.disconnect();gain.disconnect()}
      musicStart=audio.currentTime
-     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(1,musicStart+(musicName==='harbor'?.28:.065))
+     gain.gain.setValueAtTime(0,musicStart);gain.gain.linearRampToValueAtTime(musicVolume,musicStart+(musicName==='harbor'?.28:.065))
      node.start(0,musicOffset);musicNode=node;musicGain=gain
    }
  }catch(e){console.warn('无法播放配乐',musicName,e)}
@@ -175,17 +190,17 @@ function hush(){
  stopSounds()
  playbackSession(false)
 }
-function sound(k){
+function sound(k,cue){
  if(!effectsEnabled||(!audio&&!mediaOnly)||document.hidden||backgrounded||!tones[k])return
  try{
-   if(k==='clear'||k==='lose'||k==='horn'){
+   if(!cue&&(k==='clear'||k==='lose'||k==='horn')){
      musicOffset=0
      if(mediaTrack?.paused)mediaTrack.currentTime=0
    }
    const t=performance.now()/1000
    if(t-recent[k]<(k==='attack'||k==='hurt'||k==='barrage'?.135:.035))return
    recent[k]=t
-   if(mediaOnly)return playMediaSound(k)
+   if(mediaOnly)return playMediaSound(k,cue)
    // 中断期间音频时钟会停住，避免恢复时把积压的射击声一次放完。
    if(audio.state!=='running'&&activeSounds.size)stopSounds()
    if(activeSounds.size>=12){
@@ -193,8 +208,13 @@ function sound(k){
      old.stop();activeSounds.delete(old)
    }
    const node=audio.createBufferSource()
-   node.buffer=clip(k);node.connect(audio.destination)
-   node.onended=()=>{activeSounds.delete(node);node.disconnect()}
+   node.buffer=clip(k)
+   const gain=cue?audio.createGain():null
+   if(gain){
+     node.playbackRate.value=cue.pitch;gain.gain.value=cue.volume
+     node.connect(gain);gain.connect(audio.destination)
+   }else node.connect(audio.destination)
+   node.onended=()=>{activeSounds.delete(node);node.disconnect();gain?.disconnect()}
    node.start();activeSounds.add(node)
  }catch(e){console.warn('无法播放音效',k,e)}
 }

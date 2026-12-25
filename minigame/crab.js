@@ -21,5 +21,12 @@ const banter=[
   ['别打右钳！','盖章全靠它了！'],
   ['通行证带了？','交上来，没收！']
 ]
+const words={}
+for(const [key,index] of Object.entries({enter:3,rage:8,defeat:7})){
+ const line=lines[key]
+ words[key]=[line.slice(0,index),line.slice(index)]
+}
+require('./studio-copy').combat(2,words,banter)
+for(const key of Object.keys(words))lines[key]=words[key].join('')
 const spans={enter:2.7,rage:3.3,banter:2.45}
-module.exports={level:2,title,name,fullName:title+'·'+name,lines,banter,spans}
+module.exports={level:2,title,name,fullName:title+'·'+name,lines,words,banter,spans}

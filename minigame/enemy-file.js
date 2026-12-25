@@ -1,12 +1,13 @@
 'use strict'
 const oxygen=require('./oxygen')
+const {enemies:foes,weapons}=require('./studio-stats')
 const createSprites=require('./sprites')
 const thresholds=[5,3,5,5,2,5,3,3,3,2]
 
 // 顺序对应 voyage.units。初遇只显示战斗情报，不提前解锁图鉴小传。
 const entries=[
  {
-   tip:['靠近后直线冲撞','扑空后停顿约 1 秒'],
+   tip:['靠近后直线冲撞',foes[0].cool===1.22?'扑空后停顿约 1 秒':'扑空后停顿'+foes[0].cool+'秒'],
    subtitle:'旧港 · 偷袭高手',style:'近战 · 机械钳',traits:['手劲大','容易得意'],
    story:[
      '机械蟹每次偷袭，都坏在那一声咔哒上。',
@@ -19,7 +20,7 @@ const entries=[
    facts:[['随身物品','一小瓶润滑油'],['拿手绝活','踮着八只脚走路'],['最近在找','一双消音手套']],
    colors:['#199795','#06536a'],scale:1.32
  },{
-   tip:['甲壳厚，游得慢','穿甲枪一发击破'],
+   tip:['甲壳厚，游得慢',weapons[2].damage>=foes[1].hp?'穿甲枪一发击破':'避开冲撞再连射'],
    subtitle:'分拣桥下 · 轻装上阵',style:'重甲 · 缓慢',traits:['慢性子','讲礼貌'],
    story:[
      '每次赛跑垫底，重甲蟹都怪盔甲太沉。',
@@ -110,7 +111,7 @@ const entries=[
    facts:[['工作地点','两枚铆钉之间'],['最拿手的结','闭着眼打的活结'],['睡前习惯','解开最后一个结']],
    colors:['#388685','#12334c'],scale:1.38
  },{
-   tip:['正面镜甲减伤','绕背或用回刃'],
+   tip:[foes[8].armor===1?'转身慢，冲撞快':'正面镜甲减伤','绕背或用回刃'],
    subtitle:'倒影盐湖 · 领舞',style:'镜甲 · 冲锋',traits:['慢半拍','爱漂亮'],
    story:[
      '镜甲鱼报名参加了双人舞。',
@@ -137,6 +138,7 @@ const entries=[
    colors:['#5867a8','#222855'],scale:1.39
  }
 ]
+require('./studio-copy').enemies(entries,require('./voyage').units)
 const ink='#103446',rust='#a43e29',mint='#70f5dc',gold='#ffcd71'
 function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,layer}){
  const count=i=>s.enemyCounts?.[i]||0
@@ -214,9 +216,9 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    label('初遇',134,21,12,mint,true)
    line(11,43,151,43,'rgba(155,219,229,.24)')
    label('特点',11,55,12,mint,true,'left')
-   label(trait,43,55,13.5,'#f1fbff',false,'left')
+   fitted(trait,43,55,13.5,110,'#f1fbff',false,'left')
    label('弱点',11,75,12,gold,true,'left')
-   label(weakness,43,75,13.5,'#ffdf9b',true,'left')
+   fitted(weakness,43,75,13.5,110,'#ffdf9b',true,'left')
    c.restore()
  }
  // 首次遇到锁定行时合绘所有剪影，着色只在离屏画布上操作。
@@ -289,7 +291,8 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    ring(331,v+1,2,'#14394b');line(331,v+1,331,v+5,'#14394b',2)
  }
  function fitted(text,x,y,size,width,color,bold,align='left'){
-   label(text,x,y,Math.min(size,size*width/measure(text,size)),color,bold,align)
+   const pixels=measure?measure(text,size):text.length*size
+   label(text,x,y,Math.min(size,size*width/pixels),color,bold,align)
  }
  function list(y,chapter=0){
    entries.forEach((e,i)=>{

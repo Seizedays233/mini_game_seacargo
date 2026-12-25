@@ -1,5 +1,8 @@
 'use strict'
-const {pos}=require('./channels')
+const channels=require('./channels')
+const {pos}=channels
+const {units}=require('./voyage')
+const studioMap=require('./studio-map')
 
 // 每项为沿所在水道的里程、横向偏移。支路与捷径从各自入口起算。
 // 数组顺序用于恢复本局的引爆状态。新增点位时在对应关卡末尾追加。
@@ -26,4 +29,6 @@ module.exports=function placePowder(s){
     const edge=route.parts.find(e=>d>=e.offset&&d<e.offset+e.len)
     return {...pos(edge,d-edge.offset,off),r:14,inCut:kind==='cuts'}
   })
+  // 正常开局与复活校验都在原始布点完整后应用已同步的地图。
+  studioMap.apply(s,channels,units)
 }

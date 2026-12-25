@@ -40,7 +40,8 @@ module.exports=function createDocking(s,sound){
    s.dock.settled=0
    s.dock.clearPending=win
    s.resultDelay=win?(s.level===2?2.83:1.12):0
-   if(win&&s.route.finale){
+   if(win&&s.cinema?.canEnd())return showFinale(s.resultDelay)
+   if(win&&s.route.finale&&!s.challenge){
      openCall('tower',s.resultDelay)
      // 自动播放的预计结束时间。提前点完时以实际收线时间重排插画和结算。
      showFinale(s.resultDelay+s.route.finale.tower.length*hold)
@@ -60,6 +61,10 @@ module.exports=function createDocking(s,sound){
  function showFinale(at=s.clock-s.screenStart){
    if(s.mode!=='win'||!s.route.finale&&s.level!==9)return
    s.dock.finaleAt=at
+   if(s.cinema?.canEnd()){
+     s.resultDelay=at+s.cinema.end(at)
+     return
+   }
    s.resultDelay=at+(s.level===9?photos.finale.length*photos.span:s.route.finale.duration)
  }
  // 在插画中翻到下一句，只平移演出时间轴，通关耗时和奖励不再更新。
@@ -116,8 +121,8 @@ module.exports=function createDocking(s,sound){
    const d=s.dock,sub=s.level===2,t=s.clock-s.screenStart,prev=d.settled
    d.settled=t
    tickCall(t-prev)
-   if(s.level===9&&t<s.resultDelay&&prev<d.finaleAt+photos.span&&t>=d.finaleAt+photos.span)sound('shutter')
-   if(s.route.finale&&t<s.resultDelay)pierSound(prev-d.finaleAt,t-d.finaleAt)
+   if(!s.cinema?.clip&&s.level===9&&t<s.resultDelay&&prev<d.finaleAt+photos.span&&t>=d.finaleAt+photos.span)sound('shutter')
+   if(!s.cinema?.clip&&s.route.finale&&t<s.resultDelay)pierSound(prev-d.finaleAt,t-d.finaleAt)
    const k=clamp(t/.62),q=1-(1-k)**2
    s.p.x=s.berth.x+(s.goal.x-s.berth.x)*q
    s.p.y=s.berth.y+(s.goal.y-s.berth.y)*q

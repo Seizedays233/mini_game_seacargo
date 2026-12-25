@@ -31,6 +31,7 @@ const banter=[...volleys,...lightning,
   ['慢点儿，别磕着！','……谁让你过去了？'],
   ['哎哟！','……没暗吧？']
 ]
+require('./studio-copy').combat(4,lines,banter)
 function matches(id,b,s){
  if(b.phase===3&&id<boasting.length)return false
  if(id<volleys.length)return b.strike===1&&!b.flight

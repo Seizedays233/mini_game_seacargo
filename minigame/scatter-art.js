@@ -1,6 +1,6 @@
 'use strict'
 // 在枪口和各弹道的局部坐标中绘制。所有动画仅使用战斗帧的剩余寿命，
-// 不改变玩家、准星、碰撞体或随机数序列。一次齐射只产生十个效果对象。
+// 不改变玩家、准星、碰撞体或随机数序列。每次齐射生成枪口效果和每枚弹丸的尾迹。
 module.exports=function createScatterArt(c){
  const tau=2*Math.PI,white='#fffce1',ice='#beffff',gold='#ffc94a',fire='#ff713a'
  const clamp=x=>Math.max(0,Math.min(1,x))
@@ -82,7 +82,7 @@ module.exports=function createScatterArt(c){
    c.restore()
  }
  function pellet(f){
-   const t=f.max-f.life,i=f.i,seed=(i+4)*11,range=f.range
+   const t=f.max-f.life,i=f.i,seed=((i+21)%17)*11,range=f.range
    // 弹丸飞得越远，屏幕停留时间越长；准星两翼的弹道有少许速度差。
    const start=Math.min(32,range),v=2110-((seed*17)%310)
    const travel=(range-start)/v,d=t-travel
@@ -99,7 +99,7 @@ module.exports=function createScatterArt(c){
      drop(head,0,4.2,'#ab452d');drop(head,0,3.4,gold);drop(head+.65,-.35,2.15,white)
      arc(head,0,5.8,-.91,.91,ice,1.05)
    }
-   // 气泡生成在弹丸实际经过的位置，远端逐颗浮起，避免绘制九条持久直线。
+   // 气泡生成在弹丸实际经过的位置，远端逐颗浮起，避免绘制持久直线。
    const span=range-start
    for(let j=0;j<4;j++){
      const n=seed+j*31,x=start+span*(.08+.24*j+(n%13)/120)

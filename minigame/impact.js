@@ -1,8 +1,8 @@
 'use strict'
 // 同一目标独立记连击，按战斗帧倒计时。命中和暴击都不消耗首领的随机数。
 const comboWindow=1
-const {sonic}=require('./sonic')
-const shotDamage=[10,10,120,sonic.peak,7,14,24]
+const {weapons,plugins}=require('./studio-stats')
+const shotDamage=weapons.map(w=>w.damage)
 const weaponStats=['damage','rifle','pierce','sonic','scatter','charged','disc']
 const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
 function swimSpeed(level,boss=false){return level>=3&&!boss?100:96}
@@ -22,7 +22,7 @@ function createImpact(s,sound,effect){
  // 按命中目标和弹体所属武器分别留存取整余数。换枪后仍按在途子弹的原配置结算。
  function power(target,base,crit,k=0){
    const gear=s.gear
-   const boost=s.air<20&&gear.mods.includes('last')?1.2:1
+   const boost=s.air<plugins.lastAt&&gear.mods.includes('last')?1+plugins.last/100:1
    const rest=fractions[k]
    const raw=weaponDamage(gear,k,crit,base)*boost+(target[rest]||0)
    const value=Math.round(raw+1e-8)

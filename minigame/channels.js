@@ -71,8 +71,8 @@ function edge(a,b,r,kind){
 function project(e,x,y){return clamp((x-e.a.x)*e.ux+(y-e.a.y)*e.uy,0,e.len)}
 function pos(e,u,off=0){return {x:e.a.x+u*e.ux-off*e.uy,y:e.a.y+u*e.uy+off*e.ux}}
 function measure(path){let d=0;for(let i=1;i<path.length;i++)d+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);return d}
-function chart(s){
- const data=charts[s.level],nodes=[],edges=[],halls=[],main=[]
+function chart(s,data=charts[s.level]){
+ const nodes=[],edges=[],halls=[],main=[]
  const point=(x,y,d)=>({x:195+x,y:s.startY+y,d})
  for(const [x,y,r] of data.path){
    const a=nodes[nodes.length-1],b=point(x,y,0)
@@ -90,6 +90,7 @@ function chart(s){
      e.offset=route.len;route.len+=e.len
      // 乌贼所在段加宽，两端拦网与相邻水道保持原宽。
      if(guards.some(([d,type])=>type===4&&d>=e.offset&&d<route.len))e.r=108
+     if(points[n-1]?.[2]!=null)e.r=points[n-1][2]
      e[kind==='cut'?'cut':'branch']=route
      parts.push(e);edges.push(e)
    }

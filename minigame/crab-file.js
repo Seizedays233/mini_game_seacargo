@@ -80,6 +80,10 @@ const files={
    ]
  }
 }
+const notice={title:'辞退通知书',to:'蟹不让先生：',from:'青屿港港务局',lines:[
+ '因你拒绝一切人员及包裹入港，','本局决定解除你的门卫职务。','请于收到本通知后，立即放行','前来接替你的新门卫。'
+]}
+require('./studio-copy').bosses(files,notice,queen.file)
 // 遇见解锁小传和档案，击败解锁小传末尾的后记，拾取才解锁第三栏。
 function canRead(s){return !!s.crabMail}
 function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,collection}){
@@ -288,14 +292,14 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
      label(hint,195,y+169,15,ink,true)
      return
    }
-   label('辞退通知书',195,y+25,19,rust,true)
+   label(notice.title,195,y+25,19,rust,true)
    line(54,y+40,336,y+40,rust,1.4)
-   label('蟹不让先生：',55,y+56,14,ink,true,'left')
-   label('因你拒绝一切人员及包裹入港，',83,y+78,14,ink,false,'left')
-   label('本局决定解除你的门卫职务。',55,y+98,14,ink,false,'left')
-   label('请于收到本通知后，立即放行',83,y+120,14,ink,false,'left')
-   label('前来接替你的新门卫。',55,y+140,14,ink,false,'left')
-   label('青屿港港务局',277,y+174,14,ink,true,'right')
+   label(notice.to,55,y+56,14,ink,true,'left')
+   label(notice.lines[0],83,y+78,14,ink,false,'left')
+   label(notice.lines[1],55,y+98,14,ink,false,'left')
+   label(notice.lines[2],83,y+120,14,ink,false,'left')
+   label(notice.lines[3],55,y+140,14,ink,false,'left')
+   label(notice.from,277,y+174,14,ink,true,'right')
    seal(309,y+166)
  }
  function nightlight(y,opened,defeated){
@@ -340,7 +344,10 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
    box(216,y+10,42,20,6,'#0e3655','#72cefe')
    label('稀有',237,y+20,12,'#89d7ff',true)
    label('深渊灯母',337,y+20,12,'#a9cbde',true,'right')
-   queen.file.lamp.forEach((text,i)=>label(text,i===2?51:121,y+40+i*18,13,'#edfaff',false,'left'))
+   queen.file.lamp.forEach((text,i)=>{
+     const x=i===2?51:121
+     label(text,x,y+40+i*18,Math.min(13,13*(339-x)/measure(text,13)),'#edfaff',false,'left')
+   })
  }
  function keepsake(y,index,item,opened,defeated){
    if(!opened){
@@ -361,9 +368,14 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
    label(item.rarity,310,y+38,12,'#19596a',true)
    line(155,y+58,335,y+58,'#c5a677')
    // 图鉴的唱片插图占左栏，长句在窄栏内换行。藏品柜与分享卡仍按原行展示。
+   let extra=8-item.rows.length
    const rows=item.rows.flatMap(text=>{
      const split=text.indexOf('，')+1
-     return split&&measure(text,14)>203?[text.slice(0,split),text.slice(split)]:[text]
+     if(extra>0&&split>0&&split<text.length&&measure(text,14)>203){
+       extra--
+       return [text.slice(0,split),text.slice(split)]
+     }
+     return [text]
    })
    const step=Math.min(27,108/(rows.length-1))
    rows.forEach((text,j)=>{
@@ -399,4 +411,4 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
  }
  return {list,detail,reset,beginScroll,drag,scrollBy}
 }
-module.exports={createFile,canRead}
+module.exports={createFile,canRead,files,notice}

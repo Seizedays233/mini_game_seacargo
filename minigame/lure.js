@@ -3,7 +3,8 @@
 const {starScale}=require('./collection')
 function setup(s){
  const last=s.level===9
- const at=s.level===5?s.sea.at(4180):s.level===8?s.sea.at(1170):
+ const anchor=s.sea?.designAt||s.sea?.at
+ const at=s.level===5?anchor(4180):s.level===8?anchor(1170):
    last?{x:s.boss.cx,y:s.boss.cy+12}:null
  s.lure=at?{...at,final:last,stage:'idle',age:0}:null
 }

@@ -1,7 +1,7 @@
 'use strict'
 // 固定台词只排一次拍子。出字、声波和短音共用同一条时间线，暂停或跳句没有挂起的定时器。
 const phrases=new WeakMap()
-function score(line,actor,pace,offset=0,lead=0){
+function score(line,actor,pace,offset=0,lead=0,deadline=Infinity){
  if(phrases.get(line)?.actor===actor)return phrases.get(line)
  const rows=offset?line.slice(offset):line
  const text=rows.join(''),letters=[],beats=[]
@@ -37,6 +37,18 @@ function score(line,actor,pace,offset=0,lead=0){
    const tail=beats[beats.length-1]
    beats.push({at:tail.at+.21,key:tail.key})
  }
+ // 自定义对白比镜头长时只压缩出字节拍，不改变转场和快门时间。
+ const end=Math.max(letters[letters.length-1]||0,beats[beats.length-1]?.at||0)
+ if(end>deadline&&deadline>lead){
+   const ratio=(deadline-lead)/(end-lead)
+   for(let i=0;i<letters.length;i++)letters[i]=lead+(letters[i]-lead)*ratio
+   let keep=0
+   for(const beat of beats){
+     beat.at=lead+(beat.at-lead)*ratio
+     if(!keep||beat.at-beats[keep-1].at>=.095)beats[keep++]=beat
+   }
+   beats.length=keep
+ }
  const phrase={rows,actor,letters,beats,
    count(age){
      const n=letters.findIndex(at=>at>age+1e-8)
@@ -55,7 +67,8 @@ function score(line,actor,pace,offset=0,lead=0){
 }
 function intro(shot){
  const bo=shot.who==='阿波'
- return score(shot.lines,bo?'Bo':'Jiao',bo?12:10.8,0,shot.speechAt??.14)
+ const duration=shot.seconds||(shot.speechAt==null?4.75:3.5)
+ return score(shot.lines,bo?'Bo':'Jiao',bo?12:10.8,0,shot.speechAt??.14,duration-.3)
 }
 function radio(s){
  const d=s.dock,call=d.call
@@ -71,4 +84,4 @@ function boss(words,big,deep){
  if(deep===9)return score(words,'Echo',words[0].includes('！')?18:14)
  return score(words,big?'Queen':'Crab',big?17:19)
 }
-module.exports={radio,pier,boss,intro}
+module.exports={radio,pier,boss,intro,score}

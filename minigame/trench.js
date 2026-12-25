@@ -1,4 +1,5 @@
 'use strict'
+const currentScale=1-require('./studio-stats').plugins.current/100
 const {guardGun}=require('./arsenal')
 
 // 海沟沿废弃观测线一路下潜。水道坐标相对于各自起点，里程、供氧、拦网和雾区共用 channels 的中心线。
@@ -103,7 +104,7 @@ function hazards(s,dt,hurt,slide,sound){
    if(p.dash||Math.abs(across)>e.r)continue
    if(kind==='currents'){
      if(Math.abs(along)>118)continue
-     const speed=(s.gear.mods.includes('current')?.5:1)*(42+7*Math.sin(s.elapsed*3))*side*dt
+     const speed=(s.gear.mods.includes('current')?currentScale:1)*(42+7*Math.sin(s.elapsed*3))*side*dt
      slide(p,-e.uy*speed,e.ux*speed)
    }else if(zone.phase(s.elapsed)>=3&&Math.abs(along)<(kind==='vents'?33:18)){
      if(kind==='vents'&&across>=-e.r*.4)hurt(9)

@@ -1,5 +1,6 @@
 'use strict'
 const shop=require('./workshop')
+const reloadTime=require('./studio-stats').weapons[0].reload
 const arsenal=require('./arsenal')
 const crab=require('./crab'),queen=require('./queen')
 const {weaponStats,weaponDamage,swimSpeed}=require('./impact')
@@ -427,7 +428,7 @@ module.exports=function createLobby(c,s,ui,env){
    if(k>=0)return val(weaponDamage({[p.key]:factor},k))+' 点'
    if(p.key==='combo')return val(factor)+' 秒'
    if(p.key==='tank')return val(100*factor)+' 点'
-   if(p.key==='reload')return val(1.2*factor)+' 秒'
+   if(p.key==='reload')return val(reloadTime*factor)+' 秒'
    if(p.key==='speed')return val(swimSpeed(0)*factor/10)+' 米/秒'
    return percent((p.key==='armor'?-1:1)*n*p.step)
  }
@@ -571,7 +572,7 @@ module.exports=function createLobby(c,s,ui,env){
        equipment(p.key,x+20,v,32)
        label(p.name+'  Lv.'+plan.levels[i],x+40,v-7,12,white,true,'left')
        const f=loadout[p.key]
-       const stat=['暴伤加成 '+percent((f-1)*100),'连击 '+val(f)+' 秒','换弹 '+val(1.2*f)+' 秒','拾取范围 '+percent((f-1)*100)][j]
+       const stat=['暴伤加成 '+percent((f-1)*100),'连击 '+val(f)+' 秒','换弹 '+val(reloadTime*f)+' 秒','拾取范围 '+percent((f-1)*100)][j]
        label(stat,x+40,v+10,12,mint,true,'left')
      })
    }

@@ -3,15 +3,7 @@
 const {chargeTime}=require('./arsenal')
 
 // 按实际武器 ID 取固定初级参数，不经过玩家改装、暴击或插件计算。增援兵进一步减伤。
-const guns=[
- {range:215,v:170,r:4,damage:7,light:5,rest:1.60,shots:1},
- {range:225,v:195,r:4,damage:5,light:3,rest:2.10,shots:3},
- {range:250,v:230,r:5,damage:12,light:8,rest:2.45,shots:1},
- {range:220,v:155,r:7,damage:9,light:6,rest:2.80,shots:1},
- {range:190,v:165,r:3,damage:5,light:3,rest:2.55,shots:1},
- {range:245,v:245,r:6,damage:12,light:8,rest:2.20,shots:1,windup:.95},
- {range:156,v:185,r:7,damage:7,light:4,rest:3.10,shots:1}
-]
+const {guns}=require('./studio-stats')
 
 // 以敌人中心为起点，按弹丸实际半径测到第一处遮挡。穿甲弹也受地形限制。
 function clearLane(e,angle,r,limit,blocked){
@@ -30,9 +22,9 @@ function clearLane(e,angle,r,limit,blocked){
 function muzzle(e){return e.r+16}
 function fire(e,s,gun,sound,blocked){
  // 霰弹的每一条射线单独测距，外侧两颗会提前碰到弯道和掩体。
- const fan=e.gun===4?2:0
+ const fan=e.gun===4?(gun.pellets-1)/2:0
  for(let i=-fan;i<=fan;i++){
-   const a=e.angle+i*Math.PI/18
+   const a=fan?e.angle+i*gun.spread*Math.PI/180:e.angle
    const range=i?clearLane(e,a,gun.r,gun.range,blocked):e.lane
    if(!range)continue
    const b={x:e.x,y:e.y,a,gun:e.gun,r:gun.r,life:range/gun.v,v:gun.v,
@@ -46,7 +38,7 @@ function fire(e,s,gun,sound,blocked){
  sound(e.gun===3?'barrage':e.gun===4?'scatter':e.gun===5?'charged':e.gun===6?'disc':'sting')
  e.rounds--
  e.state=e.rounds?'burst':'rest'
- e.wait=e.rounds?.20:gun.rest+(e.reinforcement?1:0)
+ e.wait=e.rounds?gun.interval:gun.rest+(e.reinforcement?1:0)
 }
 
 module.exports=function armed(e,s,dt,{blocked,slide,sound}){

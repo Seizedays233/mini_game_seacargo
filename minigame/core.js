@@ -5,6 +5,7 @@ const deepBattle=require('./deep-battle')
 const lure=require('./lure')
 const {createImpact,shotDamage,swimSpeed}=require('./impact')
 const arsenal=require('./arsenal')
+const {weapons:wp,enemies:foes,plugins}=require('./studio-stats')
 const oxygen=require('./oxygen')
 const placePowder=require('./powder')
 const {createExplosives}=require('./explosives')
@@ -29,9 +30,9 @@ const dashRules={cost:3,duration:.22,grace:.12,cooldown:3,speed:500}
 function createDive(env){
   const W=390,endY=112,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),hypot=Math.hypot
   const {weapons,colors,salvage,sounds}=arsenal
-  const extraTips=['靠近再开火，九弹齐发','停火蓄力，满蓄 1.5 秒','横移引导环刃回击']
-  const keyTips=['按 R 换弹，打空自动装填','按住左键连射，每秒 12 发','按住左键连射，贯穿重甲','按住左键连射，爆心伤害最高',...extraTips]
-  const tips=['点换弹补满，打空自动装填','推住连射，每秒 12 发','推住连射，贯穿重甲和多个目标','推住连射，爆心伤害最高',...extraTips]
+  const extraTips=['靠近再开火，'+(wp[4].pellets===9?'九':wp[4].pellets)+'弹齐发','停火蓄力，满蓄 '+wp[5].chargeTime+' 秒','横移引导环刃回击']
+  const keyTips=['按 R 换弹，打空自动装填','按住左键连射，每秒 '+wp[1].rate+' 发','按住左键连射，贯穿重甲','按住左键连射，爆心伤害最高',...extraTips]
+  const tips=['点换弹补满，打空自动装填','推住连射，每秒 '+wp[1].rate+' 发','推住连射，贯穿重甲和多个目标','推住连射，爆心伤害最高',...extraTips]
   const account=profile(env),{save,load}=account
   const localDash={...dashRules,get cost(){return dashRules.cost/s.gear.tank}}
   const s={W,endY,fanStop,bulletRadius,account,readLayout:account.readLayout,saveLayout:account.saveLayout,bossRecords:account.records(),dashRules:localDash,keyboard:!!env.desktop,numbers:env.read('port-numbers')!=='off',sonic,weapons,colors,tips,routes,units,clock:0,sound:env.read('port-sound')!=='off',
@@ -45,6 +46,7 @@ function createDive(env){
   // 登录页也会读出上次的关卡，此时不应提前播放开场音乐。null 表示尚在登录。
   let inHarbor=env.lobby?null:false
   function music(){
+    if(s.cinema?.playing)return
     const deep=s.level>=5,ready=s.mode==='ready'
     // 暂停仍选中原曲，恢复时从原位置续播。万响的诱灯还不算正式开战。
     const opening=deep&&s.dock.photoIntro>=0&&(ready||s.mode==='pause'&&s.before==='ready')
@@ -135,6 +137,8 @@ function createDive(env){
     if(s.adBusy||!Number.isInteger(level)||level<0||level>s.unlocked)return
     const previewRun=!!(env.previewRun||env.explicitStage||env.bossPreview||env.dockPreview||env.tutorial)
     if(challenge&&(replay||previewRun||!workshop.cleared(s,level)))return false
+    const retryFilm=level===s.level&&(s.mode==='lost'||s.mode==='pause')
+    s.cinema?.stop()
     s.challenge=!!challenge;s.previewRun=previewRun;s.reserveUsed=false;s.earned=0
     arsenal.enter(s,level,replay)
     s.gear=workshop.loadout(s,challenge||replay||previewRun)
@@ -144,7 +148,7 @@ function createDive(env){
     const route=routes[level],startY=endY+route.length
     Object.assign(s,{gameVersion:version,runId:'',retries:0,dashes:0,criticals:0,damageDealt:0,bossDamage:0,shotCounts:[0,0,0,0],
       retriedBoss:false,breakTime:0,hitSound:0,critSound:0,hitNumbers:[],findLeft:0,findName:'',lesson:'',replay,catchup:level===0&&!replay&&s.guide&&s.taught<11,tipKey:'',tipLeft:0,mode:'ready',level,route,startY,best:s.bests[level],elapsed:0,approachTime:null,approachRevives:0,atBossGate:false,air:100,revives:0,protected:true,adBusy:false,adStatus:'',rewardType:env.reward?env.reward.type:'demo',darts:[],screenStart:s.clock,hits:0,kills:0,bonus:0,arrivalAir:0,
-      weapon:0,salvaged:0,ammo:[12,0,0,0],owned:[true,false,false,false],reload:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
+      weapon:0,salvaged:0,ammo:[wp[0].ammo,0,0,0],owned:[true,false,false,false],reload:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
       p:{x:195,y:startY,r:13,angle:-Math.PI/2,face:-Math.PI/2,inv:0,dash:0,boost:0,shield:0,deflect:0},goal:{x:195,y:endY},
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,noticeAction:'',seen:{},medals:[],record:false,
       timeLow:11,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
@@ -157,7 +161,7 @@ function createDive(env){
     const hunt=level===2&&!challenge&&!replay&&(!previewRun||env.previewRun)
     s.pluginToast=null;s.fanFocus=null
     s.gatePlugin=hunt&&!workshop.unlocked(s,0)
-    s.pluginPickup=hunt&&!workshop.unlocked(s,1)?s.sea.at(s.sea.data.pumps[0]-314):null
+    s.pluginPickup=hunt&&!workshop.unlocked(s,1)?(s.sea.designAt||s.sea.at)(s.sea.data.pumps[0]-314):null
     s.home.station=level;s.home.name=route.from
     s.goal.station=level+1;s.goal.name=route.to
     docking.reset()
@@ -191,6 +195,7 @@ function createDive(env){
     if(!challenge&&!level&&(!s.chosen&&!load('guide')&&!s.unlocked&&!replay||env.tutorial&&replay&&!s.chosen)){s.mode='intro';s.guideCheck=true}
     else if(!challenge&&!level&&(replay||s.guide&&!s.taught))lesson('move')
     if(!replay&&!challenge)save('last',s.level)
+    s.cinema?.prepare(retryFilm)
     return true
   }
   function canRetryBoss(){
@@ -250,6 +255,7 @@ function createDive(env){
     for(const [at,id] of rows[d.photoIntro].cues||[])if(at===0)sound(id)
   }
   function advanceRadio(skip=false){
+    if(s.cinema?.ready())return s.cinema.act(skip?'filmSkip':'filmNext')
     if(!awaitingRadio()||s.dock.arrival<1)return
     if(s.dock.photoIntro>=0)return advanceScene(skip)
     if(s.dock.call){docking.advanceCall();sound('click');return}
@@ -261,6 +267,7 @@ function createDive(env){
     s.mode='play';s.noticeTime=0;sound(s.boss?.state==='ambush'?'baitGlow':s.boss?.active?'bossCall':'start');music()
   }}
   function pause(quiet=false){
+    s.cinema?.pause()
     if(s.exploration)s.exploration.flush()
     account.flush()
     if(s.mode==='play'||s.mode==='ready'){s.before=s.mode;s.mode='pause';controlsOff();music();if(!quiet)sound('click')}
@@ -293,12 +300,12 @@ function createDive(env){
     if(step==='aim')s.p.angle=s.p.face=-Math.PI/2
   }
   function canReload(){
-    return s.weapon===0&&s.ammo[0]<12&&!s.reload&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
+    return s.weapon===0&&s.ammo[0]<s.capacity[0]&&!s.reload&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
   }
   function reloadGun(auto=false){
     if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'||s.weapon!==0||s.reload>0||s.ammo[0]===s.capacity[0])return false
     if(!auto&&!canReload())return false
-    s.reload=1.2*s.gear.reload;sound('load')
+    s.reload=wp[0].reload*s.gear.reload;sound('load')
     if(!auto&&s.lesson==='reload')lesson('loading')
     return true
   }
@@ -350,9 +357,9 @@ function createDive(env){
   // s.air 始终是百分比。受击、冲刺和自然耗氧统一折算，氧气囊每趟只能触发一次。
   function spendAir(points){
     s.air-=points/s.gear.tank
-    if(s.air<=10&&!s.reserveUsed&&s.gear.mods.includes('reserve')){
+    if(s.air<=plugins.reserveAt&&!s.reserveUsed&&s.gear.mods.includes('reserve')){
       s.reserveUsed=true
-      const gain=8/s.gear.tank
+      const gain=plugins.reserve/s.gear.tank
       s.air+=gain
       if(s.air>0){
         sound('oxygen');effect('pop',s.p.x,s.p.y,'#6efbf2',.5,55)
@@ -439,13 +446,16 @@ function createDive(env){
     }
     if(e.hp<=0){
       if(e.training&&(s.lesson||s.catchup)){
-        if(s.lesson||s.taught<4)lesson(s.reload>0||s.ammo[0]===12?'practice':'reload')
+        if(s.lesson||s.taught<4)lesson(s.reload>0||s.ammo[0]===s.capacity[0]?'practice':'reload')
         else if(s.taught<5)lesson('drop')
       }
       s.kills++
       // 只记录玩家直接击败或亲手引爆的敌人。与复活、结算和首领清场解耦。
       if(owner==='player'&&!e.training&&!s.replay&&!s.previewBoss&&!s.dockPreview&&account.defeatEnemy(e.type)){
         s.enemyCounts[e.type]++
+      }
+      for(const item of s.items)if(item.hidden&&item.trigger&&item.guardId===e.id){
+        item.hidden=false;notice(item.kind==='gun'?'武器箱已出现':'满氧瓶已出现',1.6)
       }
       if(e.group>=0&&!s.enemies.some(a=>a.hp>0&&a.group===e.group)){
         for(const item of s.items)if(item.hidden&&item.group===e.group){item.hidden=false;notice('前方发现满氧瓶',1.6)}
@@ -510,8 +520,8 @@ function createDive(env){
     if(s.lesson==='practice'&&s.ammo[0])lesson('reload')
     if(s.lesson==='burst'&&k===1)lesson('fight')
     const origin=id===4||id===6?0:10
-    const b={x:p.x+Math.cos(a)*origin,y:p.y+Math.sin(a)*origin,r:[4,4,6,8,1,5,7][id],k:id,a,v:[515,630,765,415,720,715,400][id],
-      distance:0,len:[340,395,495,245,260,425,156][id],hit:[]}
+    const b={x:p.x+Math.cos(a)*origin,y:p.y+Math.sin(a)*origin,r:[4,4,6,8,1,5,7][id],k:id,a,v:wp[id].v,
+      distance:0,len:wp[id].range,hit:[]}
     if(id===5){b.charge=s.charge;s.charge=0}
     if(id===6)b.back=false
     s.shots.push(b)
@@ -528,14 +538,15 @@ function createDive(env){
     for(const m of s.pumps)if(!m.rest&&hypot(m.x-b.x,m.y-b.y)<m.r+b.r){stopPump(m);return true}
     return false
   }
-  // 九条弹道分别检验遮挡；以目标为单位结算一次连击、暴击和受击反馈。
+  // 各弹道分别检验遮挡；以目标为单位结算一次连击、暴击和受击反馈。
   function scatter(b){
     const hits=new Map(),targets=s.enemies.filter(e=>e.hp>0&&visible(e))
-    // 九发仍在同一帧结算。喷流与尾迹只读取本次射击的起点和真实截停位置。
+    // 整轮弹丸在同一帧结算。喷流与尾迹只读取本次射击的起点和真实截停位置。
     effect('scatterBurst',b.x,b.y,colors[4],.32,0,{a:b.a})
     if(s.boss?.active)targets.push(s.boss)
-    for(let i=-4;i<=4;i++){
-      const a=b.a+i*Math.PI/30,ux=Math.cos(a),uy=Math.sin(a),pellet={...b,a}
+    const fan=(wp[4].pellets-1)/2
+    for(let i=-fan;i<=fan;i++){
+      const a=b.a+i*wp[4].spread*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a),pellet={...b,a}
       let stop=''
       for(let d=5;d<=b.len;d+=5){
         pellet.x=b.x+ux*d;pellet.y=b.y+uy*d
@@ -564,7 +575,7 @@ function createDive(env){
     for(const b of s.shots){
       if(b.k===4){scatter(b);if(!encounter.canFight())return;continue}
       const disc=b.k===6,pierces=disc||b.k===2
-      const n=b.k===5?shotDamage[5]+84*b.charge/arsenal.chargeTime:disc&&b.back?36:shotDamage[b.k]
+      const n=b.k===5?shotDamage[5]+wp[5].bonus*b.charge/arsenal.chargeTime:disc&&b.back?wp[6].back:shotDamage[b.k]
       const j=disc?Math.min(b.v*dt,b.len-b.distance):b.v*dt,x=b.x,y=b.y
       if(disc&&b.back){
         if(hypot(s.p.x-x,s.p.y-y)<=j+4){b.done=true;continue}
@@ -652,17 +663,17 @@ function createDive(env){
   function dartStep(dt){
     for(const b of s.darts){
       if(b.gun!=null){enemyShot(b,dt);continue}
-      const speed=b.heat?deepBattle.clam.speed:b.burst?200:178
+      const unit=foes[b.heat?6:b.burst?4:2],speed=unit.v
       b.x+=Math.cos(b.a)*dt*speed;b.y+=Math.sin(b.a)*dt*speed;b.life-=dt
       if(!visible(b)){b.life=0;continue}
       if(blocked(b)||b.life>0&&powder.strike(b,'enemy'))b.life=0
-      if(b.life>0&&hypot(b.x-s.p.x,b.y-s.p.y)<b.r+bulletRadius){hurt(b.burst?8:10);b.life=0}
+      if(b.life>0&&hypot(b.x-s.p.x,b.y-s.p.y)<b.r+bulletRadius){hurt(unit.projectile);b.life=0}
       if(b.heat&&b.life<=0)effect('pop',b.x,b.y,'#ffad60',.16,10)
       else if(!b.burst&&b.life<=0)effect('venomHit',b.x,b.y,'#ff66bf',.21,16,{a:b.a})
     }
     s.darts=s.darts.filter(b=>b.life>0)
   }
-  // 六发按出手时的玩家位置左右甩射，出膛后方向固定。末发到下一轮首发间隔一秒。
+  // 六发按出手时的玩家位置左右甩射，出膛后方向固定。末发后按整轮冷却计时。
   const squidArc=[0,-.085,-.16,0,.085,.16]
   function squidStep(e,dist,dx,dy){
     if(e.wait>1e-8)return
@@ -680,7 +691,7 @@ function createDive(env){
     e.angle=aim+squidArc[squidArc.length-e.rounds]
     s.darts.push({x:e.x,y:e.y,a:e.angle,r:5,life:1.5,burst:true,inCut:e.inCut})
     sound('sting');e.rounds--
-    e.state=e.rounds?'burst':'rest';e.wait=e.rounds?.1:1
+    e.state=e.rounds?'burst':'rest';e.wait=e.rounds?foes[4].interval:foes[4].cool
   }
   const hostileActions={blocked,slide,sound,hurt,powder}
   function enemyStep(e,dt){
@@ -701,7 +712,7 @@ function createDive(env){
       if(e.state==='burst'||e.state==='charge'){e.state='patrol';e.rounds=0}
       return
     }
-    const range=e.type===2,fast=e.type===3
+    const range=e.type===2,fast=e.type===3,unit=foes[e.type]
     let dist=hypot(dx,dy)
     e.wait-=dt;e.phase+=dt
     if(e.type>=5&&e.gun==null)return deepBattle.enemy(e,s,dt,hostileActions,dx,dy,dist)
@@ -717,23 +728,23 @@ function createDive(env){
       }
       if(sight&&range){
         s.darts.push({x:e.x,y:e.y,a:e.angle,r:6,life:2.24,inCut:e.inCut})
-        e.state='rest';e.wait=.85;e.fireFlash=.16;sound('sting')
+        e.state='rest';e.wait=unit.cool;e.fireFlash=.16;sound('sting')
       }else if(sight&&dist<(fast?178:156)){
         e.state='rush';e.wait=(fast?.46:.61)-dt
         if(s.attackDelay<=0){sound('attack');s.attackDelay=.19}
       }else{
         const tx=sight?p.x:e.ox+Math.sin(e.phase*1.55+e.id)*(range?19:33),ty=sight?p.y:e.oy
-        const sx=tx-e.x,sy=ty-e.y,l=Math.max(1,hypot(sx,sy)),v=(sight?(fast?108:e.elite?34:49):25)*dt
+        const sx=tx-e.x,sy=ty-e.y,l=Math.max(1,hypot(sx,sy)),v=(sight?unit.speed:25)*dt
         slide(e,sx/l*v,sy/l*v)
       }
     }
     if(e.state==='rush'){
-      const v=fast?410:e.elite?205:235
-      if(slide(e,v*Math.cos(e.angle)*dt,v*Math.sin(e.angle)*dt)||powder.strike(e,'enemy')||e.wait<=0){e.state='rest';e.wait=fast?.72:1.22}
+      const v=unit.rush
+      if(slide(e,v*Math.cos(e.angle)*dt,v*Math.sin(e.angle)*dt)||powder.strike(e,'enemy')||e.wait<=0){e.state='rest';e.wait=unit.cool}
       dist=hypot(p.x-e.x,p.y-e.y)
     }
     if(dist<p.r+e.r){
-      if(!hurt(e.elite?14:fast?10:8)||e.type===4)return
+      if(!hurt(unit.touch??8)||e.type===4)return
       e.state='rest';e.wait=1.55;e.rounds=0
       const away=Math.atan2(e.y-p.y,e.x-p.x)
       for(let j=0;j<13;j++)if(slide(e,Math.cos(away)*3.5,Math.sin(away)*3.5))break
@@ -900,9 +911,9 @@ function createDive(env){
     if(s.lesson==='move'&&run>=240)lesson('aim')
     if(s.lesson==='drop'&&run>=407)p.y=s.startY-407
     if(s.lesson==='approach'&&run>=654)lesson('dash')
-    if(s.lesson==='cache'&&run>=1008)p.y=s.startY-1008
+    if(s.lesson==='cache')p.y=Math.max(p.y,s.items.find(t=>t.kind==='gun')?.y??s.startY-1008)
     if(s.lesson==='fight'&&run>=1680)lesson(s.tanks?'exit':'tank')
-    if(s.lesson==='tank'&&run>=1900)p.y=s.startY-1900
+    if(s.lesson==='tank')p.y=Math.max(p.y,s.items.find(t=>t.kind==='tank')?.y??s.startY-1900)
   }
   const dashHint=()=>(s.keyboard?'按空格':'点')+'冲刺破网，冲刺期间无敌，不会受伤'
   const keyboardGuide={
@@ -983,6 +994,7 @@ function createDive(env){
     return h
   }
   function tick(dt){
+    if(s.cinema?.step(dt))return
     s.clock+=dt
     if(s.mode==='transit'){
       docking.transit(dt)
@@ -1032,7 +1044,7 @@ function createDive(env){
     const shifting=boss&&boss.state==='shift'
     if(boss&&boss.active){
       if(!encounter.step(dt)){
-        if(boss.state==='dead'&&s.route.finale){controlsOff();docking.openCall('gate')}
+        if(boss.state==='dead'&&s.route.finale&&!s.cinema?.canEnd()&&!s.challenge){controlsOff();docking.openCall('gate')}
         return
       }
       if(s.air<=0){finish(false);return}
@@ -1051,13 +1063,13 @@ function createDive(env){
       s.charge+=dt
       if(s.charge>=arsenal.chargeTime-1e-9)s.charge=arsenal.chargeTime
     }
-    if(s.reload>0){s.reload=Math.max(0,s.reload-dt-1e-10);if(s.reload===0){s.ammo[0]=12;sound('ready');if(s.lesson==='loading')lesson('drop')}}
+    if(s.reload>0){s.reload=Math.max(0,s.reload-dt-1e-10);if(s.reload===0){s.ammo[0]=s.capacity[0];sound('ready');if(s.lesson==='loading')lesson('drop')}}
     for(const m of s.pumps){
       m.rest=Math.max(0,m.rest-dt)
       if(m.rest)continue
       m.phase+=dt
       if(!p.dash&&current(m)){
-        const d=-dt*(m.force+7*Math.sin(m.phase*4))*(s.gear.mods.includes('current')?.5:1)
+        const d=-dt*(m.force+7*Math.sin(m.phase*4))*(s.gear.mods.includes('current')?1-plugins.current/100:1)
         slide(p,d*m.axis.ux,d*m.axis.uy)
       }
     }

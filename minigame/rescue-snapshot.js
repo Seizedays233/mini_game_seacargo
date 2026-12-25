@@ -13,7 +13,9 @@ const crab=require('./crab'),queen=require('./queen')
 const oxygen=require('./oxygen')
 const {validId,validGear}=require('./clear-record')
 const arsenal=require('./arsenal')
+const {weapons:wp,guns:guardGuns}=require('./studio-stats')
 
+const {revision:mapRevision}=require('./studio-map')
 const version=4
 const counters=['hits','kills','nets','salvaged','bubbles','tanks','fired']
 const fields=[...counters,'elapsed','atBossGate','approachTime','approachRevives','bonus','lookX','lookY','reload','weapon','owned','ammo','cd',
@@ -30,7 +32,7 @@ function capture(s){
  const boss=s.boss?{...s.boss}:null
  if(boss)delete boss.route
  const snap={
-   v:version,gear:s.gear,guns:s.guns,charge:s.charge,reserveUsed:s.reserveUsed,level:s.level,replay:s.replay,revives:s.revives,length:s.route.length,
+   v:version,mapRevision:mapRevision(s.level),gear:s.gear,guns:s.guns,charge:s.charge,reserveUsed:s.reserveUsed,level:s.level,replay:s.replay,revives:s.revives,length:s.route.length,
    run:select(s,fields),metrics:select(s,['runId','retries','dashes','criticals','damageDealt','bossDamage','shotCounts']),
    player:select(s.p,['x','y','angle','face']),boss,lure:lure.saved(s),
    walls:s.walls.map(w=>!!w.gone),pumps:s.pumps.map(m=>[m.rest,m.phase]),
@@ -61,8 +63,8 @@ const shot=b=>point(b)&&int(b.k,6)&&(b.k!==5||num(b.charge,0,arsenal.chargeTime)
 const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
 const fraction=a=>fractions.every(k=>a[k]===undefined||num(a[k],-.500001,.500001))
 const enemy=a=>point(a)&&fraction(a)&&int(a.id)&&int(a.type,units.length-1)&&num(a.hp,1,a.max)&&
-  num(a.max,1,units[a.type][1])&&a.r===units[a.type][2]&&num(a.phase)&&num(a.angle,-10,10)&&
-  (['patrol','burst','rush','rest'].includes(a.state)||a.gun===5&&a.state==='charge'&&num(a.lane,1,245)&&num(a.wait,0,1)||a.type===6&&a.state==='spit'||a.state&&a.state===({5:'flank',6:'inhale',7:'pull',9:'echo'})[a.type])&&
+  num(a.max,1,a.training&&a.type===0?20:units[a.type][1])&&a.r===units[a.type][2]&&num(a.phase)&&num(a.angle,-10,10)&&
+  (['patrol','burst','rush','rest'].includes(a.state)||a.gun===5&&a.state==='charge'&&num(a.lane,1,guardGuns[5].range)&&num(a.wait,0,guardGuns[5].windup)||a.type===6&&a.state==='spit'||a.state&&a.state===({5:'flank',6:'inhale',7:'pull',9:'echo'})[a.type])&&
   (a.gun==null||int(a.gun,6))&&(a.wire==null||a.type===7&&tuple(a.wire,2,x=>num(x,-50000,50000))&&
     a.wire[0]<=a.wire[1]&&a.wire[1]-a.wire[0]<=240)
 function loot(a){
@@ -71,7 +73,7 @@ function loot(a){
  if(a.kind!=='bubble'||a.dropped||a.reinforcement!==undefined&&!bit(a.reinforcement))return false
  const n=oxygen.amount(a)
  return (a.amount===undefined||Number.isInteger(a.amount))&&
-   (a.reinforcement?num(n,oxygen.guardMin,oxygen.guardMax):num(n,oxygen.min,oxygen.max+1))
+   (a.reinforcement?num(n,oxygen.guardMin,oxygen.guardMax):n===5||num(n,oxygen.min,oxygen.max+1))
 }
 function validBarrels(a,base){
  // 初版快照只兼容未增加爆炸桶的关卡，防止丢失状态后把炸毁的桶重新放回场景。
@@ -165,7 +167,7 @@ function validBoss(b,base){
  if(!base)return b===null
  if(!point(b)||!fraction(b)||!bit(b.active)||b.big!==base.big||b.max!==base.max||b.cx!==base.cx||b.cy!==base.cy||
    b.dir!==base.dir||b.r!==base.r||b.halfX!==base.halfX||b.halfY!==base.halfY||!num(b.time)||
-   !int(b.serial)||!num(b.clock)||!num(b.spawn,0,5)||!num(b.prep,0,1)||!num(b.hp,0,base.max)||!int(b.phase,b.big?3:2)||!b.phase)return false
+   !int(b.serial)||!num(b.clock)||!num(b.spawn,0,10)||!num(b.prep,0,1)||!num(b.hp,0,base.max)||!int(b.phase,b.big?3:2)||!b.phase)return false
  if(b.state==='ambush'){
    if(!b.active||b.deep!==9||b.hp!==b.max||b.phase!==1||b.cast||b.time!==0)return false
  }else if(b.active?!['fight','shift'].includes(b.state):!['waiting','dead'].includes(b.state))return false
@@ -217,7 +219,7 @@ function valid(s,a){
 }
 function check(s,a){
  if(!a||a.challenge||a.v!==version&&('gear' in a||'reserveUsed' in a)||![1,2,version].includes(a.v)||a.v===version&&(!validGear(a.gear,false)||!bit(a.reserveUsed))||!int(a.level,s.unlocked)||a.level>=s.routes.length||!bit(a.replay)||
-   !int(a.revives,1)||s.routes[a.level].length!==a.length||!point(a.player)||
+   !int(a.revives,1)||s.routes[a.level].length!==a.length||a.mapRevision!==mapRevision(a.level)||!point(a.player)||
    !num(a.player.angle,-10,10)||!num(a.player.face,-10,10))return false
  try{if(JSON.stringify(a).length>256*1024)return false}catch(_){return false}
  const g=a.run
@@ -227,10 +229,10 @@ function check(s,a){
  const m=a.metrics
  if(m&&(!validId(m.runId)||!['retries','dashes','criticals','damageDealt','bossDamage'].every(k=>int(m[k]))||
    m.bossDamage>m.damageDealt||!tuple(m.shotCounts,4,n=>int(n))||m.shotCounts.reduce((n,v)=>n+v,0)>g?.fired))return false
- if(!g||!int(g.weapon,3)||!num(g.elapsed)||!num(g.bonus)||!num(g.reload,0,1.2)||
+ if(!g||!int(g.weapon,3)||!num(g.elapsed)||!num(g.bonus)||!num(g.reload,0,wp[0].reload)||
    !num(g.attackDelay,0,1)||!Number.isInteger(g.lastGun)||!num(g.lastGun,-1,3)||!num(g.lookX,-1,1)||!num(g.lookY,-1,1)||!counters.every(k=>int(g[k]))||
    !tuple(g.ammo,4,(n,i)=>int(n,arsenal.capacity[guns[i]]))||!tuple(g.owned,4,bit)||!g.owned[g.weapon]||
-   !tuple(g.cd,4,n=>num(n,0,1))||!list(g.shots,64,b=>shot(b)&&guns.includes(b.k))||
+   !tuple(g.cd,4,(n,i)=>num(n,0,Math.max(1,arsenal.cadence[guns[i]])))||!list(g.shots,64,b=>shot(b)&&guns.includes(b.k))||
    !list(g.darts,128,b=>point(b)&&(b.gun==null||int(b.gun,6))&&
      (b.gun!==5||num(b.charge,0,arsenal.chargeTime))&&(b.gun!==6||point(b.origin)&&bit(b.hit)&&bit(b.back)))||
    !list(g.enemies,512,enemy)||!list(a.outside,512,enemy)||!list(a.loot,512,loot)||!list(a.inside,64,loot))return false

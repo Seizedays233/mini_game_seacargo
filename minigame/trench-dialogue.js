@@ -64,6 +64,12 @@ const banter={
    business:['买卖不好做啊。']
  }
 }
+for(const id of [7,9]){
+ const [enter,phase2,third]=lines[id],defeat=lines[id][lines[id].length-1]
+ const fixed=id===7?{enter,phase2,defeat}:{enter,phase2,phase3:third,defeat}
+ require('./studio-copy').combat(id,fixed,banter[id])
+ lines[id]=Object.values(fixed)
+}
 const fixedSpan=3.4,span=2.55
 const phaseStart=b=>b.phaseAt||b.rageAt||0
 function reset(b){

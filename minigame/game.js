@@ -3,6 +3,7 @@
 const createPort=require('./port')
 const canvas=wx.createCanvas()
 let track=null,musicName='tide',hidden=false,unlocked=false,wantMusic=false,playing=false
+let musicOffset=0,musicVolume=1
 const effects=new Map(),recent={}
 function channel(k,loop=false){
  if(!wx.createInnerAudioContext)return null
@@ -10,17 +11,23 @@ function channel(k,loop=false){
  try{
    try{a=loop?wx.createInnerAudioContext():wx.createInnerAudioContext({useWebAudioImplement:true})}
    catch(e){a=wx.createInnerAudioContext()}
+   if(loop&&musicOffset>0)a.startTime=musicOffset
    a.loop=loop;a.src='audio/'+k+(loop?'.mp3':'.wav');return a
  }catch(e){if(a&&a.destroy)a.destroy();return null}
 }
-function music(enabled,trackName=musicName){
+function music(enabled,trackName=musicName,cue){
  wantMusic=enabled
- if(trackName!==musicName){
+ if(trackName!==musicName||cue?.offset!=null){
+   musicOffset=cue?.offset??0;musicVolume=cue?.volume??1
    const old=track
    musicName=trackName;track=null;playing=false
    if(old){try{old.stop()}catch(e){}try{old.destroy()}catch(e){}}
  }
  try{
+   if(cue&&musicVolume!==cue.volume){
+     musicVolume=cue.volume
+     if(track)track.volume=musicVolume
+   }
    if(!enabled||hidden||(!unlocked&&musicName!=='harbor')){
      if(track&&playing)track.pause()
      playing=false
@@ -37,17 +44,17 @@ function music(enabled,trackName=musicName){
          try{next.destroy()}catch(e){}
        })
      }
-     if(track){playing=true;track.play()}
+     if(track){track.volume=musicVolume;playing=true;track.play()}
    }
  }catch(e){playing=false}
 }
-function sound(k){
+function sound(k,cue){
  if(hidden||!unlocked)return
  try{
    const now=Date.now()
    if(now-recent[k]<(k==='attack'||k==='hurt'||k==='barrage'?135:35))return
    recent[k]=now
-   if(['lose','clear','horn'].includes(k)&&track&&!playing)track.stop()
+   if(!cue&&['lose','clear','horn'].includes(k)&&track&&!playing)track.stop()
    let a=effects.get(k)
    if(a){effects.delete(k);a.stop()}
    else {
@@ -57,7 +64,13 @@ function sound(k){
      }
      a=channel(k)
    }
-   if(a){effects.set(k,a);a.play()}
+   if(a){
+     effects.set(k,a)
+     a.volume=cue?.volume??1
+     // 复用短音时也要恢复原速，避免过场里的慢放影响下一关。
+     try{if('playbackRate' in a)a.playbackRate=cue?.pitch??1}catch(e){}
+     a.play()
+   }
  }catch(e){}
 }
 const input=require('./wechat-input').createInput(wx,()=>{

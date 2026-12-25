@@ -50,6 +50,9 @@ async function main(){
        draw()
      },seconds)
      const radio=async()=>{
+       if(await p.evaluate(()=>inspectLobby.clickable().some(b=>b.id==='filmSkip'))){
+         await click('filmSkip');return
+       }
        for(let j=0;j<2;j++){
          const r=await canvas.boundingBox()
          const x=r.x+r.width*.5,y=r.y+r.height*.33

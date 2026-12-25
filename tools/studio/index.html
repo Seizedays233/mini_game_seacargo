@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深海投递员 · 创作台</title><link rel="icon" href="/diver.jpg"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/diver.jpg" alt=""><div><b>深海投递员</b><small>关卡创作台</small></div></div>
+  <nav id="nav"></nav>
+  <div class="actions">
+   <button class="quiet save" data-act="save" id="saved" title="立即保存草稿 Ctrl + S">读取中</button>
+   <button id="history" data-act="history" title="版本记录与回滚"></button>
+   <button id="sync" data-act="sync" class="primary"></button>
+  </div>
+</header>
+<main>
+  <aside id="rail"></aside>
+  <section id="center">
+    <div id="bar"></div>
+    <div id="work">
+     <div id="ocean">
+       <canvas id="chart" tabindex="0" aria-label="地图画布，可拖动节点和物件，滚轮缩放"></canvas>
+       <div id="legend"></div>
+       <div id="zoom"></div>
+       <div id="coords"></div>
+       <div id="placement" hidden></div>
+       <div id="warning" hidden></div>
+     </div>
+     <div id="shelf"></div>
+    </div>
+    <div id="form" hidden></div>
+  </section>
+  <aside id="inspector"></aside>
+</main>
+<footer id="foot"></footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="dialog"></dialog>
+<script type="module" src="/app.js"></script></body></html>

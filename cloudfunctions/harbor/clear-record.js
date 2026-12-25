@@ -1,5 +1,6 @@
 'use strict'
 // 逐局记录与通用存档分开。此文件也打进云函数，旧规则有未上传记录时须保留校验分支。
+const {gearSteps,bosses}=require('./studio-stats')
 const legacyRules='chapter1-140-v1',sharedWeaponRules='chapter1-140-v2',oldRules='chapter1-140-v3',rules='photo-v4'
 const goals=[45,54,126,120,140,72,90,150,110,158],totals=[1,2,4,3,3,1,1,2,2,3]
 // 每关新添动态收藏后更新本关的结算规则，旧版离线局保留原来的收藏总数。
@@ -8,6 +9,11 @@ const extraRules={8:'trench-trophy-v4',9:'star-scale-v4',10:'trench-trophy-v4'}
 const sharedLimits={damage:[1,1.15],tank:[1,1.1],drain:[.95,1],critical:[1,1.2],combo:[1,1.3],reload:[.8,1],magnet:[1,1.3],bubble:[1,1.1]}
 const original={...sharedLimits,rifle:[1,1.15],pierce:[1,1.15],sonic:[1,1.15],speed:[1,1.1],armor:[.9,1]}
 const limits={...original,scatter:[1,1.15],charged:[1,1.15],disc:[1,1.15]}
+// 保留旧记录合法区间。新配装如有提高，只放到本版五级装备能达到的数值。
+for(const [key,step] of Object.entries(gearSteps)){
+ const [lo,hi]=limits[key],end=(100+5*step)/100
+ limits[key]=[Math.min(lo,end),Math.max(hi,end)]
+}
 const originalAttributes=Object.keys(original)
 const sharedAttributes=Object.keys(sharedLimits),currentAttributes=Object.keys(limits)
 function validGear(gear,standard,shared=false,photo=gear?.scatter!==undefined){
@@ -17,7 +23,7 @@ function validGear(gear,standard,shared=false,photo=gear?.scatter!==undefined){
  if(!Array.isArray(mods)||mods.length>(standard?0:2)||new Set(mods).size!==mods.length||
     !mods.every(id=>['reserve','current','last'].includes(id)))return false
  return attributes.every(k=>{
-   const n=gear[k],[min,max]=limits[k]
+   const n=gear[k],[min,max]=(shared?sharedLimits:photo?limits:original)[k]
    return standard?n===1:Number.isFinite(n)&&n>=min-1e-9&&n<=max+1e-9
  })
 }
@@ -82,7 +88,7 @@ function validRun(r){
 function challengeEligible(r){
  return gearRules(r)&&r.mode==='challenge'&&r.preview===false&&validGear(r.gear,true,r.v===2)&&
    r.revives===0&&r.retries===0&&r.untrackedShots===0&&
-   r.bossDamage===(r.stage===3?2500:r.stage===5?3300:r.stage===8?2800:r.stage===10?3900:0)
+   r.bossDamage===(bosses[r.stage-1]?.hp||0)
 }
 const best=(old,time)=>old&&time?Math.min(old,time):old||time||0
 function addRun(stats,r){

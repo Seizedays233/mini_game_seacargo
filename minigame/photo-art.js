@@ -144,7 +144,7 @@ function slide(c,H,top,bottom,ui,i,age,t){
  box(294,top+16,75,35,17,'#082438','#537c8b',1)
  label('跳过  ›',331,top+34,13,ivory,true)
  register('skipFinale',283,top+7,98,54)
- label(caption,195,top+80,21,ivory,true)
+ label(caption,195,top+80,Math.min(21,363/caption.length),ivory,true)
  c.save();c.translate(195,mid+Math.sin(t*1.7)*3);c.scale(z,z)
  for(const a of [-1,1])for(const b of [-1,1])path(c,[a*145,b*117,a*145,b*139,a*123,b*139],'#93e5dd92',2)
  c.save();c.scale(.95+.05*Math.min(1,age*3),.95+.05*Math.min(1,age*3))

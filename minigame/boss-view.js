@@ -294,11 +294,11 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    for(const u of b.bolts)missile(u,t,tint)
  }
  // 换行按台词停顿安排。使用战斗时钟，暂停后不会漏过下一句。
- const {lines,spans}=crab
+ const {words,spans}=crab
  const cues={
-   enter:{words:[lines.enter.slice(0,3),lines.enter.slice(3)],span:spans.enter,edge:'#ffb336',paper:'#ffe7a2',accent:'#ae4111'},
-   rage:{words:[lines.rage.slice(0,8),lines.rage.slice(8)],span:spans.rage,edge:'#ff643c',paper:'#ffd1af',accent:'#ac241d'},
-   defeat:{words:[lines.defeat.slice(0,7),lines.defeat.slice(7)],edge:'#46cbbf',paper:'#c0f7ef',accent:'#13526a'}
+   enter:{words:words.enter,span:spans.enter,edge:'#ffb336',paper:'#ffe7a2',accent:'#ae4111'},
+   rage:{words:words.rage,span:spans.rage,edge:'#ff643c',paper:'#ffd1af',accent:'#ac241d'},
+   defeat:{words:words.defeat,edge:'#46cbbf',paper:'#c0f7ef',accent:'#13526a'}
  }
  const banter=crab.banter.map(words=>({words,span:spans.banter,edge:'#ffbf52',paper:'#fff0bf',accent:'#a34010'}))
  const calm={edge:'#73e7f2',paper:'#c4efff',accent:'#184a82'}
@@ -373,7 +373,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const below=y+65*zoom+8+Math.sin(age*4)
    // 矮屏通常排一行。邮差游到灯母背后时改用侧边两行，留出中间的闪避空间。
    const behind=playerY>Math.min(playBottom-52,below)-32&&playerY<below+78
-   const single=zoom<.92&&!behind,h=single?27:46
+   const single=cue.words.length===1||zoom<.92&&!behind,h=single?27:46
    const words=single?[cue.words.join('')]:cue.words
    const longest=Math.max(...words.map(a=>a.length))
    const size=single?13:behind?Math.min(14.5,128/longest):14.5,w=longest*size+26
@@ -408,7 +408,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const age=cueAge(b,cue)
    const lip=top+122,tip=y-(rage?49:44)*zoom
    // 给蟹冠上方的两发伤害留出整列。按战场高度决定是否收为一行，开火时气泡不跳动。
-   const showHits=s.numbers&&!dying,single=showHits&&playBottom-top<621
+   const showHits=s.numbers&&!dying,single=cue.words.length===1||showHits&&playBottom-top<621
    const compact=zoom<.84,h=single?26:compact?46:54,size=single?13:compact?14:15
    const words=single?cue.words.join(''):''
    const w=single?words.length*size+24:Math.max(cue.words[0].length,cue.words[1].length)*size+28

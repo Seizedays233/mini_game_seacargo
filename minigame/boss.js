@@ -1,5 +1,6 @@
 'use strict'
 const {guardGun}=require('./arsenal')
+const {bosses:tuning}=require('./studio-stats')
 const crab=require('./crab')
 const queen=require('./queen')
 const deep=require('./deep-battle')
@@ -52,7 +53,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function setup(){
    const spec=deep.bosses[s.level],big=s.level===4||s.level===9
    if(!spec&&!big&&s.level!==2){s.boss=null;return}
-   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=spec?spec.max:big?3300:2500
+   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=tuning[s.level].hp
    s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:spec?spec.r:big?68:39,
      name:spec?spec.name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
      progress:0,time:0,clock:0,flash:0,strike:0,bolts:[],hazards:[],clawTargets:[],laneTargets:[],serial:0,spawn:1.45,recent:[],
@@ -113,7 +114,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    const b=s.boss
    if(!b||!b.active||!canFight()||n<=0)return 0
    if(b.deep)n=deep.hit(b,n,sound,shot,zone)
-   const floor=b.max*(b.big?(b.deep?[0,.65,.30,0]:[0,.6,.2,0])[b.phase]:b.phase===1?.4:0)
+   const floor=Math.round(b.max*(b.big?(b.deep?[0,.65,.30,0]:[0,.6,.2,0])[b.phase]:b.phase===1?.4:0))
    const before=b.hp
    b.hp=Math.max(floor,b.hp-n)
    const dealt=before-b.hp
@@ -267,6 +268,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.volley={n,count,gap,spin,spread,ring:!spread,i:0,angle:Math.atan2(p.y-b.y,p.x-b.x)}
    burst(b)
  }
+ function strike(b,n){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase])))}
  function damage(b){return b.big?[0,8,11,14][b.phase]:b.phase===2?10:7}
  function bolt(b,a,speed){
    const vx=Math.cos(a),vy=Math.sin(a)
@@ -291,7 +293,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      const p=s.p
      if(h.kind==='lane'?Math.abs(p.x-h.x)<h.w/2+p.r:dist(h,p)<h.r+p.r){
        if(h.kind==='lane')inBeam=true
-       hurt(damage(b)+3)
+       strike(b,damage(b)+3)
      }
      if(!b.big&&b.phase===2&&b.move==='double'){
        // 两处重击各向外震出六枚碎片，彼此错开半个扇区。
@@ -364,7 +366,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    if(b.spawn>1&&b.spawn-dt<=1)b.side=s.p.x>b.cx?-1:1
    if((b.spawn-=dt)<=0){
      spawn(b)
-     b.spawn=b.big?[0,3.9,3.55,3.2][b.phase]:b.phase===2?3.45:4.1
+     b.spawn=tuning[s.level].spawn[b.phase]
    }
    if(b.deep){deep.step(b,s,dt,{hurt,sound,random});return true}
    if(b.prep>0){
@@ -385,7 +387,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    }
    for(const u of b.bolts){
      u.x+=dt*u.vx;u.y+=dt*u.vy
-     if(dist(u,s.p)<s.bulletRadius+u.r){hurt(damage(b));u.done=true}
+     if(dist(u,s.p)<s.bulletRadius+u.r){strike(b,damage(b));u.done=true}
    }
    b.bolts=b.bolts.filter(u=>!u.done&&Math.abs(u.x-b.cx)<b.halfX&&Math.abs(u.y-b.cy)<b.halfY)
    chatStep(b,s)
@@ -395,7 +397,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function separate(b,contactDamage){
    const p=s.p,d=dist(p,b),radius=b.r+p.r
    if(d<radius){
-     if(contactDamage)hurt(b.big?8+b.phase*3:damage(b)+2)
+     if(contactDamage)strike(b,b.big?8+b.phase*3:damage(b)+2)
      const a=Math.atan2(p.y-b.y,p.x-b.x)
      p.x=clamp(b.x+Math.cos(a)*radius,b.cx-b.halfX+p.r,b.cx+b.halfX-p.r)
      p.y=clamp(b.y+Math.sin(a)*radius,b.cy-b.halfY+p.r,b.cy+b.halfY-p.r)
