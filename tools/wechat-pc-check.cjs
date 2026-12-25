@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {chromium}=require('playwright')
 const dir=path.resolve(__dirname,'../minigame')
-const sources=Object.fromEntries(fs.readdirSync(dir).filter(f=>f.endsWith('.js')).map(f=>[
+const sources=Object.fromEntries(fs.readdirSync(dir,{recursive:true}).map(f=>f.replaceAll('\\','/')).filter(f=>f.endsWith('.js')).map(f=>[
  './'+f.slice(0,-3),fs.readFileSync(path.join(dir,f),'utf8')
 ]))
 
@@ -43,7 +43,11 @@ async function boot({platform,sources,storage,width=390,height=844,ratio=1,legac
      const mod=modules[name]={exports:{}}
      if(!sources[name])throw Error('找不到 '+name)
      new Function('require','module','wx','requestAnimationFrame','Date',sources[name])(
-       load,mod,wx,fn=>{callback=fn},class extends Date{static now(){return time}})
+       key=>{
+         const parts=name.split('/').slice(0,-1)
+         for(const k of key.split('/'))if(k==='..')parts.pop();else if(k!=='.')parts.push(k)
+         return load(parts.join('/'))
+       },mod,wx,fn=>{callback=fn},class extends Date{static now(){return time}})
      if(name==='./core'){
        const dive=mod.exports
        mod.exports=env=>game=dive(env)
@@ -107,7 +111,9 @@ async function boot({platform,sources,storage,width=390,height=844,ratio=1,legac
    click('微信授权登录');await settle()
    native.tap({userInfo:{avatarUrl:'https://thirdwx.qlogo.cn/example/0'}});await settle()
    click('开始游戏')
-   if(game.level!==0||game.challenge||game.mode!=='ready'||labels.has('普通航程'))throw Error('首次出发未直达普通航程首关')
+   if(game.level!==0||game.challenge||game.mode!=='ready'||!game.cinema.ready()||labels.has('普通航程'))throw Error('首次出发未直达普通航程首关')
+   press('Escape');frames()
+   if(game.mode!=='play')throw Error('未从剧情转回操作')
    press('Escape');frames()
    click('个人设置');click('退出');click('确认退出');await settle()
    if(game.account.user||game.account.get('auto')||game.account.get('consent'))throw Error('退出后仍保留登录状态')
@@ -157,9 +163,8 @@ async function main(){
      assert.equal(a.unlocked,0)
      const mobile=await p.evaluate(()=>{
        const {game:s,touch,frames}=test,y=s.p.y
-       touch('Start',195,120);touch('End',195,120);frames(3)
-       const reply=s.mode==='ready'&&s.elapsed===0&&s.air===100
-       touch('Start',195,120);touch('End',195,120);frames()
+       const reply=s.cinema.ready()&&s.mode==='ready'&&s.elapsed===0&&s.air===100
+       test.click('跳过  ›');frames()
        const started=s.mode==='play'&&!s.fired&&!s.p.boost
        touch('Start',79,765);touch('Move',79,725);frames(8)
        touch('Cancel',79,725);const stopped=s.p.y;frames(4)
@@ -178,9 +183,8 @@ async function main(){
        // PC 左键常附带兼容触摸事件，不能让未按下的按钮被触摸副本再点一次。
        touch('Start',35,32);touch('End',35,32);frames()
        check(s.mode==='ready','忽略兼容触屏事件')
-       mouse('Down',156,96);mouse('Up',156,96);frames(3)
-       check(s.mode==='ready'&&s.elapsed===0&&s.air===100,'首次点击切换发言人')
-       mouse('Down',156,96);mouse('Up',156,96);frames()
+       check(s.mode==='ready'&&s.cinema.ready()&&s.elapsed===0&&s.air===100,'开场不计时')
+       click('跳过  ›');frames()
        check(s.mode==='play'&&!s.fired&&!s.p.boost,'第二次点击开局，不误开枪或冲刺')
        const y=s.p.y
        key('KeyW',true,'w');frames(16);key('KeyW',false,'w')
@@ -232,7 +236,7 @@ async function main(){
    assert((await start('windows',{missing:'MouseUp'})).desktop)
    const compatible=await p.evaluate(()=>{
      const {game:s,frames,key,touch,mouse}=test
-     for(let i=0;i<2;i++){touch('Start',195,120);touch('End',195,120);frames()}
+     test.click('跳过  ›');frames()
      const y=s.p.y
      key('',true,'w');frames(10);key('',false,'w')
      mouse('Down',330,245);frames()
@@ -255,6 +259,7 @@ async function main(){
      press('Escape');frames()
      const reply=s.mode
      press('Space',' ');frames()
+     if(s.mode==='rogue'){press('KeyF','f');frames()}
      press('KeyM','m');frames()
      const open=s.mode
      press('Escape');frames()
@@ -269,7 +274,7 @@ async function main(){
        if(![...labels.keys()].some(k=>k.includes(text)))throw Error('键鼠引导缺少 '+text+'  '+[...labels.keys()])
      }
      click('开始教学')
-     press('Space',' ');frames();press('Space',' ');frames()
+     press('Escape');frames()
      hint('WASD')
      key('KeyW',true,'w');frames(158);key('KeyW',false,'w')
      const states=[s.lesson];hint('鼠标')

@@ -45,7 +45,13 @@ async function main(){
        if(s.mode!=='play')throw Error('状态异常 '+s.mode)
        if(elapsed){s.elapsed=elapsed-1/60;Object.assign(s.p,{x:s.goal.x,y:s.goal.y})}
        else {s.air=.001;s.p.y=s.startY-170}
-       for(let i=0;i<150;i++)s.tick(1/60)
+       for(let i=0;i<150;i++){
+         if(s.mode==='rogue'){
+           if(!s.rogueInput(0))throw Error('无法完成终点前的升级')
+           // 本用例以指定的到站时刻测试成绩，补选完仍处于到站前一帧。
+           if(elapsed)s.elapsed=elapsed-1/60
+         }else s.tick(1/60)
+       }
        await s.account.flush()
        draw()
      },seconds)

@@ -7,6 +7,12 @@ function setup(s){
  const at=s.level===5?anchor(4180):s.level===8?anchor(1170):
    last?{x:s.boss.cx,y:s.boss.cy+12}:null
  s.lure=at?{...at,final:last,stage:'idle',age:0}:null
+ // 随机航道的捷径可能与汇合口外侧重叠。除了近身感应，还要检查实际走到的航段。
+ if(at&&!last&&s.rogue?.seed){
+   const edge=s.level===5?s.sea.main[s.sea.main.length-1]:s.sea.main[1]
+   const along=(at.x-edge.a.x)*edge.ux+(at.y-edge.a.y)*edge.uy
+   s.lure.crossAt=edge.a.d+along-(s.level===8?24:0)
+ }
 }
 function preview(s){
  const a=s.lure
@@ -51,17 +57,22 @@ function approach(s,sound){
  const a=s.lure
  if(!a||a.stage!=='idle'&&a.stage!=='bait')return false
  const p=s.p,dx=p.x-a.x,dy=p.y-a.y
+ const passed=a.crossAt!=null&&s.sea.locate(p).d>=a.crossAt
  if(s.level===5){
-   if(Math.abs(dx)<151&&Math.abs(dy)<136){stage(a,'shadow');sound('shadowPass')}
+   if(passed||Math.abs(dx)<151&&Math.abs(dy)<136){stage(a,'shadow');sound('shadowPass')}
    return false
  }
  if(a.final&&s.boss.state!=='ambush')return false
+ // 退回灯光之外时解除剧情占用，恢复选卡和查看配装，再次接近仍会触发。
+ if(!a.final&&!passed&&a.stage==='bait'&&(dy< -332||dy< -180&&Math.abs(dx)>192)){
+   stage(a,'idle');return false
+ }
  if(a.stage==='idle'){
-   if(!a.final&&(Math.abs(dx)>139||Math.abs(dy)>278))return false
+   if(!a.final&&!passed&&(Math.abs(dx)>139||Math.abs(dy)>278))return false
    stage(a,'bait');sound('baitGlow')
  }
  // 两侧贴壁路过也会惊动它。距离不足时玩家仍可离开或停下观察。
- if(Math.hypot(dx,dy)>91&&(dy< -24||!a.final&&Math.abs(dx)>134))return false
+ if(!passed&&Math.hypot(dx,dy)>91&&(dy< -24||!a.final&&Math.abs(dx)>134))return false
  a.baitAge=a.age;a.target={x:p.x,y:p.y};a.dodgeAt=null
  a.window=a.final?1.05:1.55
  stage(a,'strike')

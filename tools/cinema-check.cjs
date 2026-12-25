@@ -53,8 +53,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      await p.evaluate(i=>{
        const {s}=testView
        s.unlocked=9
-       s.reset(i)
-       s.boss.state='dead';s.begin()
+       s.reset(i,false,false,'ready','fresh')
+       s.begin();s.tick(1/60)
+       if(!s.rogue?.free||!s.rogueInput(-2)||s.rogue.free)throw Error('尾声前的章节强化补选失败')
+       s.boss.state='dead'
        Object.assign(s.p,{x:s.goal.x,y:s.goal.y})
        s.tick(1/60)
      },i)

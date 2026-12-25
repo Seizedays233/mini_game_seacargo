@@ -6,6 +6,15 @@ const createSubmarine=require('./submarine')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c),submarine=createSubmarine(c,art)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
+ // 单关试玩和训练都不覆写补给站。船舱与离港过场必须指向同一状态。
+ function stationStatus(){
+   if(s.replay)return '重练教学'
+   if(s.challenge)return '标准挑战'
+   if(s.rogue?.saveFailed)return '存档失败'
+   if(s.rogue?.isTrial)return '临时试玩'
+   if(s.rogue&&s.level%5===4&&s.mode==='win')return '本章完成'
+   return '已存档'
+ }
  function sign(x,y,v,id,state){
    const col=createCabin.colors[id],nameWidth=v.length*13
    const w=nameWidth+50+(state?state.length*12+10:0),l=x-w/2
@@ -62,7 +71,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      if(open>.98&&!(inRoom&&!start))arrows(x+room.ux*102,y+room.uy*102,out,mint,1.14)
      const fy=y+(room.uy===1?-54:room.uy===-1?54:room.ux>0?-61:61)
      if(fy-top<row-17&&x>left+75&&x<left+315){
-       sign(x,fy,room.name||'安全屋',id,start||inRoom?'已存档':'游入')
+       sign(x,fy,room.name||'安全屋',id,start||inRoom?stationStatus():'游入')
      }
    }
  }
@@ -142,5 +151,5 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    register('understood',53,y+278,284,54)
    label('可随时在暂停菜单的「图鉴」里查看',195,y+355,12,pale)
  }
- return {terrain,barrier,mini,chart,chartInk,modal}
+ return {terrain,barrier,mini,chart,chartInk,modal,stationStatus}
 }

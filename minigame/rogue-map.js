@@ -1,0 +1,265 @@
+'use strict'
+// 每条航线的几何与补给使用独立的随机序列，不消耗战斗或升星抽取序列。
+const ch=require('./channels')
+const {reshape}=require('./studio-map')
+const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+function stream(seed,level){
+ let state=(Math.imul(seed,2246822519)^Math.imul(level+1,3266489917))>>>0
+ return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
+}
+function turn(x,y,k){
+ switch((k+4)%4){case 0:return [x,y];case 1:return [-y,x];case 2:return [-x,-y];default:return [y,-x]}
+}
+function chains(m){
+ const rows=[m.path]
+ for(const [i,j,w,...pts] of m.cuts)rows.push([m.path[i],...pts,m.path[j]])
+ for(const [i,pts,j] of m.branches)rows.push([m.path[i],...pts,...(j==null?[]:[m.path[j]])])
+ return rows
+}
+function draft(old,level,rng,scale){
+ const {path,cuts,branches}=old
+ const m={...old,path:path.map(p=>p.slice()),cuts:cuts.map(([a,b,r,...q])=>[a,b,r,...q.map(p=>p.slice())]),
+   branches:branches.map(([a,q,b])=>[a,q.map(p=>p.slice()),b])}
+ const pts=m.path,n=pts.length-1
+ const boss=[2,4,7,9].includes(level)
+ // 切分完整路段。只在没有近路或侧舱跨过的接头转向，保持所有岔口相连。
+ const joints=[]
+ for(let i=1;i<n;i++){
+   if(cuts.some(([a,b])=>a<i&&i<b)||branches.some(([a,,b])=>a<i&&i<b))continue
+   if(level===8&&i<=2)continue
+   joints.push(i)
+ }
+ if(scale>.5&&joints.length&&level!==3){
+   const joint=joints[Math.floor(rng()*joints.length)],pivot=pts[joint]
+   const k=rng()<.5?1:-1
+   const group=(i)=>boss?i<joint:i>joint
+   const rotate=p=>{const [x,y]=turn(p[0]-pivot[0],p[1]-pivot[1],k);p[0]=pivot[0]+x;p[1]=pivot[1]+y}
+   for(let i=0;i<=n;i++)if(group(i))rotate(pts[i])
+   for(const [a,b,,...q] of m.cuts)if(group(a)||group(b))q.forEach(rotate)
+   for(const [a,q,b] of m.branches)if(group(a)||group(b??a))q.forEach(rotate)
+ }
+ const sy=(!boss&&level!==8&&rng()<.5)?-1:1,sx=level!==3&&rng()<.5?-1:1
+ const k=(!boss&&level!==3&&level!==8)?Math.floor(rng()*4):0
+ const all=new Set(chains(m).flat())
+ const [ox,oy]=pts[0]
+ for(const p of all){
+   const [x,y]=turn((p[0]-ox)*sx,(p[1]-oy)*sy,k)
+   p[0]=x;p[1]=y
+ }
+ // 岔口移动后，支路按两个端点的新位移插值，再各自选择折线路径。
+ const off=pts.map((p,i)=>{
+   if(!i)return [0,0]
+   const a=pts[i-1],b=pts[i+1]
+   const limit=Math.min(187,length(a,p)*.23,b?length(b,p)*.24:185)*scale
+   const jitter=()=>limit*(rng()*2-1)
+   if(i===1)return [a[0]===p[0]?0:jitter(),a[1]===p[1]?0:jitter()]
+   if(i===n)return [a[0]===p[0]?0:jitter(),a[1]===p[1]?0:jitter()]
+   return [jitter(),jitter()]
+ })
+ // 万响第一次扑咬的水道必须竖直向下。首领关尾端为完整直线闸道。
+ if(level===8)off[2][0]=off[1][0]
+ off[n][pts[n][0]===pts[n-1][0]?0:1]=off[n-1][pts[n][0]===pts[n-1][0]?0:1]
+ if(boss)off[n]=off[n-1].slice()
+ function bends(a,b,q,span){
+   for(let i=0;i<q.length;i++){
+     const t=(i+1)/(q.length+1)
+     for(let j=0;j<2;j++)q[i][j]+=(1-t)*off[a][j]+t*off[b??a][j]+span*(rng()*2-1)*scale
+   }
+ }
+ for(const [a,b,,...q] of m.cuts)bends(a,b,q,90)
+ for(const [a,q,b] of m.branches)bends(a,b,q,145)
+ for(let i=1;i<=n;i++){
+   pts[i][0]+=off[i][0];pts[i][1]+=off[i][1]
+   pts[i][2]=Math.max(path[i][2],Math.round(path[i][2]+(rng()-.37)*12))
+ }
+ const ratio=ch.measure(path)/ch.measure(pts)
+ for(const p of all){p[0]*=ratio;p[1]*=ratio}
+ return m
+}
+function side(a,b,p){return (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])}
+function gap(a,b,p){
+ const dx=b[0]-a[0],dy=b[1]-a[1],u=clamp(((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy),0,1)
+ return Math.hypot(a[0]+dx*u-p[0],a[1]+dy*u-p[1])
+}
+function valid(m,level){
+ const chainsNow=chains(m),edges=[],last=m.path.length-1,exit=m.path[last]
+ const boss=[2,4,7,9].includes(level)
+ if(length(m.path[0],m.path[1])<270||length(exit,m.path[last-1])<(boss?575:270))return false
+ for(const [idx,chain] of chainsNow.entries()){
+   if(idx&&idx<=m.cuts.length){
+     const [a,b]=m.cuts[idx-1]
+     if(ch.measure(chain)>ch.measure(m.path.slice(a,b+1))*.94||length(chain[0],chain[1])<238)return false
+   }
+   for(let j=1;j<chain.length;j++){
+     const a=chain[j-1],b=chain[j],len=length(a,b)
+     if(len<145)return false
+     const r=idx?108:b[2]
+     // 门周围有实体舱壁，不允许旁路穿入。拐角不应与不相连的航段重合。
+     if(a!==m.path[0]&&gap(a,b,m.path[0])<281)return false
+     if(b!==exit&&gap(a,b,exit)<281)return false
+     if(boss&&b!==exit&&gap(a,b,[exit[0],exit[1]+(level===2?365:-365)])<215)return false
+     for(const [c,d,width] of edges){
+       if(a===c||a===d||b===c||b===d){
+         const o=a===c||a===d?a:b,f=o===a?b:a,g=o===c?d:c
+         const dot=((g[0]-o[0])*(f[0]-o[0])+(g[1]-o[1])*(f[1]-o[1]))/(len*length(c,d))
+         if(dot>.79)return false
+         continue
+       }
+       if(side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0)return false
+       const margin=r+width-6
+       if(gap(a,b,c)<margin||gap(a,b,d)<margin||gap(c,d,a)<margin||gap(c,d,b)<margin)return false
+     }
+     edges.push([a,b,r])
+   }
+ }
+ return true
+}
+
+// 新手教学与挑战仍使用原始直道。肉鸽首关用五段等总长航道，引导冲刺网前后留出直道。
+function first(s,rng){
+ const a=355+Math.floor(rng()*120),b=500+Math.floor(rng()*72),c=385+Math.floor(rng()*62)
+ const e=378+Math.floor(rng()*70),d=s.route.length-a-b-c-e
+ const h=Math.floor(rng()*4),side=rng()<.5?1:-1,last=rng()<.5?1:-1
+ const path=[[0,0]]
+ for(const [len,i] of [[a,h],[b,h+side],[c,h],[d,h+last],[e,h]]){
+   const [x,y]=turn(len,0,i),p=path[path.length-1]
+   path.push([p[0]+x,p[1]+y,108+Math.floor(rng()*17)])
+ }
+ const m={path,cuts:[],branches:[],halls:[[1,136],[2,138],[3,133],[4,130]]}
+ s.walls=[]
+ const sea=s.sea=ch.chart(s,m)
+ s.home=ch.cabin(sea.start.x,sea.start.y,sea.main[0].angle)
+ s.goal=ch.cabin(sea.end.x,sea.end.y,sea.main[4].angle+Math.PI)
+ const axis=sea.main[1]
+ s.walls.push({...ch.pos(axis,b*.53),k:'net',axis,half:axis.r+5,thick:7})
+ for(const edge of [sea.main[0],sea.main[2],sea.main[4]]){
+   for(const dir of [-1,1]){
+     const p=ch.pos(edge,edge.len*.52,(edge.r-27)*dir)
+     s.walls.push({x:p.x-22,y:p.y-22,w:44,h:44,k:'pipe'})
+   }
+ }
+ for(const obj of new Set([...s.items,...s.enemies,...s.relics])){
+   const u=s.startY-obj.y
+   const pt=sea.at(u,clamp(obj.x-195,-67,67))
+   Object.assign(obj,pt)
+   if(obj.hp){obj.ox=obj.x;obj.oy=obj.y;obj.angle=sea.section(u).angle+Math.PI}
+ }
+}
+function clear(s,p,r){
+ if(!ch.base(s,p.x,p.y,r))return false
+ for(const w of s.walls){
+   if(w.axis){if(dist(w,p)<65)return false;continue}
+   if(Math.hypot(clamp(p.x,w.x,w.x+w.w)-p.x,clamp(p.y,w.y,w.y+w.h)-p.y)<r+3)return false
+ }
+ return true
+}
+// 每项补给在原来所属水道内找落点。氧气只小幅前后移动，武器箱在各自章节的三种副武器间轮换。
+function supply(s,rng){
+ const sea=s.sea,placed=[]
+ // 藏品在重跑时会变成补给，不能让这件替代物洗掉同航线其余武器箱。
+ const protects=o=>o.hidden||o.gateSupply||o.kind==='relic'||o.extra||s.relics.some(q=>q.gone&&dist(q,o)<.05)
+ const guns=s.items.filter(o=>o.kind==='gun'&&!protects(o))
+ if(guns.length>1){
+   const slots=guns.map(o=>o.gun)
+   for(let i=slots.length-1;i>0;i--){
+     const j=Math.floor(rng()*(i+1)),old=slots[j];slots[j]=slots[i];slots[i]=old
+   }
+   guns.forEach((o,i)=>{o.gun=slots[i]})
+ }
+ for(const o of s.items.filter(protects))placed.push(o)
+ for(const o of s.items){
+   if(protects(o))continue
+   const {edge,u}=sea.locate(o)
+   const amount=o.kind==='tank'?93:155
+   for(let n=0;n<22;n++){
+     const at=clamp(u+(2*rng()-1)*amount,36,edge.len-36)
+     const p=ch.pos(edge,at,(rng()-.5)*(o.kind==='tank'?36:60))
+     if(!clear(s,p,16)||dist(p,s.home)<160||dist(p,s.goal)<135||
+       placed.some(q=>dist(q,p)<80)||s.barrels.some(q=>dist(q,p)<75)||
+       s.pumps.some(q=>dist(q,p)<57)||sea.zones?.some(q=>dist(q,p)<68)||
+       s.enemies.some(q=>dist(q,p)<q.r+24))continue
+     if(s.level===8&&dist(p,sea.designAt(1170))<146)continue
+     if([2,4,7,9].includes(s.level)&&dist(p,s.goal)<590)continue
+     Object.assign(o,p)
+     break
+   }
+   placed.push(o)
+ }
+}
+function build(s){
+ const seed=s.rogue.seed,rng=stream(seed,s.level)
+ if(s.level===0)first(s,rng)
+ else{
+   const src=s.sea.data
+   let chosen
+   for(let n=0;n<48;n++){
+     const m=draft(src,s.level,rng,n<24?1:n<38?.65:.35)
+     if(valid(m,s.level)){chosen=m;break}
+   }
+   if(!chosen)chosen=draft(src,s.level,rng,0)
+   reshape(s,ch,chosen)
+ }
+ s.p.angle=s.p.face=s.home.angle
+ // 侧壁货箱保持在水道侧面，防止旋转后的箱角切入通路。敌人离开门框和箱体。
+ const sea=s.sea
+ for(const w of s.walls){
+   if(w.axis)continue
+   const mid={x:w.x+w.w/2,y:w.y+w.h/2},q=sea.locate(mid),e=q.edge
+   // 轴向行走或扇形摇杆会偏离精确中线。给斜向水道再留一名潜水员的宽度。
+   if(centerDistance(sea,mid)<Math.hypot(w.w,w.h)/2+38){
+     const sign=(mid.y-e.a.y)*e.ux-(mid.x-e.a.x)*e.uy<0?-1:1
+     const point=ch.pos(e,clamp(q.u,90,e.len-90),sign*Math.max(63,e.r-25))
+     w.x=point.x-w.w/2;w.y=point.y-w.h/2
+   }
+ }
+ arrange(s)
+}
+// 岔路转角会把原先隔开的两个出生点投到一起。保留兵种、编队及落点所属边，
+// 沿同一条边找最近的可用位置，使蠕虫和它看守的缆绳仍处在同一段。
+function arrange(s){
+ const sea=s.sea
+ function nearest(obj,ok,offsets,range){
+   const {edge,u}=sea.locate(obj)
+   for(let d=0;d<=range;d+=24){
+     for(const sign of d?[-1,1]:[1])for(const off of offsets){
+       if(Math.abs(off)+12>edge.r)continue
+       const pt=ch.pos(edge,clamp(u+d*sign,24,edge.len-24),off)
+       if(ok(pt)){Object.assign(obj,pt);return true}
+     }
+   }
+   return false
+ }
+ for(const o of [...s.barrels,...s.pumps,...(sea.zones||[])]){
+   const gap=o.r||1
+   const good=p=>clear(s,p,gap)&&sea.water(p.x,p.y,gap)
+   if(!good(o))nearest(o,good,o.axis?[0]:[46,-46,30,-30,0],192)
+ }
+ const group=[]
+ for(const enemy of s.enemies){
+   const safe=p=>dist(p,s.home)>200&&dist(p,s.goal)>200&&clear(s,p,enemy.r)&&
+     group.every(q=>dist(p,q)>=(q.r+enemy.r)*.94)
+   if(!safe(enemy)){
+     nearest(enemy,safe,[0,-26,26,-49,49,-64,64],264)
+     enemy.ox=enemy.x;enemy.oy=enemy.y
+   }
+   group.push(enemy)
+ }
+ supply(s,stream(s.rogue.seed+377,s.level))
+ const fixed=o=>o.hidden||o.kind==='relic'||!!o.extra||s.relics.some(q=>q.gone&&dist(q,o)<.05)
+ const goods=s.items.slice().sort((a,b)=>Number(fixed(b))-Number(fixed(a)))
+ // 首领房的补氧瓶在 encounter.setup 时才生成，提前预留闸门前 612 的落点。
+ const kept=[2,7,9].includes(s.level)?[{x:s.goal.x,y:s.goal.y+(s.level===2?612:-612)}]:[]
+ for(const o of goods){
+   const free=p=>clear(s,p,10)&&kept.every(other=>dist(other,p)>52)&&s.barrels.every(b=>dist(p,b)>42)
+   if(!free(o)&&!fixed(o))nearest(o,p=>free(p)&&dist(p,s.home)>148&&dist(p,s.goal)>138,[0,22,-22],216)
+   kept.push(o)
+ }
+}
+
+function centerDistance(sea,p){
+ const {edge,u}=sea.locate(p)
+ return dist(ch.pos(edge,u),p)
+}
+module.exports={build}

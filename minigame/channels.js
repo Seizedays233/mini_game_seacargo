@@ -103,7 +103,7 @@ function chart(s,data=charts[s.level]){
  }
  const cuts=data.cuts.map(([i,j,r,...via],n)=>connect(i,via,j,'cut',r,shortcuts[s.level][n]))
  const branches=data.branches.map(([i,via,j],n)=>connect(i,via,j,'spur',69,spurs[s.level][n]))
- const room=branches[0].b
+ const room=branches[0]?.b
  for(const [i,r] of data.halls)halls.push({...nodes[i],r,kind:'hall'})
  for(const branch of branches){
    const last=branch.via.length-1

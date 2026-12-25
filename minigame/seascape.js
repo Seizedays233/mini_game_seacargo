@@ -18,7 +18,7 @@ function visibleGate(s,w){
 module.exports=function createSeascape(c,makeCanvas){
  const tau=2*Math.PI
  const palettes=[
-   null,
+   ['#061f33','#113653','#23607b','#fbbb68','#12526b','#19677d','#68c2c2','#ffdc84'],
    ['#062237','#143d51','#234c5d','#e2b96f','#236074','#287083','#78b3b0','#ffc667'],
    ['#082238','#183c54','#27605a','#84d7a7','#116465','#1a7977','#8cd4b6','#ff926e'],
    ['#0e1d32','#432f37','#905032','#ffbd78','#315466','#306275','#b99474','#ff9557'],

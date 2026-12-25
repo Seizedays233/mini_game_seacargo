@@ -112,6 +112,7 @@ module.exports=function createLobby(c,s,ui,env){
      if(id.startsWith('route-')){
        const i=Number(id.slice(6))
        if(i>s.unlocked||standard&&!shop.cleared(s,i)){notice(lockedHint(i));return}
+       if(!standard&&ui.confirmRoute?.(i,go))return
        ui.lift(()=>go(i,standard),true)
      }
    }else if(page==='times'){

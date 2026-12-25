@@ -84,9 +84,9 @@ function geometry(level,source){
 
 // 保留原来的巡逻批次、捷径掉落、侧舱补给和藏品索引。原始几何计算完布点，
 // 再把每个点沿它原本所在的那一段重投影，保留纵向比例和横向偏移。
-function reshape(s,channels){
+function reshape(s,channels,generated){
  const old=s.sea
- const data=geometry(s.level,old?.data)
+ const data=generated||geometry(s.level,old?.data)
  if(data===old?.data)return
  const temp={level:s.level,startY:s.startY,walls:[]}
  const sea=channels.chart(temp,data)
@@ -308,4 +308,4 @@ function revision(level){
  const m=config.maps?.[level]
  return active(m?.nodes)||active(m?.objects)?JSON.stringify(m):undefined
 }
-module.exports={validate,geometry,apply,describe,revision}
+module.exports={validate,geometry,apply,describe,revision,reshape}

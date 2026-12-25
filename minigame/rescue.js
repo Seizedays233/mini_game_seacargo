@@ -57,7 +57,9 @@ module.exports=function rescue(s,env,refill){
    if(!item||item.ticket!==token||item.user!==a.user||(!demo&&!a.user))return false
    const sameRun=item===issued&&s.mode==='lost'&&s.revives<2
    if(!sameRun&&(!cold||!['intro','ready'].includes(s.mode)))return false
-   if(a.now()-item.at>=lifetime||!valid(s,item.snapshot)){a.put('rescue','');fail('TICKET');return false}
+   // 本地试用群卡只在签发它的这局原地复活，不反序列化地图与扩容弹匣。
+   const localRun=demo&&sameRun&&!!s.rogue&&item.snapshot.level===s.level
+   if(a.now()-item.at>=lifetime||(!localRun&&!valid(s,item.snapshot))){a.put('rescue','');fail('TICKET');return false}
    state.phase='claim'
    const request=++step,player=s.p
    try{

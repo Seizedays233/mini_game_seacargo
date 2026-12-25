@@ -114,7 +114,16 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    const b=s.boss
    if(!b||!b.active||!canFight()||n<=0)return 0
    if(b.deep)n=deep.hit(b,n,sound,shot,zone)
-   const floor=Math.round(b.max*(b.big?(b.deep?[0,.65,.30,0]:[0,.6,.2,0])[b.phase]:b.phase===1?.4:0))
+   const limits=b.big?(b.deep?[1,.65,.30,0]:[1,.6,.2,0]):[1,.4,0]
+   const floor=Math.round(b.max*limits[b.phase])
+   // 肉鸽连锁伤害可能在切阶段动画中直接清空下一整段血。切换时仍可走位、开火，
+   // 只允许提前削掉下一段的前四分之一，下一轮攻击动作开始后恢复完整伤害。
+   if(s.rogue&&b.state==='shift'){
+     const start=Math.round(b.max*limits[b.phase-1])
+     const reserve=floor+Math.ceil((start-floor)*.75)
+     n=Math.min(n,b.hp-reserve)
+     if(n<=0)return 0
+   }
    const before=b.hp
    b.hp=Math.max(floor,b.hp-n)
    const dealt=before-b.hp

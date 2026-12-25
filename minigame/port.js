@@ -1,5 +1,6 @@
 'use strict'
 const createDive=require('./core')
+const upgradedShot=require('./rogue-fire')
 const picture=require('./photo-art')
 const drawLure=require('./lure-art')
 const lure=require('./lure')
@@ -26,6 +27,7 @@ const {createEnemyFile}=require('./enemy-file')
 const createCrabMail=require('./crab-mail')
 const createTransit=require('./transit')
 const createGuide=require('./guidance')
+const createRogueView=require('./rogue-view')
 const createControls=require('./controls')
 const createCabinet=require('./cabinet')
 const createPowderArt=require('./powder-art')
@@ -46,6 +48,7 @@ function createPort(canvas,env){
  const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer}
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
  const {suspension,board,plateButton}=Object.assign(tools,harborUI(c,tools))
+ const rogueView=createRogueView(c,s,art,tools)
  const equipment=tools.equipment=equipmentArt(c,art,tools)
  const share=createShare(c,s,tools,env)
  const powderArt=createPowderArt(c,tools)
@@ -58,17 +61,69 @@ function createPort(canvas,env){
  const cabinet=createCabinet(c,s,{...tools,shareRelic:share.open})
  const settings=createSettings(s,{...tools,art,brand,barrel:powderArt.barrel,seal:hits.seal,openControls:controls.open,atHome:()=>lobby.active(),logout:()=>s.account.logout()},env)
  const trialHome=!!(env.previewRun&&env.exitReview)
- let launchOptions=null,parked=false
+ let launchOptions=null,parked=false,routeChoice=null
+ function activeRun(){
+   if(!env.lobby||trialHome)return null
+   if(s.mode==='pause'&&s.rogue&&!s.challenge&&!s.replay)return {live:true,level:s.level,seed:s.rogue.seed}
+   return s.recentRoute()
+ }
+ function askRoute(prior,level,resume,restart){
+   if(!prior)return false
+   const saved=s.recentRoute(1+Math.floor(level/5))
+   routeChoice={prior,level,resume,restart,saved}
+   clear();buttons=[]
+   return true
+ }
+ function routeDecision(id){
+   if(!routeChoice)return
+   const choice=routeChoice
+   routeChoice=null;clear();buttons=[];s.click()
+   if(id==='routeResume')choice.resume()
+   else if(id==='routeRestart')choice.restart()
+ }
+ function drawChoice(){
+   const {prior,level,saved}=routeChoice
+   const stage=n=>s.routes[n].chapter.id+'-'+s.routes[n].number
+   const y=top+(H-top-bottom-324)/2
+   c.setTransform(ratio,0,0,ratio,margin,0);c.globalAlpha=1
+   buttons=[]
+   box(0,0,W,H,0,'rgba(0,12,30,.82)')
+   box(23,y,344,324,22,gradient(y,324,'#124259','#062238'),'#5c9eb3',1.6)
+   label('还有一趟航程没结束',195,y+34,21,white,true)
+   const code=prior.seed?'航线 #'+prior.seed:'经典航线'
+   label(stage(prior.level)+'  '+s.routes[prior.level].name+'   ·   '+code,195,y+69,14,mint,true)
+   const place=prior.live?'从暂停处继续':prior.pending?'继续出发前的强化':'从本关起点继续'
+   label(place+'，保留原航线和配装。',195,y+101,13.5,pale)
+   label('重开会生成新航线'+(saved?'，替换 '+stage(saved.level)+' 的进度。':'，保留另一章的进度。'),195,y+123,13.5,gold)
+   for(const [i,id,title] of [[0,'routeResume','继续航程  ·  '+stage(prior.level)],[1,'routeRestart','重新开局  ·  '+stage(level)],[2,'routeCancel','返回']]){
+     const yy=y+147+55*i
+     if(i<2)box(47,yy,296,45,13,i?'#0e354c':mint,i?'#528aa0':null,1.2)
+     label(title,195,yy+22,i===2?14:16,i?i===1?white:pale:navy,true)
+     register(id,47,yy,296,45)
+   }
+ }
  const lobby=createLobby(c,s,{...tools,brand,privacy:settings.privacy,home:toHome,lift,
-   currentLevel:()=>parked||trialHome?s.level:s.unlocked,
+   currentLevel:()=>parked||trialHome?s.level:(s.recentRoute()?.level??s.unlocked),
    rect:(x,y,w,h)=>({left:margin*scale/ratio+x*scale,top:y*scale,width:w*scale,height:h*scale}),
    entered:async()=>{const options=launchOptions;launchOptions=null;await enter(options||{},true)},
+   confirmRoute:(level,go)=>{
+     if(env.lobby){
+       const prior=activeRun()
+       return askRoute(prior,level,()=>lift(()=>go(prior.level,false,true),true),()=>lift(()=>go(level,false),true))
+     }
+     if(!env.askRoute||trialHome||s.mode!=='pause'||!s.rogue)return false
+     env.askRoute({level:s.level,seed:s.rogue.seed,live:true},level,
+       ()=>lift(()=>go(s.level,false,true),true),()=>lift(()=>go(level,false),true))
+     return true
+   },
    launch:(i,challenge,resume)=>{
      if(!s.account.user&&!trialHome)return false
-     if(resume&&parked&&s.mode==='pause'&&s.level===i&&!challenge)s.resume()
+     if(resume&&(parked||env.askRoute||env.lobby&&s.rogue)&&s.mode==='pause'&&s.level===i&&!challenge)s.resume()
      else{
        if(trialHome){env.bossPreview=env.lurePreview=0;env.gatePreview=env.dockPreview=false}
-       if(!s.reset(i,false,challenge))return false
+       const origin=env.lobby&&!challenge?(resume&&s.recentRoute()?.level===i?'continue':'fresh'):
+         env.askRoute&&!trialHome&&!challenge?'pick':'select'
+       if(!s.reset(i,false,challenge,'ready',origin))return false
      }
      parked=false
      clear();book=-1;menu=false;survey='';last=acc=0
@@ -88,7 +143,7 @@ function createPort(canvas,env){
    s.account.onChange=kind=>{
      change(kind)
      if(kind==='logout'){
-       parked=false;settings.close();share.close();controls.cancel();cabinetOpen=false
+       parked=false;routeChoice=null;settings.close();share.close();controls.cancel();cabinetOpen=false
        survey='';book=-1;readingLamp=false;menu=false;clear();launchOptions=null
        lobby.open('login')
      }else if(kind==='sync'&&lobby.active())lobby.refresh()
@@ -150,9 +205,25 @@ function createPort(canvas,env){
    cardY=top+(use-406)/2
    clear();draw()
  }
- function clear(){mouse=null;pending={};s.controlsOff();keys={};space=false}
+ // 自动升星打断战斗时，只延续原来仍按住的方向和射击。失焦、暂停、调整窗口或松手都会取消。
+ let held=null
+ const direction=/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/
+ function keyMove(){
+   const n=k=>keys[k]?1:0
+   if(!s.left)s.move(n('KeyD')+n('ArrowRight')-n('KeyA')-n('ArrowLeft'),n('KeyS')+n('ArrowDown')-n('KeyW')-n('ArrowUp'))
+ }
+ function clear(){held=null;mouse=null;pending={};s.controlsOff();keys={};space=false}
+ function resumeHeld(h){
+   if(!h||s.mode!=='play')return
+   for(const k in h.keys)if(direction.test(k)&&h.keys[k])keys[k]=true
+   s.left=h.left;s.right=h.right;mouse=h.mouse
+   if(h.aimLock&&(s.right||mouse?.held))s.aimLock=true
+   keyMove()
+   for(const p of [s.left,s.right])if(p&&p.lastX!==undefined)motion(p.id,p.lastX,p.lastY)
+ }
  function pause(quiet=true){if(frozen||starting||lobby.active())return;s.pause(quiet);readingLamp=false;book=-1;menu=false;survey='';clear()}
  function act(id){
+   if(routeChoice){routeDecision(id);return}
    if(lobby.page()==='login'){
      if(settings.active())settings.act(id)
      else lobby.act(id)
@@ -253,14 +324,33 @@ function createPort(canvas,env){
    }
    if(menu&&id.startsWith('stage')){
      s.click()
-     lift(()=>{menu=false;env.dockPreview=env.gatePreview=false;env.bossPreview=env.lurePreview=0;s.reset(+id.slice(-1))},true)
+     const level=+id.slice(-1)
+     const start=()=>lift(()=>{
+       menu=false;env.dockPreview=env.gatePreview=false;env.bossPreview=env.lurePreview=0
+       s.reset(level,false,false,'ready',env.rogueStart?'pick':'select')
+     },true)
+     if(!env.rogueStart||!env.askRoute||!s.rogue){start();return}
+     const seed=s.rogue.seed
+     if(s.mode==='pause'){
+       env.askRoute({live:true,level:s.level,seed},level,()=>lift(continueRun,true),start)
+     }else if(s.mode==='lost'){
+       env.askRoute({level:s.level,seed,trial:s.rogue.isTrial},level,
+         ()=>lift(()=>{menu=false;act('reset')},true),start)
+     }else if(s.mode==='win'&&!s.rogue.isTrial&&s.level%5<4){
+       env.askRoute({level:s.level+1,seed},level,()=>lift(()=>{menu=false;act('next')},true),start)
+     }else start()
      return
    }
    if(id==='reset'||id==='next'||id.startsWith('stage')){
      s.click();clear();menu=false;book=-1
      if(id!=='reset'){env.dockPreview=env.gatePreview=false;env.bossPreview=env.lurePreview=0}
+     if(id==='next'&&s.level===4&&env.lobby&&s.rogue){
+       const prior=s.recentRoute(2)
+       if(askRoute(prior,5,()=>s.reset(prior.level,false,false,'ready','continue'),()=>s.next()))return
+     }
+     if(id==='next'&&s.rogue?.nextChapterSaved)return env.exitReview?.()
      if(id==='next')s.next()
-     else s.reset(id==='reset'?s.level:+id.slice(-1),id==='reset'&&s.replay,id==='reset'&&s.challenge)
+     else s.reset(id==='reset'?s.level:+id.slice(-1),id==='reset'&&s.replay,id==='reset'&&s.challenge,'ready',id==='reset'||id==='stage'+s.level?'retry':'select')
      return
    }
    if(id==='map'){menu=true;s.click();return}
@@ -272,10 +362,24 @@ function createPort(canvas,env){
  }
  function inside(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h}
  function register(id,x,y,w,h){buttons.push({id,x,y,w,h})}
+ function upgradeButton(x,y){
+   if(!s.rogue||routeChoice||panel()||controls.active()||menu||book>=0||survey||s.adBusy||s.rescue.phase)return
+   return s.rogue.buttons.find(b=>inside(b,x,y))
+ }
+ function upgrade(index){
+   const previous=held
+   if(!s.rogueInput(index))return
+   clear()
+   if(s.mode==='rogue')held=previous
+   else resumeHeld(previous)
+ }
  function down(id,X,Y){
    if(starting||lifting)return
    if(controls.active())return controls.down(id,X/scale,Y/scale)
    const x=X/scale,y=Y/scale,b=buttons.find(b=>inside(b,x,y))
+   const upgradeHit=upgradeButton(x,y)
+   if(upgradeHit){pending[id]={...upgradeHit,id:'chooseUpgrade',cards:s.rogue.cards};return}
+   if(s.mode==='rogue'&&!panel())return
    // 对讲期间接收轻点，忽略拖动、多指残留和靠泊中已经按下的手指。
    if(!panel()&&cinema.ready()){
      if(b?.id.startsWith('film'))pending[id]=b
@@ -309,8 +413,11 @@ function createPort(canvas,env){
    const tap=pending[id]
    if(tap?.drag){bossFile.drag(tap.drag,Y/scale);return}
    if(tap?.id==='radio'&&Math.hypot(X/scale-tap.x,Y/scale-tap.y)>16)delete pending[id]
-   const p=s.left&&s.left.id===id?s.left:s.right&&s.right.id===id?s.right:null
+   const active=held||s
+   const p=active.left?.id===id?active.left:active.right?.id===id?active.right:null
    if(!p)return
+   p.lastX=X;p.lastY=Y
+   if(held)return
    const dx=X/scale-p.x,dy=Y/scale-p.y,d=Math.hypot(dx,dy),m=Math.min(p===s.right?(R-7)*scale/30:1,(R-7)/Math.max(d,1))
    p.dx=dx*m;p.dy=dy*m
    if(p===s.left){const r=clamp((d-5)/25,0,1)/Math.max(1,d);s.move(dx*r,dy*r)}
@@ -318,9 +425,16 @@ function createPort(canvas,env){
  }
  function up(id,X,Y,cancel){
    if(controls.active())return controls.up(id,X/scale,Y/scale,cancel)
+   if(held?.left?.id===id)held.left=null
+   if(held?.right?.id===id)held.right=null
    if(s.left&&s.left.id===id){s.left=null;s.move(0,0)}
    if(s.right&&s.right.id===id){s.right=null;s.off()}
    const b=pending[id];delete pending[id]
+   if(b?.id==='chooseUpgrade'){
+     if(!cancel&&b.cards===s.rogue?.cards&&upgradeButton(X/scale,Y/scale)?.index===b.index)upgrade(b.index)
+     return
+   }
+   if(s.mode==='rogue'&&!panel())return
    if(b?.drag)return
    if(b?.id==='radio'){
      if(!cancel&&!panel()&&s.awaitingRadio()&&Math.hypot(X/scale-b.x,Y/scale-b.y)<=16)act('radio')
@@ -333,6 +447,10 @@ function createPort(canvas,env){
    return bossFile.scrollBy(delta/scale)
  }
  function key(code,on){
+   if(routeChoice){
+     if(on&&['Escape','Enter','Space'].includes(code))routeDecision(code==='Escape'?'routeCancel':'routeResume')
+     return
+   }
    if(on&&(code==='ArrowDown'||code==='ArrowUp')&&buttons.some(b=>b.id==='bossScroll')){
      bossFile.scrollBy(code==='ArrowDown'?48:-48);return
    }
@@ -365,6 +483,16 @@ function createPort(canvas,env){
      if(on&&['Escape','Space','Enter'].includes(code))act(code==='Escape'?'filmSkip':'filmNext')
      return
    }
+   if(s.mode==='rogue'){
+     if(held&&direction.test(code))held.keys[code]=on
+     if(!on)return
+     if(s.rogue.cards.kind==='summary'){
+       if(['KeyB','Space','Escape','Enter'].includes(code))upgrade(-1)
+     }else if(/^Digit[123]$/.test(code))upgrade(Number(code.slice(-1))-1)
+     else if(code==='KeyF')upgrade(-2)
+     return
+   }
+   if(on&&code==='KeyB'&&s.rogue&&book<0&&!survey&&!menu&&!s.adBusy){upgrade(-1);return}
    if(on&&keys[code])return
    keys[code]=on
    if(s.adBusy)return
@@ -400,8 +528,7 @@ function createPort(canvas,env){
    }
    if(on&&code==='KeyR'){act('reload');return}
    if(!['ready','play'].includes(s.mode))return
-   const n=k=>keys[k]?1:0
-   if(!s.left)s.move(n('KeyD')+n('ArrowRight')-n('KeyA')-n('ArrowLeft'),n('KeyS')+n('ArrowDown')-n('KeyW')-n('ArrowUp'))
+   keyMove()
    if(on&&/^Digit[1234]$/.test(code)){
      const k=+code.slice(-1)-1
      if(desktop&&mouse&&mouse.held&&k!==s.weapon&&(!k||s.ammo[k])){s.off();mouse.held=false}
@@ -584,7 +711,8 @@ function createPort(canvas,env){
      for(let i=0;i<4;i++){let u=Math.cos(i*tau/4),v=Math.sin(i*tau/4);line(x+u*8,y+v*8,x+u*15,y+v*15,color,1.8)}
    }
    for(const b of s.shots){
-     if(b.k===4)continue
+     if(b.k===4||b.echo||b.delay>0)continue
+     if(b.tint)upgradedShot.trail(c,b)
      const k=s.colors[b.k],m=[11,16,30,10,6,20,16][b.k],dx=Math.cos(b.a)*m,dy=Math.sin(b.a)*m
      if(b.k===6){
        const q=b.back?mint:k
@@ -629,6 +757,7 @@ function createPort(canvas,env){
      const q=1-f.life/f.max;c.globalAlpha=1-q
      if(f.type==='text'||f.type==='leak')continue
      if(f.type==='strike'){hits.spark(f,q);continue}
+     if(upgradedShot.drawEffect(c,f,q))continue
      if(f.type==='pellet'||f.type==='scatterBurst')continue
      if(f.type==='detonation'){powderArt.detonation(f,q);continue}
      if(f.type==='venomHit'){art.venomHit(f,q);continue}
@@ -922,6 +1051,9 @@ function createPort(canvas,env){
    hits.seal(294,t+24)
    const guided=guide&&guide.step
    const launchHint=s.mode==='play'&&s.elapsed<2&&nav.d<14&&!s.boss?.active&&!s.retriedBoss&&!s.previewBoss&&!s.dockPreview
+   if(s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
+     rogueView.hud(row,desktop&&!phone)
+   }
    for(let i=0;i<4;i++){
      const pos=pads&&pads['gun'+i],v=pos?pos.y-31:row
      const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],locked=!s.owned[i],empty=i&&!s.ammo[i],mark=guided&&guide.control==='gun'+i
@@ -935,6 +1067,7 @@ function createPort(canvas,env){
      if(id===5&&s.charge&&!empty)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
      else if(id>=2&&s.cd[i]&&!empty)box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
      if(mark||s.pickupTime>0&&s.lastGun===i)box(x-2,v-2,69,66,13,null,mark?'#ffea69':clr,2.5+Math.sin(s.clock*9))
+     if(s.rogue)rogueView.slotBadge(id,x,v)
      register('gun'+i,x-2,v-1,69,65)
    }
    reloadButton()
@@ -1155,29 +1288,31 @@ function createPort(canvas,env){
      const q=s.routes.map((_,i)=>s.progress(i,false))
      button('cabinet',109,'藏品柜  '+q.reduce((n,r)=>n+r.found,0)+'/'+q.reduce((n,r)=>n+r.total,0),false,53,137,45)
      button('settings',109,'个人设置',false,200,137,45)
-     const home=env.lobby||trialHome
+     const home=env.lobby||trialHome||env.rogueStart||env.exitReview
      button('resume',165,'继续投递',true,53,home?162:284,46)
-     if(home)button('harborHome',165,'返回主页',false,225,112,46)
+     if(home)button('harborHome',165,env.rogueStart&&!env.lobby?'返回入口':'返回主页',false,225,112,46)
      button('reset',221,'重试',false,53,83,48)
      button('map',221,'关卡',false,144,83,48)
      button('library',221,'图鉴',false,235,102,48)
      const group=['music','sound','coach']
+     const sy=s.rogue?321:306
+     if(s.rogue&&!boardKey&&!panel())rogueView.pause(y)
      group.forEach((k,i)=>{
        const w=288/group.length,x=51+w*i
        if(k==='coach'){
-         button('coach',306,s.lesson||s.catchup?'跳过教学':'重练教学',false,x+3,w-6,70);return
+         button('coach',sy,s.lesson||s.catchup?'跳过教学':'重练教学',false,x+3,w-6,70);return
        }
-       box(x+3,y+306,w-6,70,13,'#0c394d','#315e70')
-       label({music:'背景音乐',sound:'游戏音效',guide:'新手引导'}[k],x+w/2,y+325,13,pale,true)
+       box(x+3,y+sy,w-6,70,13,'#0c394d','#315e70')
+       label({music:'背景音乐',sound:'游戏音效',guide:'新手引导'}[k],x+w/2,y+sy+19,13,pale,true)
        const on=s[k]
-       box(x+w/2-20,y+340,40,22,11,on?mint:'#4d6676');ring(x+w/2+(on?9:-9),y+351,8,on?navy:white)
-       register(k,x+3,y+306,w-6,70)
+       box(x+w/2-20,y+sy+34,40,22,11,on?mint:'#4d6676');ring(x+w/2+(on?9:-9),y+sy+45,8,on?navy:white)
+       register(k,x+3,y+sy,w-6,70)
      })
    }else{
      if(win){
        if(s.boss?.letterUnlocked&&canRead(s))mail.reward(y,cardY-top,t)
        if(s.boss?.lampUnlocked&&s.queenDrop)mail.reward(y,cardY-top,t,true)
-       label(s.replay&&env.lobby?'重练教学不计成绩，选择普通航程可正式送达。':s.route.ending,195,y+100,s.replay?12.5:13.5,white,true)
+       label(s.replay&&(env.lobby||env.rogueStart)?'重练教学不计成绩，选择普通航程可正式送达。':s.rogue?.saveFailed?'存档失败，关闭页面将丢失本次进度。':s.route.ending,195,y+100,s.replay?12.5:13.5,white,true)
        collection.result(y)
      }else{
        const caught=s.lure?.stage==='caught'
@@ -1212,36 +1347,40 @@ function createPort(canvas,env){
        if(group)label('剩余 '+left+' 次',300,y+77,12,mint,true)
        button('reset',301,s.previewBoss?'重新挑战':'从补给站重试',false,53,182)
        button('map',301,'关卡',false,245,92)
-       label(s.adStatus||(s.previewBoss?'试玩不会改变正式存档':'免费重新出发，只携带铆钉枪'),195,y+376,12,s.adStatus?gold:pale)
+       label(s.adStatus||(s.previewBoss?'试玩不会改变正式存档':s.rogue?'恢复本关出发时的武器与强化':'免费重新出发，只携带铆钉枪'),195,y+376,12,s.adStatus?gold:pale)
        return
      }
      // 首行保留续关、重练或查看航线。次行统一排列可选操作。
      const actions=[]
-     if(s.challenge||s.replay&&env.lobby){
+     if(s.challenge||s.replay&&(env.lobby||env.rogueStart)){
        button('reset',272,s.challenge?'再次挑战':'再练一次',true)
        actions.push(['map','选择关卡'])
      }else if(!last){
-       button('next',272,(s.level===2?'驶向':s.level===3?'乘升降舱前往':s.level===4?'开启第二章 · ':'继续前往')+s.routes[s.level+1].name,true)
+       button('next',272,s.rogue?.nextChapterSaved?'返回入口 · 继续第二章':(s.level===2?'驶向':s.level===3?'乘升降舱前往':s.level===4?'开启第二章 · ':'继续前往')+s.routes[s.level+1].name,true)
        actions.push(s.route.finale?['replayFinale','重温回港']:['reset','再跑一次'],['map','选择关卡'])
      }else{
        button('map',272,'查看本章航线',true)
        actions.push(['replayFinale','重温相册'])
        actions.push(['reset','再跑一次'])
      }
-     if(env.lobby||env.exitReview)actions.push(['harborHome','主界面'])
+     if((env.lobby||env.exitReview)&&!s.rogue?.nextChapterSaved)actions.push(['harborHome',env.rogueStart?'返回入口':'主界面'])
      const gap=actions.length===3?10:12,w=(284-(actions.length-1)*gap)/actions.length
      actions.forEach(([id,text],i)=>button(id,334,text,false,53+i*(w+gap),w))
    }
  }
+ function drawScene(){
+   drawGame()
+   if(routeChoice)drawChoice()
+ }
  function draw(){
-   if(!margin)return drawGame()
+   if(!margin)return drawScene()
    // 频繁缩放窗口也不能让关卡背景越过可点击的游戏区域。
    c.save()
    c.setTransform(1,0,0,1,0,0)
    c.fillStyle='#041c2a'
    c.fillRect(0,0,canvas.width,canvas.height)
    c.beginPath();c.rect(margin,0,W*ratio,canvas.height);c.clip()
-   drawGame()
+   drawScene()
    c.restore()
  }
  // 关卡预览也使用同一副吊链，保留独立试玩原有的收集进度和邮戳。
@@ -1323,6 +1462,7 @@ function createPort(canvas,env){
  }
  let activeCall
  function drawGame(){
+   if(s.rogue)s.rogue.buttons=[]
    // 过场即使跳过整个场景绘制，也要及时撤掉未读的初遇提示。
    const scanEnemies=enemyFile.beginFrame()
    // 战斗中按住的鼠标和方向键不能在电台收线后继续触发。
@@ -1331,7 +1471,7 @@ function createPort(canvas,env){
    const custom=desktop&&!phone?null:controls.layout()
    pads=custom&&custom.points
    row=desktop&&!phone?H-bottom-111:custom?custom.row:cy-R-74
-   playBottom=row-10
+   playBottom=row-(s.rogue?40:10)
    c.setTransform(ratio,0,0,ratio,margin,0);c.lineCap='round';c.lineJoin='round';c.globalAlpha=1;buttons=[]
    if(starting){
      c.fillStyle=gradient(0,H,'#092f40','#041928');c.fillRect(0,0,W,H)
@@ -1382,6 +1522,11 @@ function createPort(canvas,env){
      return
    }
    hud()
+   if(s.rogue?.cards&&s.mode==='rogue'){
+     buttons=[]
+     rogueView.modal(H,top,bottom,desktop&&!phone)
+     return
+   }
    if(s.awaitingRadio()){
      buttons=s.mode==='win'?[]:buttons.filter(b=>b.id==='pause')
      c.fillStyle='rgba(1,19,31,.38)';c.fillRect(0,row-8,W,H-row+8)
@@ -1398,7 +1543,7 @@ function createPort(canvas,env){
        return
      }
      box(57,row-59,276,44,15,navy,mint,1.5)
-     const msg=s.route.finale?'正在装入灯芯…':s.level===2?(s.dock.depart>0?'潜艇启航   ·   已存档':s.dock.close>0?'密封舱门   ·   满氧 100%':'正在登艇'):'已入舱   ·   满氧 100%   ·   已存档'
+     const msg=s.route.finale?'正在装入灯芯…':s.level===2?(s.dock.depart>0?'潜艇启航   ·   '+pilot.stationStatus():s.dock.close>0?'密封舱门   ·   满氧 100%':'正在登艇'):'已入舱   ·   满氧 100%   ·   '+pilot.stationStatus()
      label(msg,195,row-36,15,mint,true)
    }else if(!['ready','play'].includes(s.mode))overlay()
  }
@@ -1413,12 +1558,16 @@ function createPort(canvas,env){
    if(frozen)return
    if(cinema.ready()||s.awaitingRadio())return button===2
    const x=X/scale,y=Y/scale,playing=s.mode==='play'||s.mode==='ready'
+   if(held?.mouse?.id===id){
+     if(op==='up'&&button!==2)held.mouse=null
+     else if(op==='motion'){held.mouse.x=x;held.mouse.y=y}
+   }
    if(op==='up'){
      if(mouse&&mouse.id===id&&mouse.held&&button!==2){mouse.held=false;s.off()}
      return false
    }
    if(op==='leave'){if(mouse&&!mouse.held){mouse=null;if(!space&&!s.right)s.off()}return true}
-   if(!playing||s.left||s.right||pending[id])return false
+   if(!playing||s.left||s.right||pending[id]||upgradeButton(x,y))return false
    if(op==='down'&&button===2){
      dashToward(x,y);return true
    }
@@ -1434,10 +1583,17 @@ function createPort(canvas,env){
  function inspect(){
    const nav=s.nav(),b=s.boss
    return {level:s.level,name:s.route.name,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),
+     rogue:s.rogue&&{level:s.rogue.level,cap:s.rogue.cap,kind:s.rogue.cards?.kind,free:s.rogue.free,stars:s.guns.map(id=>s.rogue.guns[id].stars),
+       seed:s.rogue.seed,isTrial:s.rogue.isTrial,saveFailed:!!s.rogue.saveFailed},
      weapon:s.weapon,guns:s.guns.slice(),charge:s.charge,fired:s.fired,elapsed:s.elapsed,clock:s.clock,frozen,boss:!!(b&&b.active),
      lure:s.lure?.stage,dash:s.p.dash,shield:s.p.shield,boost:s.p.boost,nets:s.nets,preview:s.previewBoss,gatePreview:s.gatePreview,dockPreview:s.dockPreview,phase:b&&b.phase,d:nav.d,remaining:nav.remain,phone,lesson:s.lesson}
  }
+ function continueRun(){
+   clear();book=-1;menu=false;survey='';last=acc=0
+   s.resume()
+ }
  function retry(){
+   if(env.rogueStart){clear();act('reset');draw();return}
    if(!env.lobby)return jump(s.level,s.previewBoss,s.gatePreview,s.dockPreview)
    if(!s.account.user||starting||panel()||controls.active()||s.adBusy||s.rescue.phase||s.rescue.busy())return
    frozen=false;survey='';menu=false;book=-1;readingLamp=false;last=acc=0
@@ -1486,7 +1642,12 @@ function createPort(canvas,env){
        }
      }else{
        if(desktop)aimAtMouse()
+       const modeBefore=s.mode,left=s.left,right=s.right,aimLock=s.aimLock
        s.tick(dt)
+       if(s.mode==='rogue'&&modeBefore!=='rogue'){
+         const keep=modeBefore==='play'&&!s.rogue.free?{left,right,aimLock,keys,mouse:mouse?.held?mouse:null}:null
+         clear();held=keep
+       }
        if(s.sound&&env.sound&&s.mode==='play'&&s.boss?.active)battle.speak(s,dt,env.sound)
      }
      acc-=dt
@@ -1512,14 +1673,14 @@ function createPort(canvas,env){
        launchOptions=options
        if(!await lobby.start())return
        launchOptions=null
-     }else if(!env.previewRun)await s.account.start()
+     }else if(!env.previewRun&&!env.rogueStart)await s.account.start()
      await enter(options,true)
    }
    finally{starting=false;last=acc=0}
  }
  if(!env.lobby&&s.level===0&&env.image&&!env.tutorial)cinema.prepare()
  if(desktop&&env.wx)return {point,resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
- if(desktop)return {point,inspect,jump,retry,freeze,step,setPhone:v=>{phone=v;s.keyboard=!v},resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
- return {resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
+ if(desktop)return {point,inspect,continueRun,jump,retry,freeze,step,setPhone:v=>{phone=v;s.keyboard=!v},resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
+ return {resize,frame,down,motion,up,wheel,key,pause,clear,start,enter,...(env.rogueStart&&!env.wx?{inspect,continueRun}:{})}
 }
 module.exports=createPort

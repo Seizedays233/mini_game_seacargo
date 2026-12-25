@@ -11,8 +11,8 @@ const aliases={Shift:'ShiftLeft',Spacebar:'Space',' ':'Space',Esc:'Escape'}
 function keyCode(event){
   for(const value of [event.code,event.key]){
     if(typeof value!=='string')continue
-    if(/^(Key[WASDRM]|Digit[1-4]|Arrow(Up|Down|Left|Right)|Space|Enter|Shift(Left|Right)|Escape)$/.test(value))return value
-    if(/^[wasdrm]$/i.test(value))return 'Key'+value.toUpperCase()
+    if(/^(Key[WASDRMBF]|Digit[1-4]|Arrow(Up|Down|Left|Right)|Space|Enter|Shift(Left|Right)|Escape)$/.test(value))return value
+    if(/^[wasdrmbf]$/i.test(value))return 'Key'+value.toUpperCase()
     if(/^[1-4]$/.test(value))return 'Digit'+value
     if(/^Numpad[1-4]$/.test(value))return 'Digit'+value.slice(-1)
     if(Object.prototype.hasOwnProperty.call(aliases,value))return aliases[value]

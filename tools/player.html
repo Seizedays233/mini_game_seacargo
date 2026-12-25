@@ -134,7 +134,7 @@ for(const name of ['keydown','keyup'])addEventListener(name,e=>{if(e.ctrlKey||e.
  if(desk&&desk.handle(e,name==='keydown'))return
  const code=desktop&&e.key==='Shift'?(e.location===2?'ShiftRight':'ShiftLeft'):
    desktop&&(e.key===' '||e.key==='Spacebar')?'Space':e.code
- if(/^(Arrow|Key[WASDR]|ShiftLeft|Space|Enter|Escape|Digit[1-4])/.test(code)||desktop&&['KeyM','ShiftRight'].includes(code)){
+ if(/^(Arrow|Key[WASDRBF]|ShiftLeft|Space|Enter|Escape|Digit[1-4])/.test(code)||desktop&&['KeyM','ShiftRight'].includes(code)){
    e.preventDefault();if(name==='keydown')unlock();port.key(code,name==='keydown')
  }})
 function frame(t){port.frame(t);if(desk)desk.refresh();requestAnimationFrame(frame)}
