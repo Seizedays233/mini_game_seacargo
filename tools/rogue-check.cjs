@@ -35,20 +35,25 @@ function stepToCap(s){
  assert.equal(r.level,caps[s.level%5],'cap stage '+s.level+' '+s.mode+' '+s.nav().d+' xp '+r.xp)
  assert.equal(s.mode,'play')
  assert.equal(r.xp,0)
- assert.equal(r.guns.reduce((sum,g)=>sum+g.evos.length,0),Math.floor(r.level/3))
+ for(const gun of r.guns){
+   assert.equal(gun.evos.length,Math.floor(gun.stars/3))
+   assert(gun.perks.length>=gun.stars&&gun.perks.length<=2*gun.stars)
+ }
  assert.equal(r.guns.reduce((sum,g)=>sum+g.stars,0),r.level)
 }
 function gate(s){
- const before=JSON.stringify(s.rogue.guns)
+ const before=JSON.stringify(s.rogue.guns),reserve=s.reserveAmmo.slice()
  Object.assign(s.p,s.sea.at(s.route.length-480))
  s.tick(.02)
  assert(s.boss.active,'gate '+s.level+' '+s.nav().remain)
+ s.reserveAmmo[1]++ // 门内获得的备弹不能通过战败重试反复带回。
  s.boss.state='fight';s.air=0;s.p.inv=0;s.tick(.02)
  assert(s.canRetryBoss(),'boss retry '+s.mode)
  s.retryBoss()
  assert.equal(JSON.stringify(s.rogue.guns),before)
  assert.equal(s.rogue.level,caps[s.level%5])
  assert.deepEqual(s.capacity,s.ammo)
+ assert.deepEqual(s.reserveAmmo,reserve)
 }
 function finish(s){
  s.boss=null;s.lure=null;s.dock.call=null;s.dock.aboard=false;s.mode='play';s.p.dash=0

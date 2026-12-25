@@ -20,7 +20,7 @@ function shoot(type,gun,reinforcement=false){
   g.aim(1,0,40);g.off();tick(g,40)
   assert.equal(g.kills,1)
   assert.equal(g.items.filter(a=>a.kind==='bubble').length,1)
-  assert.equal(g.items.some(a=>a.dropped),gun!=null)
+  assert.equal(g.items.some(a=>a.dropped),gun>0)
   return g
 }
 function collect(g,expected){

@@ -9,7 +9,7 @@ const photoStory=require('./photo-story')
 const notes=require('./studio-notes')
 const arsenal=require('./arsenal')
 const {weapons:wp}=require('./studio-stats')
-const {clam}=require('./deep-battle')
+const {clam,hidden:bossHidden}=require('./deep-battle')
 const voice=require('./voice')
 const createLobby=require('./lobby')
 const harborUI=require('./harbor-ui')
@@ -363,8 +363,8 @@ function createPort(canvas,env){
  function inside(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h}
  function register(id,x,y,w,h){buttons.push({id,x,y,w,h})}
  function upgradeButton(x,y){
-   if(!s.rogue||routeChoice||panel()||controls.active()||menu||book>=0||survey||s.adBusy||s.rescue.phase)return
-   return s.rogue.buttons.find(b=>inside(b,x,y))
+   if(!s.rogue||routeChoice||panel()||controls.active()||menu||book>=0||survey||s.rescue.phase)return
+   return s.rogue.buttons.find(b=>(!s.adBusy||b.index===-4)&&inside(b,x,y))
  }
  function upgrade(index){
    const previous=held
@@ -486,10 +486,15 @@ function createPort(canvas,env){
    if(s.mode==='rogue'){
      if(held&&direction.test(code))held.keys[code]=on
      if(!on)return
+     if(s.adBusy){
+       if(s.demoDone&&['Escape','Enter','Space'].includes(code))upgrade(-4)
+       return
+     }
      if(s.rogue.cards.kind==='summary'){
        if(['KeyB','Space','Escape','Enter'].includes(code))upgrade(-1)
      }else if(/^Digit[123]$/.test(code))upgrade(Number(code.slice(-1))-1)
      else if(code==='KeyF')upgrade(-2)
+     else if(code==='KeyR')upgrade(-3)
      return
    }
    if(on&&code==='KeyB'&&s.rogue&&book<0&&!survey&&!menu&&!s.adBusy){upgrade(-1);return}
@@ -531,7 +536,7 @@ function createPort(canvas,env){
    keyMove()
    if(on&&/^Digit[1234]$/.test(code)){
      const k=+code.slice(-1)-1
-     if(desktop&&mouse&&mouse.held&&k!==s.weapon&&(!k||s.ammo[k])){s.off();mouse.held=false}
+     if(desktop&&mouse&&mouse.held&&k!==s.weapon&&(!k||s.ammo[k]||s.reserveAmmo[k])){s.off();mouse.held=false}
      s.choose(k)
    }
    if(code==='ShiftLeft'||code==='ShiftRight'||desktop&&code==='Space'){
@@ -594,6 +599,7 @@ function createPort(canvas,env){
    if(boss&&(active||Math.abs(boss.cx-p.x)<420&&Math.abs(boss.cy-p.y)<playBottom+225)){
      battle.floor(boss,boss.clock)
      if(boss.state!=='ambush'&&(active||boss.state==='waiting'&&boss.deep!==9))battle.paint(s)
+     if(s.rogue&&active&&boss.state==='fight'&&!bossHidden(boss)&&boss.cast?.move!=='trio')rogueView.marks(boss)
    }
    const show=y=>active||y>cam-160&&y<cam+playBottom+165
    if(!active)for(const w of s.walls)if(!w.gone&&show(w.y)&&w.x<left+W+100&&w.x+(w.w||100)>left-100){
@@ -632,13 +638,14 @@ function createPort(canvas,env){
    if(!s.dock.aboard||s.dock.diver>0)for(const a of s.items)if(!a.gone&&!a.hidden&&Math.abs(a.x-p.x)<375&&show(a.y)){
      if(a.axis&&!visibleGate(s,a)||a.inCut&&!s.visible(a))continue
      if(a.kind==='relic'){collection.pickup(a,t);continue}
+     if(a.kind==='gun'&&a.gun===0)continue
      if(a.dropped){
        const k=a.gun,id=s.guns[k],x=a.x,y=a.y-(a.reinforcement?39:33)+Math.sin(t*3+a.age)*2
        c.save();c.translate(x,y)
        if(a.reinforcement&&a.age>13)c.globalAlpha=.6+.35*Math.cos(t*12)
        box(-22,-13,44,26,9,'#062436',s.colors[id],1.6)
        art.gun(0,0,id)
-       const gain=Math.min(a.amount,s.capacity[k]-s.ammo[k])
+       const gain=s.rogue?a.amount:Math.min(a.amount,s.capacity[k]-s.ammo[k])
        box(10,4,23,15,5,s.colors[id]);label(gain?'+'+gain:'满',21,12,10,navy,true)
        c.restore();continue
      }
@@ -648,7 +655,7 @@ function createPort(canvas,env){
        art.cache(a.x,a.y,t,id)
        const center=clamp(a.x,left+56,left+334)
        box(center-54,a.y+25,108,21,7,'rgba(2,29,46,.94)',s.colors[id],.9)
-       label(s.weapons[id]+' ×'+arsenal.capacity[id],center,a.y+36,12,s.colors[id],true)
+       label(s.weapons[id]+' ×'+s.capacity[a.gun],center,a.y+36,12,s.colors[id],true)
      }else if(a.kind==='bubble'){
        c.save();c.translate(a.x,a.y)
        const k=clamp(.4+a.age*3.6,.4,1)*oxygen.scale(oxygen.amount(a))
@@ -679,6 +686,7 @@ function createPort(canvas,env){
    }
    for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
      art.enemy(e,t)
+     if(s.rogue)rogueView.marks(e)
      if(scanEnemies)enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
    }
    if(guide&&guide.target&&show(guide.target.y)){
@@ -803,8 +811,8 @@ function createPort(canvas,env){
    }
    if(scene==='shadow')drawLure(c,s)
    if(s.flash>0)ring(p.x+Math.cos(p.angle)*31,p.y+Math.sin(p.angle)*31,4+42*s.flash,'#fffcc2','#ffb745',2)
-   if(s.reload&&s.weapon===0&&!lure.busy(s.lure)){
-     arc(p.x,p.y,28,1-s.reload/(wp[0].reload*s.gear.reload),gold,3);box(p.x-34,p.y+30,68,20,6,navy);label('换弹 '+s.reload.toFixed(1),p.x,p.y+40,12,gold,true)
+   if(s.reload&&(s.rogue||!s.weapon)&&!lure.busy(s.lure)){
+     arc(p.x,p.y,28,1-s.reload/s.reloadDuration(),gold,3);box(p.x-34,p.y+30,68,20,6,navy);label('换弹 '+s.reload.toFixed(1),p.x,p.y+40,12,gold,true)
    }
    hits.numbers(left,W/zoom,cam+(top+(active?112:76))/zoom)
    for(const f of s.effects)if(f.type==='leak'){
@@ -907,7 +915,7 @@ function createPort(canvas,env){
    box(x-40,v,80,62,12,usable?'#63401c':'#07283d',q,usable?2:1)
    ring(x,y,13,null,'#456474',2)
    if(loading){
-     arc(x,y,14,1-s.reload/(wp[0].reload*s.gear.reload),mint,3.4)
+     arc(x,y,14,1-s.reload/s.reloadDuration(),mint,3.4)
      label(s.reload.toFixed(1),x,y+1,12,white,true)
    }else{
      c.beginPath();c.arc(x,y,13,-.22,4.58);c.strokeStyle=q;c.lineWidth=2.5;c.stroke()
@@ -918,7 +926,9 @@ function createPort(canvas,env){
        line(a-1.3,y+6.5,a+1.3,y+6.5,q,1.2)
      }
    }
-   label(loading?'装填中':s.weapon!==0?'限弹':s.ammo[0]===s.capacity[0]?'换弹 · 满':'换弹',x,v+48,usable?16:13,q,true)
+   const k=s.weapon,full=s.ammo[k]===s.capacity[k]
+   const status=loading?'装填中':k&&!s.rogue?'限弹':full?'换弹 · 满':k&&!s.reserveAmmo[k]?'无备弹':'换弹'
+   label(status,x,v+48,usable?16:13,q,true)
    register('reload',x-42,v-1,84,65)
  }
  function battleCenter(){return (top+141+playBottom)/2}
@@ -1056,15 +1066,20 @@ function createPort(canvas,env){
    }
    for(let i=0;i<4;i++){
      const pos=pads&&pads['gun'+i],v=pos?pos.y-31:row
-     const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],locked=!s.owned[i],empty=i&&!s.ammo[i],mark=guided&&guide.control==='gun'+i
+     const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],locked=!s.owned[i],empty=i&&!s.ammo[i]&&!s.reserveAmmo[i],mark=guided&&guide.control==='gun'+i
      box(x,v,65,62,11,sel?'#124563':empty?'rgba(4,27,43,.90)':'#082c41',sel?gold:empty?'#476b7e':'#6fa8bb',sel?2.4:1)
      c.globalAlpha=empty?.5:1;art.gun(x+32,v+14,id);c.globalAlpha=1
      label(s.weapons[id],x+32,v+33,id>=4?11:12,empty?'#a1bdc8':clr,true)
      if(locked){
        const a=x+14,b=v+49;c.beginPath();c.arc(a,b-1,3.2,Math.PI,0);c.strokeStyle=pale;c.lineWidth=1.4;c.stroke()
        box(a-4.6,b-1,9.2,7.3,1.5,pale);label('待拾取',x+38,v+51,11,pale,true)
+     }else if(s.rogue){
+       const rounds=s.ammo[i]+'/'+(i?s.reserveAmmo[i]:'∞')
+       const tint=empty?pale:sel?gold:white
+       label(rounds,x+32,v+50,Math.min(15,92/rounds.length),tint,true)
      }else label(i?(empty?'用尽':s.ammo[i]):s.reload?s.reload.toFixed(1)+'s':s.ammo[i]+'/∞',x+32,v+51,empty?12:15,sel?gold:empty?pale:white,true)
-     if(id===5&&s.charge&&!empty)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
+     if(sel&&s.rogue&&s.reload)box(x+6,v+58,53*(1-s.reload/s.reloadDuration()),2.5,1,mint)
+     else if(id===5&&s.charge&&!empty)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
      else if(id>=2&&s.cd[i]&&!empty)box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
      if(mark||s.pickupTime>0&&s.lastGun===i)box(x-2,v-2,69,66,13,null,mark?'#ffea69':clr,2.5+Math.sin(s.clock*9))
      if(s.rogue)rogueView.slotBadge(id,x,v)
@@ -1582,7 +1597,7 @@ function createPort(canvas,env){
  }
  function inspect(){
    const nav=s.nav(),b=s.boss
-   return {level:s.level,name:s.route.name,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),
+   return {level:s.level,name:s.route.name,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reserveAmmo:s.reserveAmmo.slice(),
      rogue:s.rogue&&{level:s.rogue.level,cap:s.rogue.cap,kind:s.rogue.cards?.kind,free:s.rogue.free,stars:s.guns.map(id=>s.rogue.guns[id].stars),
        seed:s.rogue.seed,isTrial:s.rogue.isTrial,saveFailed:!!s.rogue.saveFailed},
      weapon:s.weapon,guns:s.guns.slice(),charge:s.charge,fired:s.fired,elapsed:s.elapsed,clock:s.clock,frozen,boss:!!(b&&b.active),

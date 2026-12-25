@@ -6,7 +6,7 @@ const {parts:gearParts,plugins:mods,prices}=require('./studio-stats')
 const parts=[
  '提高铆钉枪每发伤害','增加储氧量，氧气表始终按百分比显示',
  '减缓自然耗氧，不改变冲刺和受击消耗','提高所有武器的第三击暴击伤害',
- '延长对同一目标保持连击的时间','缩短铆钉枪的换弹时间',
+ '延长对同一目标保持连击的时间','缩短武器的换弹时间',
  '更远就能拾取武器、补给和藏品','从每个氧气气泡中回收更多氧气',
  '提高潮汐步枪每发伤害','提高穿甲枪每次贯穿的伤害',
  '提高整片爆炸范围的伤害，中心最强','游得更快，冲刺距离不变',
@@ -87,10 +87,19 @@ function change(s,action,index){
  return savePlan(s,plan)
 }
 function select(s,level,challenge,picks){
+ if(!arsenal.canSelect(s))return '进入 2-1 后可自选武器'
  if(picks&&(!Array.isArray(picks)||picks.length!==3||new Set(picks).size!==3||!picks.every(id=>id&&arsenal.allowed(s,id,level,challenge))))return '当前航程无法装备该武器'
  const plan=read(s)
  plan.picks[+challenge]=picks
  return savePlan(s,plan)
+}
+// 老版本可在第一章提前保存三把旧枪的排列。只对真正首次进入第二章的账号
+// 清理这种旧偏好，保留改装等级、插件，以及已经进过第二章的账号的所有配装。
+function clearEarlyPicks(s){
+ const plan=read(s)
+ if(!plan.picks.some(Boolean))return
+ plan.picks.fill(null)
+ savePlan(s,plan)
 }
 function savePlan(s,plan){
  plan.at=Math.max(s.account.now(),plan.at+1)
@@ -98,4 +107,4 @@ function savePlan(s,plan){
  s.account.flush()
  return ''
 }
-module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,read,cost,gear,loadout,change,select}
+module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,read,cost,gear,loadout,change,select,clearEarlyPicks}

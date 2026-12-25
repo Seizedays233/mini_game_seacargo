@@ -1,5 +1,5 @@
 'use strict'
-// 行为回归，独立于整章试玩。用单关入口实际选卡，以训练靶隔离弹道和帧数。
+// 用单关入口读取指定的合法补给站进度，隔离随机选牌，只测试弹道和帧数。
 // 不读写玩家账号，不加载正式项目。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
@@ -9,26 +9,21 @@ assert(seed===0||Number.isInteger(seed)&&seed>=100000&&seed<=999999)
 function tick(s,n=1){while(n-->0)s.tick(1/60)}
 function arena(id,stars,evos=[],boss=0){
  const memory={},level=(boss||(id<4?5:10))-1
+ const entry={v:1,level,seed,slots:level<5?[0,1,2,3]:[0,4,5,6],owned:[true,true,true,true],recovery:0,xp:0,
+   guns:spec.map((_,i)=>i===id?{stars,evos:evos.slice()}:{stars:0,evos:[]})}
  const s=create({
-   read:k=>memory[k],write:(k,v)=>{memory[k]=v},rogueStart:{mode:'stage',level,seed},
+   read:k=>memory[k],write:(k,v)=>{memory[k]=v},rogueStart:{mode:'stage',level,seed,entry},
    bossPreview:boss,random:()=>id===3||id===6?.91:.099
  })
  s.dock.open=1;s.dock.photoIntro=-1;s.dock.aboard=false;s.dock.call=null
  s.begin();tick(s)
  const gun=s.rogue.guns[id]
- for(let n=0;n<25&&s.mode==='rogue';n++){
-   const {kind,options,id:chosen}=s.rogue.cards
-   const idx=options.findIndex(e=>e.id===id)
-   const pick=kind==='evo'?(chosen===id?evos[gun.evos.length]??0:0)
-      :idx!==-1&&gun.stars<stars?idx:options.findIndex(e=>e.id!==id)
-   assert(s.rogueInput(pick))
- }
  assert.equal(s.mode,'play')
  assert.equal(gun.stars,stars)
  assert.deepEqual(gun.evos,evos)
  s.enemies=[];s.items=[];s.lure=null;s.barrels=[]
  const k=s.guns.indexOf(id)
- if(!stars){s.owned[k]=true;s.ammo[k]=s.capacity[k]}
+ assert.equal(s.ammo[k],s.capacity[k])
  if(boss){
    // 跳过开场剧情伏击，仅验证正式首领的受击判定。
    Object.assign(s.boss,{state:'fight',cooldown:10,spawn:10})
@@ -107,11 +102,13 @@ assert.equal(count,280)
  for(let j=1;j<=12;j++){
    tap(s,24)
    assert.equal(s.rogue.recovery,j%12)
-   if(j<12)assert.deepEqual(s.ammo.slice(1),[0,0,0])
+   assert.deepEqual(s.ammo.slice(1),[0,0,0])
+   if(j<12)assert.deepEqual(s.reserveAmmo.slice(1),[0,0,0])
  }
- assert.deepEqual(s.ammo.slice(1),[20,2,2])
+ assert.deepEqual(s.reserveAmmo.slice(1),[20,2,2])
  for(let j=0;j<24;j++)tap(s,30)
- for(let k=1;k<4;k++)assert(s.ammo[k]<=Math.floor(s.capacity[k]/2))
+ assert.deepEqual(s.ammo.slice(1),[0,0,0])
+ for(let k=1;k<4;k++)assert(s.reserveAmmo[k]<=Math.floor(s.capacity[k]/2))
 }
 {
  const s=arena(0,3,[1])
@@ -127,7 +124,7 @@ assert.equal(count,280)
  target(s,100,0,1,{elite:true,gun:5})
  tap(s,75)
  assert.equal(s.kills,1);assert.equal(s.rogue.combat,1.8)
- assert.equal(s.salvaged,1);assert.equal(s.ammo[slot],spec[5].salvage)
+ assert.equal(s.salvaged,1);assert.equal(s.ammo[slot],0);assert.equal(s.reserveAmmo[slot],spec[5].salvage)
  assert.equal(s.items.filter(item=>item.dropped&&item.gone).length,1)
 }
 // 检查四个首领各自面对本章四种可选武器时的实际受击和首领伤害统计。

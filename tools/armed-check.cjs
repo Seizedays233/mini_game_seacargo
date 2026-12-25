@@ -64,7 +64,9 @@ for(let k=0;k<4;k++){
   loot.air=65;loot.aim(0,-1,40);tick(loot,54);loot.off()
   assert(target.hp<=0)
   const gun=loot.items.find(a=>a.dropped)
-  assert.equal(gun.gun,k);assert(loot.items.some(a=>a.kind==='bubble'))
+  assert(loot.items.some(a=>a.kind==='bubble'))
+  if(k===0){assert(!gun);assert.equal(loot.salvaged,0);continue}
+  assert.equal(gun.gun,k)
   const before=loot.ammo[k]
   Object.assign(loot.p,{x:gun.x,y:gun.y});tick(loot,30)
   assert.equal(loot.salvaged,1);assert(loot.owned[k]);assert.equal(loot.weapon,0)

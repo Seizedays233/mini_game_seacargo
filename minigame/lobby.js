@@ -22,6 +22,7 @@ module.exports=function createLobby(c,s,ui,env){
  const notice=text=>{msg=text;hintUntil=s.clock+3.1}
  function refresh(){
    logs=shop.stats(s);plan=shop.read(s)
+   if(!arsenal.canSelect(s))gunSlot=0
    started=!!(s.unlocked||shop.cleared(s,0)||+a.load('started'))
    available=shop.total(s,logs)-shop.cost(plan.levels)
    loadout=available<0?shop.gear():shop.gear(plan)
@@ -106,7 +107,10 @@ module.exports=function createLobby(c,s,ui,env){
    if(id==='chooseRoutes')return open('routes')
    if(id==='garage'||id==='times'||id==='profile')open(id)
    if(page==='routes'){
-     if(id==='loadGuns'){gunSlot=1;msg='';return}
+     if(id==='loadGuns'){
+       if(!arsenal.canSelect(s))return notice('进入 2-1 后可自选武器')
+       gunSlot=1;msg='';return
+     }
      if(gunSlot)return equip(id)
      if(id==='ordinary'||id==='standard'){standard=id==='standard';msg=''}
      if(id.startsWith('route-')){
@@ -281,7 +285,6 @@ module.exports=function createLobby(c,s,ui,env){
    if(id.startsWith('setSlot-')){gunSlot=Number(id.slice(8));msg='';return}
    let picks=null
    if(id.startsWith('setGun-')){
-     if(chapter===1&&!arsenal.unlocked(s,4))return notice('进入第二章后即可自选武器')
      const gun=Number(id.slice(7))
      if(!arsenal.unlocked(s,gun))return notice('进入普通航程 '+arsenal.source(gun)+' 解锁')
      if(!arsenal.allowed(s,gun,chapter*5,standard))return notice('本章挑战不能携带后续章节的武器')
@@ -299,8 +302,7 @@ module.exports=function createLobby(c,s,ui,env){
  function gunPanel(y){
    const guns=selectedGuns(),mode=standard?'标准挑战':'普通航程'
    panel(y,'武器配装','第'+(chapter+1)+'章  ·  '+mode)
-   const pending=chapter===1&&!arsenal.unlocked(s,4)
-   label(pending?'进入 2-1 解锁三把新武器，弹药沿途拾取':'铆钉枪固定携带，其他三把在航程中拾取',195,y+77,13,pale,true)
+   label('铆钉枪固定携带，其他三把在航程中拾取',195,y+77,13,pale,true)
    for(let i=1;i<=3;i++){
      const x=31+(i-1)*111,v=y+96,on=gunSlot===i,k=guns[i]
      box(x,v,106,84,12,on?'#185064':'#082a3d',on?gold:'#38687d',on?2:1)
@@ -310,7 +312,7 @@ module.exports=function createLobby(c,s,ui,env){
      register('setSlot-'+i,x,v,106,84)
    }
    const alert=msg&&s.clock<hintUntil
-   label(alert?msg:pending?'进入第二章后即可自选武器':'点上方枪位，再点下方武器替换或交换',195,y+201,13,alert?gold:mint,true)
+   label(alert?msg:'点上方枪位，再点下方武器替换或交换',195,y+201,13,alert?gold:mint,true)
    for(let k=1;k<=6;k++){
      const x=31+((k-1)%2)*169,v=y+220+Math.floor((k-1)/2)*55
      const slot=guns.indexOf(k),ok=arsenal.allowed(s,k,chapter*5,standard)
@@ -357,6 +359,7 @@ module.exports=function createLobby(c,s,ui,env){
      register('route-'+i,31,pos,328,53)
    })
    if(msg&&s.clock<hintUntil)label(msg,195,y+459,13,gold,true)
+   else if(!arsenal.canSelect(s))label('进入 2-1 后可自选武器',195,y+459,13,pale,true)
    else btn('loadGuns',32,y+442,326,34,'武器配装  ·  '+(plan.picks[+standard]?'自选':'章节推荐')+'   ›',false,14)
  }
  function records(y){

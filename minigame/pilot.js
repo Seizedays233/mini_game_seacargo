@@ -144,12 +144,12 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    label(k>=4&&!s.previewRun?'武器解锁 · 可在邮路页配装':'首次拾取',195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
-   label(info[0]+'   ·   '+s.ammo[s.lastGun]+' 发   ·   不可换弹',195,y+192,15,col,true)
+   label(info[0]+'   ·   '+s.ammo[s.lastGun]+' 发   ·   '+(s.rogue?'打空自动换弹':'不可换弹'),195,y+192,15,col,true)
    label(info[1],195,y+229,14.5,white);label(info[2],195,y+254,14.5,white)
    box(53,y+278,284,54,15,col)
    label('知道了',195,y+306,17,navy,true)
    register('understood',53,y+278,284,54)
-   label('可随时在暂停菜单的「图鉴」里查看',195,y+355,12,pale)
+   label(s.rogue?'再捡同款只加备弹，'+(s.keyboard?'按 R':'点「换弹」')+'可提前装填':'可随时在暂停菜单的「图鉴」里查看',195,y+355,12,pale)
  }
  return {terrain,barrier,mini,chart,chartInk,modal,stationStatus}
 }

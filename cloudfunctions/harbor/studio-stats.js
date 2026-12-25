@@ -37,13 +37,13 @@ const weapons=[
  const n=spec('武器',name,'weapon',i,gunStages[i],'weapon.'+i)
  const label=['单发伤害','单发伤害','贯穿伤害','爆心伤害','单颗伤害','连射伤害','去程伤害'][i]
  const w={name,damage:n('damage',label,damage,1,1000,1,'点'),
-   ammo:n('ammo',i?'弹药容量':'弹匣容量',ammo,i?1:3,i?300:100,1,'发',i?'拾取固定武器箱后补满':'备弹无限，打空后自动装填')}
+   ammo:n('ammo','弹匣容量',ammo,i?1:3,i?300:100,1,'发',i?'普通航程再捡同款武器箱存一匣备弹':'备弹无限，打空后自动装填')}
  if(i<2){w.rate=n('rate','每秒射速',interval,1,20,1,'发/秒');w.interval=1/w.rate}
  else w.interval=n('interval','开火间隔',interval,.05,2,.01,'秒','点射和长按连射共用冷却时间')
  // 霰弹使用即时散射线，逐条检测掩体，飞行残影不参与判定。
  w.v=i===4?v:n('speed','弹速',v,150,800,1,'像素/秒')
  w.range=n('range',i===6?'折返点距离':'射程',range,50,500,1,'像素')
- w.salvage=n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','不超过当前弹药容量')
+ w.salvage=n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
  if(i===0)w.reload=n('reload','换弹时间',1.2,.2,3,.05,'秒')
  if(i===3)w.blast=n('blast','爆炸半径',78,25,180,1,'像素','从爆心向外分六档衰减')
  if(i===4){

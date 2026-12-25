@@ -18,12 +18,17 @@ function unlocked(s,id){
 function allowed(s,id,level,challenge){
  return Number.isInteger(id)&&id>=0&&id<weapons.length&&unlocked(s,id)&&(!challenge||chapter(sources[id])<=chapter(level))
 }
+// 开放 2-1 的选关按钮还不算进过第二章。配装与第二章武器同时解锁。
+const canSelect=s=>unlocked(s,4)
 function enter(s,level,replay){
  if(level<5||replay||s.challenge||s.previewRun||s.account.load('arsenalBits')===7)return
+ const first=!canSelect(s)
  s.account.save('arsenalBits',7)
  s.account.flush()
+ return first
 }
 function loadout(s,level,challenge,picks){
+ if(!canSelect(s))return [0,1,2,3]
  const pair=[1,2,3]
  const preferred=pair.map(id=>level>=sources[id+3]?id+3:id)
  const slots=Array.from({length:3},(_,i)=>picks?.[i])
@@ -44,4 +49,13 @@ function assign(s,guns){
  s.capacity=guns.map(id=>capacity[id])
  s.cadence=guns.map(id=>cadence[id])
 }
-module.exports={weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,enter,loadout,assign,guardGun}
+// 武器箱、敌人掉枪和升星领枪走同一入口。只有第一次拿到枪时自带首匣，已有武器一律存入备弹。
+function grantAmmo(s,k,n){
+ const stored=s.rogue&&k!==0
+ const loaded=stored&&s.owned[k]?0:Math.min(n,s.capacity[k]-s.ammo[k])
+ s.owned[k]=true
+ s.ammo[k]+=loaded
+ if(stored)s.reserveAmmo[k]+=n-loaded
+ return stored?n:loaded
+}
+module.exports={grantAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}

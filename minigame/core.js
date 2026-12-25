@@ -144,7 +144,7 @@ function createDive(env){
     s.cinema?.stop()
     const build=rogue.source(level,origin)
     s.challenge=!!challenge;s.previewRun=previewRun;s.reserveUsed=false;s.earned=0
-    arsenal.enter(s,level,replay)
+    if(arsenal.enter(s,level,replay))workshop.clearEarlyPicks(s)
     s.gear=workshop.loadout(s,challenge||replay||previewRun)
     s.oldChallenge=challenge?workshop.stats(s)[level]?.bestChallengeMs||0:0
     s.rescue.discard()
@@ -152,7 +152,7 @@ function createDive(env){
     const route=routes[level],startY=endY+route.length
     Object.assign(s,{gameVersion:version,runId:'',retries:0,dashes:0,criticals:0,damageDealt:0,bossDamage:0,shotCounts:[0,0,0,0],
       retriedBoss:false,breakTime:0,hitSound:0,critSound:0,hitNumbers:[],findLeft:0,findName:'',lesson:'',replay,catchup:level===0&&!replay&&s.guide&&s.taught<11,tipKey:'',tipLeft:0,mode:'ready',level,route,startY,best:s.bests[level],elapsed:0,approachTime:null,approachRevives:0,atBossGate:false,air:100,revives:0,protected:true,adBusy:false,adStatus:'',rewardType:env.reward?env.reward.type:'demo',darts:[],screenStart:s.clock,hits:0,kills:0,bonus:0,arrivalAir:0,
-      weapon:0,salvaged:0,ammo:[wp[0].ammo,0,0,0],owned:[true,false,false,false],reload:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
+      weapon:0,salvaged:0,ammo:[wp[0].ammo,0,0,0],reserveAmmo:[0,0,0,0],owned:[true,false,false,false],reload:0,reloadSpan:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
       p:{x:195,y:startY,r:13,angle:-Math.PI/2,face:-Math.PI/2,inv:0,dash:0,boost:0,shield:0,deflect:0},goal:{x:195,y:endY},
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,noticeAction:'',seen:{},medals:[],record:false,
       timeLow:11,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
@@ -310,15 +310,43 @@ function createDive(env){
     if(['aim','reload','equip','dash'].includes(step)){off();sound('click')}
     if(step==='aim')s.p.angle=s.p.face=-Math.PI/2
   }
+  function reloadDuration(){
+    // 本轮开始装填后固定时长，途中升星不改变已经显示的装填进度。
+    if(s.reload&&s.reloadSpan)return s.reloadSpan
+    return wp[0].reload*s.gear.reload/(s.rogue?.reloadSpeed?.[s.weapon]||1)
+  }
+  function canLoad(k){
+    return (k===0||!!s.rogue&&s.reserveAmmo[k]>0)&&s.ammo[k]<s.capacity[k]&&!s.reload
+  }
   function canReload(){
-    return s.weapon===0&&s.ammo[0]<s.capacity[0]&&!s.reload&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
+    return canLoad(s.weapon)&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
   }
   function reloadGun(auto=false){
-    if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'||s.weapon!==0||s.reload>0||s.ammo[0]===s.capacity[0])return false
-    if(!auto&&!canReload())return false
-    s.reload=wp[0].reload*s.gear.reload;sound('load')
+    if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'||!(auto?canLoad(s.weapon):canReload()))return false
+    s.reload=s.reloadSpan=reloadDuration();sound('load')
     if(!auto&&s.lesson==='reload')lesson('loading')
     return true
+  }
+  function switchGun(k){
+    // 备弹只在装填完成时扣除。途中换枪取消装填，换回空匣时重新计时。
+    if(s.rogue&&s.weapon!==k)s.reload=0
+    s.weapon=k
+    if(s.rogue&&!s.ammo[k])reloadGun(true)
+  }
+  function tickReload(dt){
+    if(!s.reload){
+      if(s.rogue&&!s.ammo[s.weapon])reloadGun(true)
+      return
+    }
+    s.reload=Math.max(0,s.reload-dt-1e-10)
+    if(s.reload)return
+    const k=s.rogue?s.weapon:0
+    if(k){
+      const n=Math.min(s.reserveAmmo[k],s.capacity[k]-s.ammo[k])
+      s.ammo[k]+=n;s.reserveAmmo[k]-=n
+    }else s.ammo[0]=s.capacity[0]
+    sound('ready')
+    if(s.lesson==='loading')lesson('drop')
   }
   function move(x,y){
     if(s.dock.call||s.mode!=='ready'&&s.mode!=='play')return
@@ -344,15 +372,15 @@ function createDive(env){
   function choose(k){
     if(s.dock.call||lure.busy(s.lure))return
     if(s.lesson&&!['fight','tank','exit'].includes(s.lesson)){
-      if(s.lesson==='equip'&&k===1&&s.ammo[1]){off();s.weapon=1;lesson('burst');sound('click')}
+      if(s.lesson==='equip'&&k===1&&s.ammo[1]){off();switchGun(1);lesson('burst');sound('click')}
       return
     }
     if(s.right||s.shooting||!Number.isInteger(k)||k<0||k>3||!['ready','play'].includes(s.mode))return
     const id=s.guns[k]
-    if(k&&!s.ammo[k]){
+    if(k&&!s.ammo[k]&&!s.reserveAmmo[k]){
       sound('empty');notice(weapons[id]+(s.owned[k]?'弹药已耗尽':'需要在途中拾取'),1.55);return
     }
-    off();s.weapon=k;sound('click');notice(weapons[id]+' · '+(s.keyboard?keyTips:tips)[id],1.6)
+    off();switchGun(k);sound('click');notice(weapons[id]+' · '+(s.keyboard?keyTips:tips)[id],1.6)
   }
   function nearNet(){
     const p=s.p
@@ -390,6 +418,7 @@ function createDive(env){
     begin()
     if(s.dock.aboard){s.dock.queuedDash=true;return}
     spendAir(dashRules.cost);p.dash=duration;p.boost=cooldown;s.dashes++
+    if(s.rogue)s.rogue.dashReady=true
     p.shield=duration+grace;p.deflect=0
     // 教学网前停住或斜着推摇杆，都能顺利向前破网。
     const b=nearNet()
@@ -475,7 +504,7 @@ function createDive(env){
       sound('pop')
       s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement})
       const gun=e.gun==null?-1:s.guns.indexOf(e.gun)
-      if(gun>=0){
+      if(gun>0){
         s.items.push({kind:'gun',gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
           inCut:e.inCut,reinforcement:e.reinforcement})
       }
@@ -500,8 +529,8 @@ function createDive(env){
     if(dealt){
       s.damageDealt+=dealt;s.bossDamage+=dealt
       if(crit)s.criticals++
-      // 弱点加成由首领战结算；转阶段截断伤害时仍展示这一击原本的威力。
-      impact.strike(b,shot,s.rogue&&b.state==='shift'?dealt:Math.max(n,dealt),crit,true)
+      // 普通航程的弱点、连击减伤和转阶段截断均已结算，跳字直接显示实际扣血。
+      impact.strike(b,shot,s.rogue?dealt:Math.max(n,dealt),crit,true)
     }
   }
   const upgrades=require('./rogue-fire').create(s,{damage,hitBoss,effect,sound,visible,bulletWall,
@@ -530,12 +559,12 @@ function createDive(env){
     if(s.dock.aboard){s.dock.queuedShot=true;return}
     const {p,weapon:k}=s
     if(!encounter.canFight())return
-    if(p.dash||s.aimLock||!s.ammo[k]||(!k&&s.reload>0)||s.cd[k]>0)return
+    if(p.dash||s.aimLock||!s.ammo[k]||((!k||s.rogue)&&s.reload>0)||s.cd[k]>0)return
     const a=p.angle,id=s.guns[k]
     s.ammo[k]--;s.flash=id===4?0:.068;s.fired++;s.shotCounts[k]++;sound(sounds[id])
     if(s.boss?.deep)deepBattle.onShot(s.boss,p,sound)
     s.cd[k]=s.cadence[k]
-    if(!k&&!s.ammo[0])reloadGun(true)
+    if(!s.ammo[k])reloadGun(true)
     if(s.lesson==='practice'&&s.ammo[0])lesson('reload')
     if(s.lesson==='burst'&&k===1)lesson('fight')
     const origin=id===4||id===6?0:10
@@ -546,8 +575,8 @@ function createDive(env){
     upgrades.launch(b,k)
     upgrades.pace(k)
     // 点射和连射共用武器冷却。只在耗尽切枪时要求松开，避免误射铆钉。
-    if(k&&!s.ammo[k]){
-      s.aimLock=true;s.shooting=false;s.weapon=0
+    if(k&&!s.ammo[k]&&!s.reserveAmmo[k]){
+      s.aimLock=true;s.shooting=false;switchGun(0)
       notice(weapons[id]+'耗尽，已切回铆钉枪',1.7)
     }
   }
@@ -810,6 +839,8 @@ function createDive(env){
   function closeDemo(){if(s.adBusy&&s.demoDone){const grant=s.demoTime<=0;s.demoDone(grant,false);s.demoDone=null}}
   function collect(item,dt){
     if(item.gone||item.hidden||item.inCut&&!visible(item))return
+    // 兼容旧救援快照和旧布点，基础枪备弹无限，不再掉落或拾取。
+    if(item.kind==='gun'&&item.gun===0){item.gone=true;return}
     const p=s.p,dist=hypot(p.x-item.x,p.y-item.y)/s.gear.magnet
     // 标准航程的补给固定，未入柜的藏品仍可在同一位置取得。
     if(item.extra&&dist<=(item.kind==='gun'?44:s.level>=3?42:34)&&!((s.album[s.level]|s.cacheMask)&item.extra.bit)){
@@ -836,36 +867,36 @@ function createDive(env){
     if(item.dropped){
       item.age+=dt
       const k=item.gun,id=s.guns[k]
-      if(item.age<.24||s.ammo[k]>=s.capacity[k])return
+      if(item.age<.24||(!s.rogue||!k)&&s.ammo[k]>=s.capacity[k])return
       if(dist>28){
         if(dist<(item.reinforcement?110:66)){
           item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7
         }
         return
       }
-      const gain=Math.min(item.amount,s.capacity[k]-s.ammo[k])
-      item.gone=true;s.salvaged++;s.ammo[k]+=gain;s.owned[k]=true
-      if(!k)s.reload=0
+      const stored=s.rogue&&k&&s.owned[k]
+      const gain=arsenal.grantAmmo(s,k,item.amount)
+      item.gone=true;s.salvaged++
       if(!s.challenge&&k&&!item.reinforcement&&!(s.intros&(1<<id))){
         s.lastGun=k;s.intros|=1<<id;save('intros',s.intros)
         s.mode='weapon';controlsOff();music()
       }
       sound('pickup');effect('pop',p.x,p.y,colors[id],.3,37)
-      notice(weapons[id]+'  +'+gain+' 发',1.25)
+      notice(weapons[id]+(stored?'  备弹 +':'  +')+gain+' 发',1.25)
       return
     }
     if(item.kind==='gun'){
       if(dist>44)return
       const k=item.gun
       const id=s.guns[k],known=s.owned[k]
-      // 已有的武器只补弹，满弹时把箱子留给回程。第一次遇到新枪也不强制收起已升星的枪。
-      if(s.rogue&&known&&s.ammo[k]>=s.capacity[k])return
-      item.gone=true;s.owned[k]=true;s.ammo[k]=s.capacity[k];s.lastGun=k;s.pickupTime=3.3
+      const gain=arsenal.grantAmmo(s,k,s.capacity[k])
+      item.gone=true;s.lastGun=k;s.pickupTime=3.3
+      if(s.rogue&&known&&k)notice(weapons[id]+'  备弹 +'+gain+' 发',1.25)
       // 连射时只入袋，避免已按下的扳机误耗刚捡的弹药。
       const keep=s.rogue&&(known||s.rogue.guns[s.guns[s.weapon]].stars>0)
       const equip=!keep&&!s.right&&!s.shooting&&(!s.aiming||s.keyboard)&&!s.aimLock
       if((s.lesson==='cache'||s.catchup&&s.taught<8)&&k===1)lesson('equip')
-      else if(equip)s.weapon=k
+      else if(equip)switchGun(k)
       if(s.catchup&&s.taught===8&&k===1&&s.weapon===1)lesson('burst')
       if(!s.challenge&&!(s.intros&(1<<id))){
         s.intros|=1<<id;save('intros',s.intros)
@@ -1015,9 +1046,13 @@ function createDive(env){
     if(remain<228)return {bit:2,key:'exit',text:'游进绿色舱门，补满氧气并存档'}
     if((!(s.hints&32)||s.tipLeft>0&&s.tipKey==='barrel')&&s.barrels.some(b=>!b.gone&&hypot(b.x-s.p.x,b.y-s.p.y)<208&&Math.abs(b.x-s.p.x)<162&&visible(b)))return {bit:32,key:'barrel',text:'敌我攻击都能引爆红桶，远离红圈'}
     if(!(s.hints&16)||s.tipLeft>0&&s.tipKey==='loot'){
-      if(s.items.some(a=>a.dropped&&!a.gone&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:'靠近掉落的枪，补充同款弹药'}
+      if(s.items.some(a=>a.dropped&&!a.gone&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
     }
-    if(s.level===1&&d>96&&d<240&&!s.owned[2])return {bit:8,key:'cache',text:'靠近亮起的武器箱，拾取穿甲枪'}
+    if(s.level===1&&d>96&&d<240){
+      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&a.gun>0&&
+        !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a))
+      if(box)return {bit:8,key:'cache',text:'游近武器箱，拾取'+weapons[s.guns[box.gun]]}
+    }
     return null
   }
   function getHint(){
@@ -1033,7 +1068,10 @@ function createDive(env){
   function tick(dt){
     if(s.cinema?.step(dt))return
     s.clock+=dt
-    if(s.mode==='rogue')return
+    if(s.mode==='rogue'){
+      if(s.adBusy&&s.demoDone)s.demoTime=Math.max(0,s.demoTime-dt)
+      return
+    }
     if(s.mode==='play'&&s.rogue?.free&&!s.dock.call){rogue.start();return}
     if(s.mode==='transit'){
       docking.transit(dt)
@@ -1102,7 +1140,7 @@ function createDive(env){
       s.charge+=dt
       if(s.charge>=arsenal.chargeTime-1e-9)s.charge=arsenal.chargeTime
     }
-    if(s.reload>0){s.reload=Math.max(0,s.reload-dt-1e-10);if(s.reload===0){s.ammo[0]=s.capacity[0];sound('ready');if(s.lesson==='loading')lesson('drop')}}
+    tickReload(dt)
     for(const m of s.pumps){
       m.rest=Math.max(0,m.rest-dt)
       if(m.rest)continue
@@ -1199,6 +1237,6 @@ function createDive(env){
     reset(level,false,false,'ready',mode)
   }else if(env.tutorial)reset(0,!!load('guide')||!!s.unlocked)
   else reset(clamp(Math.floor(+load('last')||0),0,s.unlocked))
-  return Object.assign(s,{rogueInput:rogue.input,harborMusic,refreshMusic:music,cleanRun,immunity,canFight:encounter.canFight,canRetryBoss,retryBoss,next,skipTransit,pierSound:docking.pierSound,replayFinale:docking.showFinale,advancePier:docking.advancePier,skipFinale:docking.skipFinale,visible,progress:(i=s.level,live=true)=>progress(s,i,live),reset,begin,awaitingRadio,advanceRadio,aim,off,move,choose,optIn,understood,nav,canReload,nearNet,dash,tick,pause,resume,controlsOff,notice,toggle,skip,training,reloadGun:()=>reloadGun(false),getHint,introduceFan,revive,closeDemo,click:()=>sound('click')})
+  return Object.assign(s,{rogueInput:rogue.input,harborMusic,refreshMusic:music,cleanRun,immunity,canFight:encounter.canFight,canRetryBoss,retryBoss,next,skipTransit,pierSound:docking.pierSound,replayFinale:docking.showFinale,advancePier:docking.advancePier,skipFinale:docking.skipFinale,visible,progress:(i=s.level,live=true)=>progress(s,i,live),reset,begin,awaitingRadio,advanceRadio,aim,off,move,choose,optIn,understood,nav,canReload,reloadDuration,nearNet,dash,tick,pause,resume,controlsOff,notice,toggle,skip,training,reloadGun:()=>reloadGun(false),getHint,introduceFan,revive,closeDemo,click:()=>sound('click')})
 }
 module.exports=createDive

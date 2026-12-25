@@ -22,7 +22,7 @@ function play(s,j,seed,from){
  let still=0,longest=0,ref={x:p.x,y:p.y}
  let t=0,next=0,k=0,side=1,choice=0,lastDash=-20,lastCard=-10,latest=-1,ready=0,patience=0
  const tick=(n=1)=>{for(let a=0;a<n;a++){
-   const hits=s.hits,recovery=r.recovery,ammo=s.ammo.slice(),shifting=b?.state==='shift',hp=b?.hp,gun=s.weapon
+   const hits=s.hits,recovery=r.recovery,ammo=s.reserveAmmo.slice(),shifting=b?.state==='shift',hp=b?.hp,gun=s.weapon
    s.tick(1/60);t++
    if(s.weapon!==gun&&s.pickupTime>3.2)log.switchedByPickup++
    if(b&&hp>b.hp){
@@ -30,7 +30,7 @@ function play(s,j,seed,from){
      if(shifting)log.shiftDamage+=hp-b.hp
    }
    if(hits<s.hits&&s.elapsed-lastCard<.45)log.lateHits++
-   if(recovery>=11&&r.recovery<recovery&&s.ammo.some((v,i)=>i&&v>ammo[i]))log.recovered++
+   if(recovery>=11&&r.recovery<recovery&&s.reserveAmmo.some((v,i)=>i&&v>ammo[i]))log.recovered++
    if(!Number.isFinite(p.x+p.y+s.air+s.elapsed+r.level+r.xp))throw Error('invalid state '+seed)
  }}
  function select(){
@@ -103,13 +103,14 @@ function play(s,j,seed,from){
    if(dash){s.dash();lastDash=s.elapsed;return}
    if(!e){
      s.off()
-     if(!s.weapon&&s.ammo[0]<5&&!s.reload&&!p.dash&&j!==1)s.reloadGun()
+     if(s.ammo[s.weapon]<s.capacity[s.weapon]*.4&&!p.dash&&j!==1&&s.canReload())s.reloadGun()
      return
    }
-   let gun=focus.find(k=>s.ammo[k]&&s.owned[k])??0
-   if(j===3&&s.ammo[s.weapon]&&s.weapon)gun=s.weapon
-   if(j===4&&s.ammo[1]&&d(e)<135)gun=1
-   if(j===0&&s.ammo[2]&&e===b&&s.guns[2]===2)gun=2
+   const ready=k=>s.owned[k]&&(s.ammo[k]||s.reserveAmmo[k]||!k)
+   let gun=focus.find(ready)??0
+   if(j===3&&ready(s.weapon)&&s.weapon)gun=s.weapon
+   if(j===4&&ready(1)&&d(e)<135)gun=1
+   if(j===0&&ready(2)&&e===b&&s.guns[2]===2)gun=2
    if(gun!==s.weapon){s.off();s.choose(gun);log.swaps++;return}
    if(s.aimLock)s.off()
    if(s.guns[gun]===5&&j===2&&s.charge<.53&&d(e)>90)return s.off()
@@ -137,7 +138,7 @@ function play(s,j,seed,from){
      else if(s.canFight())control(fight())
      next=t+[10,9,12,14,8][j]+Math.floor(rng()*5)
    }
-   if(!s.ammo.slice(1).some(Boolean)&&s.owned.slice(1).some(Boolean))log.empty++
+   if(!s.ammo.slice(1).some(Boolean)&&!s.reserveAmmo.some(Boolean)&&s.owned.slice(1).some(Boolean))log.empty++
    tick()
  }
  return Object.assign(log,{outcome:s.mode,seconds:round(s.elapsed),encounter:round(b?.time||0),level:r.level,cap:r.cap,combat:round(r.combat),travel:round(r.travel),kills:s.kills,hits:s.hits,

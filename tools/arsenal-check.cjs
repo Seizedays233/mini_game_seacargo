@@ -14,6 +14,55 @@ function device(extra={},options={}){
 }
 const tick=(s,n=1)=>{while(n-->0)s.tick(1/60)}
 const armed={'harbor-v1-arsenalBits':7,'harbor-v1-workshop':JSON.stringify({picks:[[4,5,6],[5,6,4]]})}
+{
+ // 通关第一章只开放 2-1 入口。老档中提前调过的枪序不得覆盖第二章的首次发枪。
+ const old={levels:[1],mods:['reserve'],picks:[[3,1,2],[3,2,1]]}
+ const data={'harbor-v1-open':5,'harbor-v1-stamps4':1,'harbor-v1-pluginBits':1,'harbor-v1-workshop':JSON.stringify(old)}
+ const {s,restart}=device(data)
+ s.account.user='test'
+ const buttons=[],words=[],noop=()=>{},register=id=>buttons.push(id)
+ const page=lobby({},s,{board:(y,i,title,sub)=>sub?.(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,label:t=>words.push(t)}, {})
+ const draw=()=>{buttons.length=0;words.length=0;page.drawBoard(0)}
+ for(const standard of [false,true]){
+   s.reset(4,false,standard)
+   assert.deepEqual(s.guns,[0,1,2,3])
+   assert(!arsenal.canSelect(s))
+   assert(shop.select(s,4,standard,[3,2,1]))
+   page.open('routes',true)
+   for(const id of [standard?'standard':'ordinary','chapterSwitch','loadGuns']){
+     page.act(id);draw()
+     assert(!buttons.includes('loadGuns')&&!buttons.includes('setGun-1'))
+     assert(words.includes('进入 2-1 后可自选武器'))
+   }
+ }
+ s.reset(5)
+ assert.deepEqual(s.guns,[0,4,5,6])
+ assert.deepEqual(s.owned,[true,false,false,false])
+ assert.deepEqual(shop.read(s).picks,[null,null])
+ assert.equal(shop.read(s).levels[0],1)
+ assert.deepEqual(shop.read(s).mods,['reserve'])
+ page.open('routes');draw();assert(buttons.includes('loadGuns'))
+ assert.deepEqual(restart().guns,[0,4,5,6])
+ // 旧记录能证明进过第二章时，即使仍偏好第一章的三把枪也保留原选择。
+ for(const proof of [{'harbor-v1-arsenalBits':1},{'harbor-v1-arsenalBits':7},{'harbor-v1-open':6},{'harbor-v1-stamps5':1}]){
+   const existing=device({...data,...proof}).s
+   existing.reset(5)
+   assert.deepEqual(existing.guns,[0,...old.picks[0]])
+   assert.deepEqual(shop.read(existing).picks,old.picks)
+ }
+}
+{
+ // 1-2 的箱子随种子与跨章配装变化，教学提示跟随当前实际武器。
+ for(let i=0;i<12;i++){
+   const {s}=device(armed,{rogueStart:{mode:'stage',level:1,seed:123456+37*i}})
+   s.begin()
+   Object.assign(s.p,s.sea.at(210))
+   const box=s.items.find(o=>o.kind==='gun')
+   assert(s.getHint()?.text.endsWith(s.weapons[s.guns[box.gun]]))
+   box.gone=true
+   assert(!s.getHint())
+ }
+}
 function travel(s,level,standard=false){
  assert.equal(s.reset(level,false,standard),true)
  s.begin()

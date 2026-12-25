@@ -1,9 +1,9 @@
 'use strict'
 // 选择与配装总览共用同一张邮局工单。面板缩放后回写屏幕命中框，避免小屏点偏。
-const {evolutions}=require('./rogue-catalog')
+const {evolutions,counts,perks}=require('./rogue-catalog')
 const {capacity}=require('./arsenal')
 const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
-const branch=['#ffb365','#ff99d1','#7aeaf7']
+const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,measure}){
  const touch=(x,y,w,h,index)=>s.rogue.buttons.push({x,y,w,h,index})
@@ -89,6 +89,23 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      ring(17,1,r,'#b13678',k,1.5)
      star(17,1,r-1,'#ffd178');shine(17,1,14,'#fffbe8')
      ring(34,-14,2.2,k);ring(31,19,1.9,k)
+   }else if(idx===3){
+     for(let i=0;i<3;i++){
+       const r=i===Math.floor(u*3)?10:7
+       star(20+i*6,16-i*15,r,k,ink)
+       shine(20+i*6,16-i*15,6,paper)
+     }
+   }else if(idx===4){
+     for(let j of [-1,1]){
+       const q=21+5*Math.sin(time*3)*j
+       line(q-11,j*10,q+11,j*10,k,5)
+       line(q+11*j,j*10,q+4*j,j*3,k,4)
+       line(q+11*j,j*10,q+4*j,j*17,k,4)
+     }
+   }else if(idx===5){
+     const pts=[[26,-19],[14,-1],[29,-2],[19,18]]
+     for(let j=1;j<4;j++)line(...pts[j-1],...pts[j],k,5)
+     shine(26,-19,7,paper);shine(19,18,5+3*u,paper)
    }else{
      for(let i=-1;i<=1;i++){
        const q=16+i*11
@@ -102,16 +119,20 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  }
  function card(item,index,y,evo,time,keyboard){
    const id=item.id??s.rogue.cards.id,weapon=s.rogue.guns[id],current=weapon.stars%3
-   const k=evo?branch[index]:s.colors[id],upgrade=!evo&&current===2
-   const tone=upgrade?gold:k
+   const k=evo?branch[item.branch]:s.colors[id],upgrade=!evo&&current===2
+   const tone=item.rare||upgrade?gold:k
    box(31,y+4,328,108,16,'#031a2d')
-   box(31,y,328,108,16,gradient(y,108,evo?'#343552':'#184961',evo?'#182344':'#0a3149'),tone,1.6)
+   box(31,y,328,108,16,gradient(y,108,item.rare?'#67421d':evo?'#343552':'#184961',item.rare?'#36253b':evo?'#182344':'#0a3149'),tone,1.6)
    box(35,y+4,320,100,13,null,'rgba(214,255,250,.095)')
    box(32,y+15,3,78,2,tone)
    const center=79
    badge(center,y+44,30,k)
-   if(evo)roundArt(id,center,y+44,index,k,time)
+   if(evo)roundArt(id,center,y+44,item.branch,k,time)
    else gun(id,center,y+44,1.64)
+   if(item.rare){
+     shine(102,y+24,6+2*Math.cos(time*5),gold)
+     shine(53,y+62,5+2*Math.sin(time*5),paper)
+   }
    if(keyboard){
      box(38,y+7,19,19,6,ink,'#64969d')
      label(String(index+1),47.5,y+17,11,paper,true)
@@ -123,13 +144,13 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    for(let i=0;i<8;i++)line(119,y+14+11*i,119,y+18+11*i,'#487188',1)
    textFit(evo?item.name:s.weapons[id],132,y+25,19,129,tone)
    if(evo){
-     const prev=weapon.evos.lastIndexOf(index)
-     const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev))[index]:null
+     const prev=weapon.evos.lastIndexOf(item.branch)
+     const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev))[item.branch]:null
      textFit('分支 Lv.'+(item.rank||1),344,y+25,12.2,78,muted,true,'right')
      detail(item.desc,132,y+59,212)
      label(prior?'强化「'+prior.name+'」':'解锁新分支',132,y+89,12,k,true,'left')
    }else{
-     textFit(item.name,344,y+25,12.2,78,muted,true,'right')
+     textFit(item.name,344,y+25,13.5,82,item.rare?gold:paper,true,'right')
      detail(item.desc,132,y+56,212)
      const step=upgrade?'三星集齐，立即进阶':(weapon.evos.length?'已进阶 '+weapon.evos.length+' 次   ·   ':'')+'还差 '+(2-current)+' 星进阶'
      textFit(step,132,y+87,12.4,190,upgrade?gold:mint)
@@ -146,16 +167,55 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    else stars(73,y+71,6.7,n%3)
    textFit(s.weapons[id]+(r.evos.length?'  ·  '+r.evos.length+' 阶':''),116,y+20,16.5,157,k)
    const equipped=!!s.owned[slot]
-   label(equipped?(slot?s.ammo[slot]+' / '+s.capacity[slot]:s.ammo[0]+' / ∞'):'待拾取',344,y+20,12.5,muted,true,'right')
-   const stats=['伤害 +'+Math.ceil(n/3)*15+'%','射速 +'+Math.floor((n+1)/3)*12+'%','容量 +'+(s.capacity[slot]-capacity[id])]
-   textFit(stats.join('    '),116,y+44,12.5,230,paper)
-   textFit(list.length?list.join('  ·  '):'尚未进阶',116,y+67,12.6,230,list.length?gold:muted)
+   textFit(equipped?s.ammo[slot]+' / '+(slot?s.reserveAmmo[slot]:'∞'):'待拾取',344,y+20,12.5,78,muted,true,'right')
+   const names=['伤害','射速','弹匣','换弹','首发','尾段','换枪','冲刺']
+   const stats=counts(r).map((v,i)=>!v?'':names[i]+'+'+(i===2?s.capacity[slot]-capacity[id]:perks[i][2]*v+'%')).filter(Boolean)
+   if(!stats.length)stats.push('尚未升星')
+   const rows=stats.length>4?[stats.slice(0,4),stats.slice(4)]:[stats]
+   rows.forEach((line,i)=>textFit(line.join('   '),116,y+(rows.length>1?38+i*15:44),12.5,230,paper))
+   textFit(list.length?list.join('  ·  '):'尚未进阶',116,y+71,12.6,230,list.length?gold:muted)
+ }
+ function video(H,top,bottom,keyboard){
+   const demo=!!s.demoDone,done=s.demoTime<=0
+   const y=top+(H-top-bottom-234)/2
+   s.rogue.buttons=[]
+   c.fillStyle='rgba(0,11,26,.88)';c.fillRect(0,0,390,H)
+   box(26,y,338,234,20,gradient(y,234,'#18415c','#08283d'),mint,1.6)
+   emblemAt(195,y)
+   label(demo?'激励视频 · 试玩模拟':'正在播放激励视频',195,y+48,20,paper,true)
+   label('看完换三张新卡，本级限一次',195,y+79,14,muted,true)
+   if(!demo)return
+   if(!done){
+     box(74,y+117,242,8,4,'#061c30')
+     box(74,y+117,Math.max(2,242*(1-s.demoTime/3)),8,4,mint)
+     label('剩余 '+Math.ceil(s.demoTime)+' 秒',195,y+146,13,gold,true)
+   }else label('可以刷新了',195,y+126,19,gold,true)
+   box(60,y+169,270,45,13,done?mint:'#13374c',done?paper:'#537791',1)
+   label((done?'换一批':'保留原卡')+(keyboard?'   ↵':''),195,y+192,16,done?ink:paper,true)
+   touch(60,y+169,270,45,-4)
+ }
+ function emblemAt(x,y){
+   c.save();c.translate(x-195,y-11);emblem(gold,s.clock);c.restore()
+ }
+ function refreshButton(p,free,keyboard,y,hit){
+   const x=free?166:62,w=free?187:266
+   const ready=!p.refreshed&&s.rewardType!=='none'
+   const text=p.refreshed?'本级已刷新':s.rewardType==='none'?'视频暂不可用':'看视频换一批'+(keyboard?'  R':'')
+   box(x,y,w,42,13,ready?'#593a27':'#173449',ready?gold:'#426076',1.3)
+   if(ready){
+     const cx=x+(w-(keyboard?137:112))/2+10
+     box(cx-10,y+13,20,16,4,gold)
+     c.fillStyle='#61351d';c.beginPath();c.moveTo(cx-3,y+16.5);c.lineTo(cx+4,y+21);c.lineTo(cx-3,y+25.5);c.fill()
+     hit(x,y,w,42,-3)
+   }
+   textFit(text,x+w/2+(ready?13:0),y+21.5,15,w-32,ready?gold:muted,true,'center')
  }
  function modal(H,top,bottom,keyboard){
+   if(s.adBusy)return video(H,top,bottom,keyboard)
    const r=s.rogue,p=r.cards,evo=p.kind==='evo',summary=p.kind==='summary',free=p.free??r.free??0
    const count=summary?4:p.options.length,dh=summary?96:120
-   const content=116+count*dh,hasButton=summary||free>0
-   const h=content+(summary?94:hasButton?66:43)
+   const content=116+count*dh
+   const h=content+94
    const z=Math.min(1,(H-top-bottom-12)/(h+24))
    const centerY=top+(H-top-bottom-h*z)/2+7*z
    function hit(x,y,w,height,index){touch(195+(x-195)*z,centerY+y*z,w*z,height*z,index)}
@@ -176,7 +236,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
    const hint=summary?'本关上限 Lv.'+r.cap+'      铆钉回收 '+r.recovery+' / 12'
-      :evo?'选择一项新能力，立即补满该武器弹药'
+      :evo?(p.id?'选择一项新能力，另得一匣备弹':'选择一项新能力，铆钉备弹无限')
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
    textFit(hint,195,94,13.2,313,muted,true,'center')
    for(let i=0;i<count;i++){
@@ -187,16 +247,22 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
        hit(31,y,328,108,i)
      }
    }
-   if(hasButton){
-     const txt=summary?'返回':('自动分配'+(keyboard?'   F':''))
-     const y=content+(summary?35:7)
-     if(summary)label('铆钉枪每命中 12 次，为副武器补弹，最多补到一半',195,content+11,12,muted,true)
-     box(43,y,304,41,14,summary?mint:'#183d54',summary?'#b5ffff':'#648b9e',1)
-     label(txt,195,y+21,15,summary?ink:paper,true)
-     hit(43,y-1,304,44,summary?-1:-2)
+   const y=content+34
+   if(summary){
+     textFit('弹匣 / 备弹　铆钉每中 12 次，副枪最多补至半匣',195,content+11,12,322,muted,true,'center')
+     box(43,y,304,41,14,mint,'#b5ffff',1)
+     label('返回',195,y+21,15,ink,true)
+     hit(43,y-1,304,44,-1)
    }else{
-     const tip=keyboard?'数字键 1–'+count+' 选择':'点选一项强化'
-     label('已暂停   ·   '+tip,195,content+13,12,muted,true)
+     let tip=p.error||(p.refreshed?'本级刷新已用完':s.rewardType==='none'?'选择一项强化':evo?'刷新将换出另三条分支':'每级可刷新一次，升星与进阶共用')
+     if(keyboard)tip='1–3 选择   ·   '+tip
+     textFit(tip,195,content+11,12.5,314,p.error?gold:muted,true,'center')
+     if(free){
+       box(37,y,119,42,13,'#183d54','#648b9e',1.2)
+       label('自动分配'+(keyboard?'  F':''),96,y+21,14,paper,true)
+       hit(37,y,119,42,-2)
+     }
+     refreshButton(p,free,keyboard,y,hit)
    }
    c.restore()
  }
@@ -238,5 +304,20 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    chev(320,y+295,4,mint)
    touch(53,y+276,284,38,-1)
  }
- return {modal,hud,slotBadge,pause}
+ // 用邮戳显示当前枪已集中的次数。信封颜色沿用盖章枪的配色，换枪后亮起。
+ function marks(e){
+   if(e.hp<=0||(!e.parcel&&!e.stampsByGun))return
+   const id=s.guns[s.weapon],n=e.stampsByGun?.[id]||0
+   if(!n&&!e.parcel)return
+   const x=e.x,y=e.y-e.r-12,w=(e.parcel?20:0)+n*11
+   box(x-w/2-3,y-8,w+6,16,7,'rgba(1,17,35,.93)','#4e8997',.9)
+   if(e.parcel){
+     const a=x-w/2+2,k=s.colors[e.parcel.id]
+     box(a,y-5,15,10,2,k)
+     line(a,y-4,a+7.5,y+1,ink,1.4);line(a+7.5,y+1,a+15,y-4,ink,1.4)
+     if(e.parcel.id!==id)shine(a+14,y-5,4+Math.sin(s.clock*7),paper)
+   }
+   for(let j=0;j<n;j++)star(x+w/2-5.5-11*j,y,5,gold)
+ }
+ return {modal,hud,slotBadge,pause,marks}
 }

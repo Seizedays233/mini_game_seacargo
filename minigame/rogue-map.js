@@ -18,11 +18,28 @@ function chains(m){
  for(const [i,pts,j] of m.branches)rows.push([m.path[i],...pts,...(j==null?[]:[m.path[j]])])
  return rows
 }
+// 三号塔的三处折返和藏品侧舱一起收短。出舱直道、首领闸道均保留原长，
+// 让冲刺网和灯母房间仍有足够的反应距离，布防随后由 reshape 按所在路段重投影。
+function shortenTower(m){
+ const path=m.path,n=path.length-1,start=path[1],last=path[n],gate=path[n-1]
+ const dx=last[0]-gate[0],dy=last[1]-gate[1]
+ for(const p of new Set(chains(m).flat())){
+   if(p===path[0]||p===last)continue
+   for(let k=0;k<2;k++)p[k]=start[k]+(p[k]-start[k])*.68
+ }
+ last[0]=gate[0]+dx;last[1]=gate[1]+dy
+ for(const [a,,,p] of m.cuts){
+   const entry=path[a],len=length(entry,p)
+   if(len<265)for(let k=0;k<2;k++)p[k]=entry[k]+(p[k]-entry[k])*265/len
+ }
+}
 function draft(old,level,rng,scale){
  const {path,cuts,branches}=old
  const m={...old,path:path.map(p=>p.slice()),cuts:cuts.map(([a,b,r,...q])=>[a,b,r,...q.map(p=>p.slice())]),
    branches:branches.map(([a,q,b])=>[a,q.map(p=>p.slice()),b])}
  const pts=m.path,n=pts.length-1
+ if(level===4)shortenTower(m)
+ const target=ch.measure(pts)
  const boss=[2,4,7,9].includes(level)
  // 切分完整路段。只在没有近路或侧舱跨过的接头转向，保持所有岔口相连。
  const joints=[]
@@ -74,7 +91,7 @@ function draft(old,level,rng,scale){
    pts[i][0]+=off[i][0];pts[i][1]+=off[i][1]
    pts[i][2]=Math.max(path[i][2],Math.round(path[i][2]+(rng()-.37)*12))
  }
- const ratio=ch.measure(path)/ch.measure(pts)
+ const ratio=target/ch.measure(pts)
  for(const p of all){p[0]*=ratio;p[1]*=ratio}
  return m
 }
@@ -155,19 +172,38 @@ function clear(s,p,r){
  }
  return true
 }
-// 每项补给在原来所属水道内找落点。氧气只小幅前后移动，武器箱在各自章节的三种副武器间轮换。
+// 武器箱写槽位，守卫写枪械 ID。枪种与摆放分开抽取，重试换不了武器，
+// 已领藏品转成的补给也不会影响其余武器箱或守卫。教学直道与挑战不经过这里。
+function arm(s,guns){
+ const rng=stream(s.rogue.seed+733,s.level),slots=[1,2,3]
+ const draw=list=>Math.floor(rng()*list.length)
+ const distance=o=>{
+   const {edge,d}=s.sea.locate(o)
+   return edge.kind==='main'?d:s.sea.length+d
+ }
+ // 主路按投递顺序每三箱洗一次牌，第二章开场的三个箱子仍可试全当前配装。
+ const deck=[]
+ for(const o of guns.sort((a,b)=>distance(a)-distance(b))){
+   if(!deck.length)deck.push(...slots)
+   o.gun=deck.splice(draw(deck),1)[0]
+ }
+ const ids=slots.map(i=>s.guns[i])
+ // 狭道中保持步枪和声爆炮的回避限制，至少有一把可用副武器。
+ const narrow=ids.filter(id=>id!==1&&id!==3)
+ for(const e of s.enemies)if(e.gun!=null){
+   const pick=s.sea.locate(e).edge.r<96?narrow:ids
+   e.gun=pick[draw(pick)]
+ }
+}
+// 每项补给在原来所属水道内找落点。氧气只小幅前后移动。
 function supply(s,rng){
  const sea=s.sea,placed=[]
  // 藏品在重跑时会变成补给，不能让这件替代物洗掉同航线其余武器箱。
  const protects=o=>o.hidden||o.gateSupply||o.kind==='relic'||o.extra||s.relics.some(q=>q.gone&&dist(q,o)<.05)
- const guns=s.items.filter(o=>o.kind==='gun'&&!protects(o))
- if(guns.length>1){
-   const slots=guns.map(o=>o.gun)
-   for(let i=slots.length-1;i>0;i--){
-     const j=Math.floor(rng()*(i+1)),old=slots[j];slots[j]=slots[i];slots[i]=old
-   }
-   guns.forEach((o,i)=>{o.gun=slots[i]})
- }
+ arm(s,s.items.filter(o=>o.kind==='gun'&&!protects(o)))
+ // 保留隐藏箱和已收集藏品替代品的落点，独立抽枪，避免改变正常箱子与持枪守卫。
+ const bonus=stream(s.rogue.seed+1193,s.level)
+ for(const o of s.items)if(o.kind==='gun'&&protects(o))o.gun=1+Math.floor(bonus()*3)
  for(const o of s.items.filter(protects))placed.push(o)
  for(const o of s.items){
    if(protects(o))continue
@@ -200,6 +236,8 @@ function build(s){
    }
    if(!chosen)chosen=draft(src,s.level,rng,0)
    reshape(s,ch,chosen)
+   // 航程是全局共享的关卡定义。只修改本趟随机航程的里程，避免影响挑战和编辑器。
+   if(s.level===4)s.route={...s.route,length:s.sea.length}
  }
  s.p.angle=s.p.face=s.home.angle
  // 侧壁货箱保持在水道侧面，防止旋转后的箱角切入通路。敌人离开门框和箱体。

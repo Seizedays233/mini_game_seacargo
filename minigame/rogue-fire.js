@@ -1,5 +1,5 @@
 'use strict'
-const {ranks}=require('./rogue-catalog')
+const {ranks,counts,perks}=require('./rogue-catalog')
 const {weapons:wp}=require('./studio-stats')
 // 只有玩家子弹进入这里。每次扣弹只创建一个共享签收记录，主弹、穿透和副弹共用。
 const refund=[0,20,2,2,4,5,3]
@@ -10,7 +10,7 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
  // 强化枪只补偿上次连射多等的不足一帧。停火、换弹或长时间闪避不积攒连射次数。
  function pace(k){
    const run=s.rogue
-   if(!run||s.challenge||run.guns[s.guns[k]].stars<2)return
+   if(!run||s.challenge||!counts(run.guns[s.guns[k]])[1])return
    const next=run.nextShot||(run.nextShot=[])
    const late=s.clock-next[k]
    if(late>0&&late<1/60+1e-8)s.cd[k]=Math.max(0,s.cd[k]-late)
@@ -24,7 +24,20 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    if(!run||s.challenge){s.shots.push(b);return}
    const gun=run.guns[id],mods=ranks(gun?.evos)
    const [fan,burst,tech]=mods
-   b.mods=mods;b.scale=1+.15*Math.ceil((gun?.stars||0)/3)
+   const levels=counts(gun),first=s.ammo[k]===s.capacity[k]-1,last=s.ammo[k]===0
+   // 子弹已在发射前扣除。一次扣弹只消耗一次换枪/冲刺增益，副弹继承，连点空槽不触发。
+   const switched=run.lastFired!=null&&run.lastFired!==id
+   const boosted=!!run.dashReady
+   const bonus=i=>perks[i][2]*levels[i]
+   const situational=(first?bonus(4):0)+(s.ammo[k]<Math.floor(s.capacity[k]/3)?bonus(5):0)+
+     (switched?bonus(6):0)+(boosted?bonus(7):0)
+   run.lastFired=id;run.dashReady=false
+   b.mods=mods;b.scale=1+(bonus(0)+situational)/100
+   b.edgeRound=first||last;b.serial=s.fired
+   if(situational){
+     b.tint=gold
+     effect('strike',b.x,b.y,gold,.13,12,{a:b.a,crit:true})
+   }
    if(!id)b.receipt={recovered:false,chains:0}
    s.shots.push(b)
    if(!fan&&!burst&&!tech)return
@@ -91,8 +104,9 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    let restored=false
    for(let k=1;k<s.guns.length;k++){
      if(!s.owned[k])continue
-     const gain=Math.min(refund[s.guns[k]],Math.floor(s.capacity[k]/2)-s.ammo[k])
-     if(gain>0){s.ammo[k]+=gain;restored=true}
+     // 只有铆钉回收的免费补助有半匣门槛，拾取的备弹不受限，永不直接装入弹匣。
+     const gain=Math.min(refund[s.guns[k]],Math.floor(s.capacity[k]/2)-s.ammo[k]-s.reserveAmmo[k])
+     if(gain>0){s.reserveAmmo[k]+=gain;restored=true}
    }
    if(restored){
      effect('reclaimed',s.p.x,s.p.y,ice,.58,30)
@@ -137,6 +151,7 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
  }
  function arc(b,source,jumps,n,reach){
    const others=targets().filter(e=>e!==source)
+   let linked=0
    for(let j=0;j<jumps&&others.length&&canFight();j++){
      others.sort((a,c)=>distance(a,source)-distance(c,source))
      const idx=others.findIndex(t=>distance(source,t)<=reach&&canReach(source,t))
@@ -145,7 +160,39 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
      const a=Math.atan2(e.y-source.y,e.x-source.x)
      effect('rogueArc',source.x,source.y,ice,.24,distance(e,source),{a})
      validHit({...b,x:e.x,y:e.y,a},e,n,'body')
-     source=e;n*=.84
+     source=e;n*=.84;linked++
+   }
+   return linked
+ }
+ // 所有联动只由有效直击触发。多段回旋和霰弹的一次扣弹对同一目标只计一次。
+ function postmark(b,e,force,zone){
+   const [,,,stamp,relay,edge]=b.mods
+   if(!stamp&&!relay&&!edge&&!e.parcel)return
+   const serial=b.serial
+   if(e.deliveryId===serial)return
+   e.deliveryId=serial
+   if(e.parcel&&e.parcel.id!==b.k){
+     const mark=e.parcel;e.parcel=null
+     area(b,e,44+mark.rank*14,mark.power)
+   }
+   if(!canFight())return
+   if(stamp){
+     const log=e.stampsByGun||(e.stampsByGun={})
+     const n=log[b.k]=(log[b.k]||0)+1
+     if(n>=(stamp===3?2:3)){
+       log[b.k]=0;area(b,e,38+stamp*12,force*[0,.9,1.35,1.6][stamp])
+     }else effect('wave',e.x,e.y,gold,.16,8+5*n)
+   }
+   if(relay&&e.hp>0){
+     e.parcel={id:b.k,rank:relay,power:force*[0,1,1.6,2.2][relay]}
+     effect('wave',e.x,e.y,ice,.3,25)
+   }
+   if(edge&&b.edgeRound&&canFight()){
+     const power=force*[0,.4,.65,.9][edge]
+     if(!arc(b,e,1+edge,power,155)&&e.hp>0){
+       effect('rogueArc',b.x,b.y-22,ice,.22,30,{a:Math.PI/2})
+       validHit(b,e,power,zone)
+     }
    }
  }
  // 原始枪、枪口侧发、贯通、回程单独处理；范围伤害不会再递归触发子弹特性。
@@ -155,6 +202,8 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    const force=n*b.scale
    const boost=b.k===0&&tech>=2?1+Math.min(4,b.hit.length-1)*.25:1
    if(!validHit(b,e,force*boost,zone)||!canFight()||b.extra)return
+   postmark(b,e,force,zone)
+   if(!canFight())return
    if(b.k===0&&burst){
      const r=18+18*burst,limit=[0,0,1,3][burst]
      area(b,e,r,force*(.2+.25*burst),limit)

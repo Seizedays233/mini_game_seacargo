@@ -108,7 +108,7 @@ module.exports=function settings(s,ui,env){
    }else if(view==='keys'){
      const rows=[
        ['WASD / 方向键','移动'],['移动鼠标','瞄准'],['左键','射击'],['空格 / Shift / 右键','无敌冲刺'],
-       ['1 – 4','切换武器'],['R','铆钉枪换弹'],['M','查看地图'],['Esc','暂停或返回']
+       ['1 – 4','切换武器'],['R','当前武器换弹'],['M','查看地图'],['Esc','暂停或返回']
      ]
      rows.forEach(([key,action],i)=>{
        const v=y+88+i*37

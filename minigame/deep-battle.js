@@ -532,7 +532,7 @@ function step(b,s,dt,{hurt,sound,random=Math.random}){
  let contact=false,landed=false
  function strike(n){
    contact=true
-   const hit=hurt(Math.max(1,Math.round(n*tuning[b.deep].damage[b.phase])))
+   const hit=hurt(Math.max(1,Math.round(n*tuning[b.deep].damage[b.phase]*(b.attackScale||1))))
    if(hit)landed=true
    return hit
  }

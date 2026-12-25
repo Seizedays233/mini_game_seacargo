@@ -72,11 +72,39 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const prep=await frame(31)
    assert.equal(prep[4],'star',prep)
    await snap('card')
-   for(let n=0;n<3;n++){
-     if(pc){await p.keyboard.press('1');await frame(18)}else await tap(0,18)
+   const hand=()=>p.evaluate(()=>v.s.rogue.cards.options.map(o=>o.id+'-'+(o.perks?.join(',')??o.branch)))
+   const ads=async(cancel=false)=>{
+     const before=await hand()
+     if(pc)await p.keyboard.press('r')
+     else await tap(-3)
+     await frame(40)
+     assert(await p.evaluate(()=>v.s.adBusy))
+     await snap('ad')
+     if(pc)await p.keyboard.press('1')
+     assert.deepEqual(await hand(),before)
+     if(!cancel)await frame(150)
+     if(pc){await p.keyboard.press('Enter');await frame()}else await tap(-4)
+     assert(!await p.evaluate(()=>v.s.adBusy))
+     const after=await hand()
+     if(cancel)assert.deepEqual(after,before)
+     else{
+       assert(!after.some(k=>before.includes(k)))
+       assert(!await p.evaluate(()=>v.s.rogueInput(-3)))
+       await snap('refreshed')
+     }
+   }
+   await ads(true);await ads()
+   assert.equal((await frame())[5],prep[5])
+   // 9 级补选分给 4 把枪，必然有一把能集齐 3 星，按实际手牌选取。
+   for(let n=0;n<9;n++){
+     const i=await p.evaluate(()=>{const r=v.s.rogue
+       return r.cards.options.map((o,i)=>({i,n:r.guns[o.id].stars})).sort((a,b)=>b.n-a.n)[0].i})
+     if(pc){await p.keyboard.press(String(i+1));await frame(18)}else await tap(i,18)
+     if((await frame())[4]==='evo')break
    }
    assert.equal((await frame())[4],'evo')
    await snap('evo')
+   await ads()
    if(pc){await p.keyboard.press('f');await frame(2)}else await tap(-2,2)
    const armed=await frame()
    assert.equal(armed[0],'play');assert.equal(armed[3],9);assert.equal(armed[2],prep[2])

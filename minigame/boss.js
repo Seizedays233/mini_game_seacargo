@@ -8,6 +8,12 @@ const {spawnBossDrop}=require('./collection')
 // 关底场地与最后一段主路共用世界坐标。转阶段、登场和退场都按游戏帧计时。
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const tau=Math.PI*2
+// 普通航程的首领沿用创作台的基础值，强化系数按关卡固定，不随玩家抽到的牌变动。
+// 档案演示、固定关和标准挑战仍使用原数值，挑战榜校验也读取同一份基础值。
+const voyageBoost={
+ 2:{life:1.6,attack:1.16,span:5},4:{life:2.1,attack:1.2,span:6},
+ 7:{life:1.4,attack:1.16,span:9},9:{life:1.5,attack:1.2,span:11}
+}
 // 台词使用战斗时钟，每场共用一份不重复的台词池。转段立即让位给固定对白。
 function fixedEnd(b,spans){
  if(b.phase===1)return spans.enter
@@ -53,11 +59,13 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function setup(){
    const spec=deep.bosses[s.level],big=s.level===4||s.level===9
    if(!spec&&!big&&s.level!==2){s.boss=null;return}
-   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=tuning[s.level].hp
+   const boost=s.rogue&&!s.challenge?voyageBoost[s.level]:null
+   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=Math.round(tuning[s.level].hp*(boost?.life||1))
    s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:spec?spec.r:big?68:39,
      name:spec?spec.name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
      progress:0,time:0,clock:0,flash:0,strike:0,bolts:[],hazards:[],clawTargets:[],laneTargets:[],serial:0,spawn:1.45,recent:[],
      gate:0,doorTime:0,prep:0,flight:0,after:0,move:'',follow:false}
+   if(boost){s.boss.attackScale=boost.attack;s.boss.guardSpan=boost.span}
    if(spec){s.boss.deep=s.level;deep.reset(s.boss)}
    if((!big||spec)&&!s.items.some(a=>a.gateSupply))s.items.push({kind:'tank',gateSupply:true,group:-1,x:cx,y:cy-dir*247})
  }
@@ -113,14 +121,21 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function hit(n,shot,zone){
    const b=s.boss
    if(!b||!b.active||!canFight()||n<=0)return 0
-   if(b.deep)n=deep.hit(b,n,sound,shot,zone)
    const limits=b.big?(b.deep?[1,.65,.30,0]:[1,.6,.2,0]):[1,.4,0]
    const floor=Math.round(b.max*limits[b.phase])
-   // 肉鸽连锁伤害可能在切阶段动画中直接清空下一整段血。切换时仍可走位、开火，
-   // 只允许提前削掉下一段的前四分之一，下一轮攻击动作开始后恢复完整伤害。
+   // 每段起手的数秒内，按本段半管血的速度恢复全额伤害额度，最多积攒 1.2 秒。
+   // 极端回弹、贴身齐射超出的部分仍扣血。破灯、撞晕等弱点加成在减伤后单独结算。
+   if(b.guardSpan&&b.state==='fight'&&b.time-(b.guardAt||0)<b.guardSpan){
+     const rate=b.max*(limits[b.phase-1]-limits[b.phase])/(2*b.guardSpan)
+     const room=b.guardPhase===b.phase?Math.min(rate*1.2,b.room+(b.time-b.lastHit)*rate):rate*1.2
+     b.guardPhase=b.phase;b.lastHit=b.time;b.room=Math.max(0,room-n)
+     if(n>room)n=Math.max(1,Math.round(room+(n-room)*.12))
+   }
+   if(b.deep)n=deep.hit(b,n,sound,shot,zone)
+   // 过渡时仍能走位、开火。海沟首领的招式时长较长，转段时多留一部分生命值。
    if(s.rogue&&b.state==='shift'){
      const start=Math.round(b.max*limits[b.phase-1])
-     const reserve=floor+Math.ceil((start-floor)*.75)
+     const reserve=floor+Math.ceil((start-floor)*(b.guardSpan&&b.deep?.9:.75))
      n=Math.min(n,b.hp-reserve)
      if(n<=0)return 0
    }
@@ -277,7 +292,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.volley={n,count,gap,spin,spread,ring:!spread,i:0,angle:Math.atan2(p.y-b.y,p.x-b.x)}
    burst(b)
  }
- function strike(b,n){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase])))}
+ function strike(b,n){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase]*(b.attackScale||1))))}
  function damage(b){return b.big?[0,8,11,14][b.phase]:b.phase===2?10:7}
  function bolt(b,a,speed){
    const vx=Math.cos(a),vy=Math.sin(a)
@@ -365,6 +380,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
        if(b.state==='dying')leave(b)
        else{
          b.state='fight';b.cooldown=b.big?.72:.14;b.progress=1;s.p.inv=Math.max(s.p.inv,.85)
+         if(b.guardSpan)b.guardAt=b.time
          b.spawn=Math.min(b.spawn,1.5)
        }
      }

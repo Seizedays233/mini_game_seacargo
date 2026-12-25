@@ -3,8 +3,11 @@
 // 输入 1 123456 1 8 可单独复核第 2-3 关的 123456。只创建内存关卡，不写正式或试玩存档。
 // 这是静态几何校验，拦网按可冲刺穿越处理。不模拟敌人压制、氧气消耗及动态陷阱。
 const create=require('../minigame/core')
+const workshop=require('../minigame/workshop')
+const assert=require('node:assert/strict')
 const {base,inside,routes}=require('../minigame/voyage')
-const {pos}=require('../minigame/channels')
+const {pos,measure,charts}=require('../minigame/channels')
+const {geometry}=require('../minigame/studio-map')
 const [count=32,first=100000,stride=7919,only=0]=process.argv.slice(2).map(Number)
 if(![count,first,stride,only].every(Number.isSafeInteger)||count<1||count>900000||
    first<100000||first>999999||stride<1||stride>899999||only<0||only>10){
@@ -100,6 +103,8 @@ function audit(s,classic,row,report){
   const warn=(kind,msg)=>report('WARN',kind,msg)
   if(!sea||!sea.main?.length){fail('缺少随机水道','sea.main');return}
   if(s.level===0&&(sea.cuts.length||sea.branches.length))fail('首关包含岔路','捷径或支线不为空')
+  if(s.level===4&&(sea.cuts.length!==3||sea.branches.length!==3||s.relics.length!==3))
+    fail('三号塔支路或藏品缺失','应保留三条捷径、三个侧舱、三件地图藏品')
   if(!finite(home)||!finite(goal)||!same(s.p,home)||!inside(home,s.p.x,s.p.y)||!same(home,sea.start)||!same(goal,sea.end))
     fail('出生或终点错位','角色、舱门与水道端点不一致')
   const len=sea.main.reduce((sum,e)=>sum+dist(e.a,e.b),0)
@@ -209,6 +214,7 @@ function audit(s,classic,row,report){
     const detail=o.kind+'#'+i+' '+xy(o)
     const reach=o.kind==='gun'?44:o.kind==='tank'?(s.level>=3?42:32):34
     row.items++
+    if(o.kind==='gun'&&![1,2,3].includes(o.gun))fail('武器箱槽位无效',detail+' slot='+o.gun)
     if(!finite(o)||!pickable(o,reach))fail('补给不可达',detail)
     if(walls(o,9))warn('补给贴墙',detail)
     if(o.gateSupply&&boss&&sea.locate(o).remain<=535)fail('门前补给在触发线内',detail)
@@ -217,6 +223,8 @@ function audit(s,classic,row,report){
   }
   for(const [i,e] of s.enemies.entries()){
     const detail='守卫#'+i+' '+xy(e)
+    if(e.gun!=null&&!s.guns.slice(1).includes(e.gun))fail('守卫持枪不在副武器配装',detail+' id='+e.gun)
+    if((e.gun===1||e.gun===3)&&sea.locate(e).edge.r<96)fail('守卫窄道火力过强',detail+' id='+e.gun)
     if(!finite(e))fail('敌人坐标异常',detail)
     else if(!base(s,e.x,e.y,e.r,'enemy')||walls(e,e.r))warn('敌人贴墙或越界',detail)
     for(let j=0;j<i;j++)if(dist(s.enemies[j],e)<(s.enemies[j].r+e.r)*.7)
@@ -238,11 +246,13 @@ function audit(s,classic,row,report){
   }
 }
 const original=routes.map(route=>route.length)
+const lengths=original.slice()
+lengths[4]-=.32*measure(geometry(4,charts[4]).path.slice(1,-1))
 const rows=[]
 for(let level=0;level<10;level++){
   if(only&&level!==only-1)continue
   const stage=(1+Math.floor(level/5))+'-'+(level%5+1)
-  const row={stage,length:round(original[level]),maps:0,shapes:0,layouts:0,items:0,steps:0,bad:0,warn:0}
+  const row={stage,length:round(lengths[level]),maps:0,shapes:0,layouts:0,items:0,steps:0,bad:0,warn:0}
   const shapes=new Set(),layouts=new Set()
   let classic
   try{
@@ -274,7 +284,7 @@ for(let level=0;level<10;level++){
       if(sa.geometry===classic?.geometry)report('WARN','地形与经典相同','')
       shapes.add(sa.geometry)
       layouts.add(sa.geometry+'|'+sa.objects)
-      audit(a,original[level],row,report)
+      audit(a,lengths[level],row,report)
     }catch(e){
       report('FAIL','生成或校验抛错',String(e.message).slice(0,145)+' '+(e.stack?.split('\n')[1]||'').trim().slice(-100))
     }
@@ -288,7 +298,7 @@ for(let level=0;level<10;level++){
   }
   if(classic)try{
     const after=signatures(spawn(level,0))
-    if(classic.geometry!==after.geometry||classic.objects!==after.objects){
+    if(routes[level].length!==original[level]||classic.geometry!==after.geometry||classic.objects!==after.objects){
       console.error('FAIL '+stage+' 随机生成污染了经典关卡')
       process.exitCode=1
     }
@@ -302,3 +312,22 @@ for(const [key,item] of [...issues.entries()].sort(([a],[b])=>a.localeCompare(b)
   console.log(key+' '+item.n+' 张 ['+stages+']\n  '+item.samples.join('\n  '))
 }
 if(failedMaps)process.exitCode=1
+// 跨章配装时，槽位与枪械 ID 可能完全不同。用正式的配装接口覆盖 6×5×4 种选择。
+if(!only){
+  let checked=0
+  for(const level of [4,5]){
+    const s=spawn(level,seeds[0])
+    for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++){
+      const picks=[a,b,c]
+      if(new Set(picks).size!==3)continue
+      assert.equal(workshop.select(s,level,false,picks),'')
+      assert(s.reset(level,false,false,'ready','stage'))
+      assert.deepEqual(s.guns,[0,...picks])
+      const boxes=s.items.filter(o=>o.kind==='gun')
+      for(const box of boxes)assert(picks.includes(s.guns[box.gun]))
+      for(const e of s.enemies)if(e.gun!=null)assert(picks.includes(e.gun))
+      checked++
+    }
+  }
+  console.log('PASS '+checked+' 组跨章配装的武器箱和守卫武器')
+}

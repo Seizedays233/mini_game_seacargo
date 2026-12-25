@@ -32,16 +32,39 @@ const choices=[
   [['顺路捎带','回程吸走沿途掉落的氧气泡，回手时交付'],['一并打包','回程也能捎回掉落的弹药，吸取范围扩大'],['回收总站','回收范围再扩大，带货回手时释放震波']]
  ]
 ]
+// 旧档三条专属线路仍是 0、1、2。后三条按实战条件触发，七把枪共享规则。
+const joint=[
+ [['集章有礼','同一目标被本枪打中三次，引爆一次90%伤害的冲击波'],['加盖快戳','集章爆炸伤害提高到135%，范围扩大'],['整本兑付','每两次命中引爆，造成160%伤害']],
+ [['交接班','主弹给目标盖章，换枪命中引爆，追加盖章伤害的100%'],['双人派送','交接引爆伤害提高到160%，范围扩大'],['连夜转投','交接引爆伤害提高到220%，范围再次扩大']],
+ [['头尾照应','首尾弹向附近两名敌人放电，无邻敌时回击目标40%伤害'],['沿线通电','首尾弹最多串联三名邻敌，单体回击提高至65%'],['头等舱','首尾弹最多串联四名邻敌，单体回击提高至90%']]
+]
+const branches=6
 function ranks(evos=[]){
- const result=[0,0,0]
- for(const branch of evos)if(Number.isInteger(branch)&&branch>=0&&branch<=2)result[branch]++
+ const result=Array(branches).fill(0)
+ for(const branch of evos)if(Number.isInteger(branch)&&branch>=0&&branch<branches)result[branch]++
  return result
 }
 function evolutions(id,evos=[]){
  const levels=ranks(evos)
- return choices[id].map((group,i)=>{
+ return choices[id].concat(joint).map((group,i)=>{
    const rank=Math.min(3,1+levels[i]),[name,desc]=group[rank-1]
-   return {name,desc,rank}
+   return {name,desc,rank,branch:i}
  })
 }
-module.exports={evolutions,ranks}
+// 普通星和烫金星都只占一颗星。计数而非列表顺序决定实战数值。
+const perks=[
+ ['火力提升','伤害',15],['快节奏','射速',12],['加长弹匣','弹匣',0],['快手换弹','换弹速度',30],
+ ['开门红','满匣首发伤害',60],['压轴快件','末段三分之一伤害',36],
+ ['接力投递','换枪首发伤害',70],['冲刺加急','冲刺后首发伤害',90]
+]
+function counts(g){
+ const out=Array(perks.length).fill(0)
+ if(g.perks)for(const p of g.perks)out[p]++
+ else for(let j=0;j<g.stars;j++)out[j%3]++
+ return out
+}
+function validPerks(g){
+ return g.perks===undefined||(Array.isArray(g.perks)&&g.perks.length>=g.stars&&g.perks.length<=g.stars*2&&
+   g.perks.every(p=>Number.isInteger(p)&&p>=0&&p<perks.length)&&counts(g).every(n=>n<=3))
+}
+module.exports={evolutions,ranks,branches,perks,counts,validPerks}
