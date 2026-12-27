@@ -183,8 +183,9 @@ for(const [challenge,collected] of [[false,true],[true,true],[true,false]]){
  const s=trial({},3),b=s.boss,noop=()=>{}
  s.challenge=challenge;s.crabMail=collected
  const {hit}=require('../minigame/boss')(s,{sound:noop,recordBoss:noop,controlsOff:s.controlsOff})
- hit(b.max);hit(b.max)
- assert.equal(!!b.mailTank,collected&&!challenge)
+ s.air=14;hit(b.max);assert.equal(s.air,14);hit(b.max)
+ assert.equal(s.air,100)
+ assert(!b.mailTank)
  assert.equal(!!b.mailDrop,!collected)
 }
 console.log('PASS 分枪强化、交替命中与换枪、取整与暴击、阶段锁血、脚蹼与护甲、氧气与拾取、换弹、应急氧气囊、逆流、低氧增伤、挑战邮物')

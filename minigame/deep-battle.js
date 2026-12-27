@@ -10,6 +10,34 @@ function turn(e,aim,dt){
  if(Math.abs(e.angle)>pi)e.angle-=Math.sign(e.angle)*2*pi
 }
 function rest(e,time){e.state='rest';e.wait=time}
+// 蠕虫的身体、绳结和伤害共用同一条二次曲线。锚点不随虫身上下移动。
+const pullTime=1.23
+function wireY(e,u){
+ return e.oy+4*(e.sag||0)*u*(1-u)
+}
+function layWire(e,blocked){
+ if(!e.wire){
+   const anchor=sign=>{
+     let x=e.x
+     for(let i=0;i<18&&!blocked({x:x+sign*6,y:e.oy,r:e.r});i++)x+=6*sign
+     return x
+   }
+   e.wire=[anchor(-1),anchor(1)]
+   e.angle=e.id%2?pi:0
+ }
+ const [l,r]=e.wire
+ // 随机地图的斜墙、货箱或拦网可能贴着绳子。只在首遇时检查松绳扫过的区域，窄处减少下垂。
+ e.slack=Math.min(17,(r-l)/6)
+ for(let x=l;x<r&&e.slack>0;x+=4){
+   const u=(x-l)/(r-l)
+   while(e.slack>0){
+     const half=2*e.slack*u*(1-u)
+     if(!blocked({x,y:e.oy+half,r:e.r+half+2}))break
+     e.slack=Math.max(0,e.slack-3)
+   }
+ }
+ e.sag=0
+}
 // 开壳蓄势、吐弹后停留、合壳休息。封口时间覆盖基础枪自动换弹，但不能无限累积。
 const clam={wind:foes[6].wind,exposed:foes[6].exposed,cool:foes[6].cool,hold:foes[6].hold,speed:foes[6].v,life:2.1}
 function closedClam(e){return e.type===6&&e.state!=='inhale'&&e.state!=='spit'}
@@ -82,25 +110,24 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
    }
    return // 靠吐弹攻击，没有贴身碰撞伤害。
  }else if(e.type===7){
-   // 锚点沿可通行的水道延伸，线不会穿过未破开的网或实体墙。
-   if(!e.wire){
-     const anchor=sign=>{
-       let x=e.x
-       while(Math.abs(x-e.ox)<108&&!blocked({x:x+sign*6,y:e.y,r:e.r}))x+=6*sign
-       return x
-     }
-     e.wire=[anchor(-1),anchor(1)]
-     e.angle=e.id%2?pi:0
-   }
-   const [l,r]=e.wire
-   if(e.state==='pull'){
+   if(!e.wire||e.slack==null)layWire(e,blocked)
+   const [l,r]=e.wire,pulling=e.state==='pull',span=r-l
+   const x=clamp(e.x+(pulling?0:Math.cos(e.angle)*unit.speed*dt),l,r)
+   const u=span?(x-l)/span:0,oldSag=e.sag
+   e.sag=pulling?Math.min(oldSag,e.slack*Math.max(0,e.wait/pullTime)):Math.min(e.slack,oldSag+dt*62)
+   const right=Math.cos(e.angle)>0,beforeX=e.x,beforeY=e.y
+   // 沿绳切线转向。滑动碰撞按两轴分别检查，遇阻时整步退回，避免只移动了一轴。
+   const hit=slide(e,x-e.x,wireY(e,u)-e.y)
+   if(hit){e.x=beforeX;e.y=beforeY;e.sag=oldSag}
+   const forward=hit?!right:x<=l?true:x>=r?false:right
+   e.angle=(forward?0:pi)+(span?Math.atan(4*e.sag*(1-2*u)/span):0)
+   if(pulling){
      if(e.wait<=0){
-       if(Math.abs(p.y-e.y)<p.r+5&&p.x>l-p.r&&p.x<r+p.r)hurt(unit.wire)
+       if(p.x>l-p.r&&p.x<r+p.r&&Math.abs(p.y-wireY(e,span?clamp((p.x-l)/span,0,1):0))<p.r+5)hurt(unit.wire)
        sound('clawHit');rest(e,1.68)
      }
    }else{
-     if(drift(e.angle,unit.speed)||e.x<=l||e.x>=r)e.angle=e.x>(l+r)/2?pi:0
-     if(e.wait<=0&&Math.abs(dy)<111&&p.x>l-30&&p.x<r+30){e.state='pull';e.wait=1.23;warn()}
+     if(e.wait<=0&&Math.abs(p.y-e.oy)<111&&p.x>l-30&&p.x<r+30){e.state='pull';e.wait=pullTime;warn()}
    }
  }else if(e.type===8){
    if(e.state==='rush'){
@@ -547,4 +574,4 @@ function step(b,s,dt,{hurt,sound,random=Math.random}){
    s.items.push({kind:'bubble',x:b.cx+side*121,y:b.cy+28,age:0,amount:5})
  }
 }
-module.exports={reelRules,enemy,impact,clam,closedClam,repel,bosses,pools,cue,reset,step,hit,rocks,onShot,zone,hidden}
+module.exports={reelRules,enemy,impact,clam,closedClam,repel,wireY,pullTime,bosses,pools,cue,reset,step,hit,rocks,onShot,zone,hidden}

@@ -1,7 +1,7 @@
 'use strict'
 // 选择与配装总览共用同一张邮局工单。面板缩放后回写屏幕命中框，避免小屏点偏。
 const {evolutions,counts,perks}=require('./rogue-catalog')
-const {capacity}=require('./arsenal')
+const {capacity,recycleHits}=require('./arsenal')
 const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
 const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
@@ -39,15 +39,21 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const w=measure(str,size)
    label(str,x,y,w>max?size*max/w:size,color,bold,align)
  }
- function detail(str,x,y,max){
-   const parts=str.split('\n')
-   if(parts.length===1&&measure(str,13.25)>max){
-     const pause=str.search(/[，、。]/)+1
-     let i=pause>str.length*.24&&pause<str.length*.76?pause:Math.ceil(str.length/2)
-     while(i<str.length&&(/[。，、！%？！]/.test(str[i])||/[0-9]/.test(str[i-1])&&/[0-9]/.test(str[i])))i++
-     parts.splice(0,1,str.slice(0,i),str.slice(i))
+ // 按机制拆成两行，条件和数值不在数字中间换行。烫金卡保留两行完整的前后对照。
+ function effectRows(item,y,evo,k){
+   if(evo){
+     textFit(item.lead,131,y+47,14.7,215,paper)
+     textFit(item.detail,131,y+68,13.6,215,'#d9f0f6',false)
+     return
    }
-   parts.slice(0,2).forEach((t,i)=>textFit(t,x,y+(parts.length>1?i*18-9:0),13.25,max,'#d9f0f6',false))
+   item.rows.forEach(({label:stat,before,after},i)=>{
+     const cy=y+47+i*21
+     textFit(stat,131,cy,13.6,90,paper)
+     textFit(String(before),261,cy,13,39,muted,false,'right')
+     chev(272,cy,4,muted)
+     textFit(after,344,cy,15.5,63,item.rare?gold:k,true,'right')
+   })
+   if(item.hint)textFit(item.hint,131,y+68,13.2,215,'#d9f0f6',false)
  }
  function gun(id,x,y,size){
    c.save();c.translate(x,y);c.scale(size,size);art.gun(0,0,id);c.restore()
@@ -72,7 +78,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    shine(192,7,5,'#fffddc')
    for(let d of [-1,1])shine(195+d*33,1,4.7+Math.sin(time*3+d),paper)
  }
- // 进阶卡的迷你弹道分别表示多发、爆破和穿透类效果。
+ // 进阶图标跟随机制，避免连锁电弧、蓄力等技能都被画成穿透。
  function roundArt(id,x,y,idx,k,time){
    c.save()
    c.translate(x,y);c.rotate(-.23)
@@ -106,6 +112,8 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      const pts=[[26,-19],[14,-1],[29,-2],[19,18]]
      for(let j=1;j<4;j++)line(...pts[j-1],...pts[j],k,5)
      shine(26,-19,7,paper);shine(19,18,5+3*u,paper)
+   }else if(idx===6){
+     for(let j=0;j<3;j++)chev(10+j*11+u*4,0,8,j===2?paper:k)
    }else{
      for(let i=-1;i<=1;i++){
        const q=16+i*11
@@ -127,7 +135,10 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    box(32,y+15,3,78,2,tone)
    const center=79
    badge(center,y+44,30,k)
-   if(evo)roundArt(id,center,y+44,item.branch,k,time)
+   if(evo){
+     const shape={'连锁电':5,加速:6,蓄力:5,追射:0,往返:4,拾取:3,反弹:4,范围:1}
+     roundArt(id,center,y+44,shape[item.tag]??item.branch,k,time)
+   }
    else gun(id,center,y+44,1.64)
    if(item.rare){
      shine(102,y+24,6+2*Math.cos(time*5),gold)
@@ -139,21 +150,24 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    }
    if(evo){
      box(54,y+81,50,18,7,k)
-     label('第 '+(weapon.evos.length+1)+' 阶',center,y+90,11,ink,true)
+     label(item.branch<3?'专属':'通用',center,y+90,11,ink,true)
    }else stars(center,y+89,7.7,current,true)
    for(let i=0;i<8;i++)line(119,y+14+11*i,119,y+18+11*i,'#487188',1)
-   textFit(evo?item.name:s.weapons[id],132,y+25,19,129,tone)
+   textFit(evo?item.name:s.weapons[id],131,y+23,18,128,tone)
+   const title=evo?item.tag:item.name
+   const tag=item.rare?gold:evo?k:paper
+   const w=measure(title,12.5)+16
+   box(345-w,y+11,w,23,7,'rgba(0,16,32,.47)')
+   textFit(title,345-w/2,y+23,12.5,w-10,tag,true,'center')
+   effectRows(item,y,evo,k)
    if(evo){
      const prev=weapon.evos.lastIndexOf(item.branch)
      const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev))[item.branch]:null
-     textFit('分支 Lv.'+(item.rank||1),344,y+25,12.2,78,muted,true,'right')
-     detail(item.desc,132,y+59,212)
-     label(prior?'强化「'+prior.name+'」':'解锁新分支',132,y+89,12,k,true,'left')
+     textFit(prior?'强化「'+prior.name+'」至 '+item.rank+' 级':'解锁新分支',131,y+90,12.4,196,k)
    }else{
-     textFit(item.name,344,y+25,13.5,82,item.rare?gold:paper,true,'right')
-     detail(item.desc,132,y+56,212)
-     const step=upgrade?'三星集齐，立即进阶':(weapon.evos.length?'已进阶 '+weapon.evos.length+' 次   ·   ':'')+'还差 '+(2-current)+' 星进阶'
-     textFit(step,132,y+87,12.4,190,upgrade?gold:mint)
+     const next=upgrade?'立即进阶':'还差 '+(2-current)+' 星进阶'
+     const step=item.grant?item.grant+' · '+next:next
+     textFit(step,131,y+90,12.4,196,upgrade?gold:mint)
    }
    chev(340,y+89,4.2,tone)
  }
@@ -235,7 +249,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    emblem(k,clock)
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
-   const hint=summary?'本关上限 Lv.'+r.cap+'      铆钉回收 '+r.recovery+' / 12'
+   const hint=summary?'本关上限 Lv.'+r.cap+'      铆钉回收 '+r.recovery+' / '+recycleHits
       :evo?(p.id?'选择一项新能力，另得一匣备弹':'选择一项新能力，铆钉备弹无限')
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
    textFit(hint,195,94,13.2,313,muted,true,'center')
@@ -249,7 +263,8 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    }
    const y=content+34
    if(summary){
-     textFit('弹匣 / 备弹　铆钉每中 12 次，副枪最多补至半匣',195,content+11,12,322,muted,true,'center')
+     textFit('铆钉命中 '+recycleHits+' 次，副枪补 1/3 匣，余弹最多补到半匣',195,content+3,12,322,muted,true,'center')
+     textFit('常用枪只剩 1/4 匣或更少时，捡别的枪也能补弹',195,content+20,12,322,muted,true,'center')
      box(43,y,304,41,14,mint,'#b5ffff',1)
      label('返回',195,y+21,15,ink,true)
      hit(43,y-1,304,44,-1)
@@ -280,7 +295,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      stars(184,mid,5,g.stars%3)
    }else stars(174,mid,6.4,g.stars%3)
    line(204,y+7,204,y+21,'#397488',1)
-   label('回收 '+r.recovery+'/12',249,mid,12,muted,true)
+   label('回收 '+r.recovery+'/'+recycleHits,249,mid,12,muted,true)
    box(294,y+3,82,22,8,'#124a5d')
    label(keyboard?'配装  B':'本章配装',331,mid,12,mint,true)
    chev(365,mid,3.8,mint)

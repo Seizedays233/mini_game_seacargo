@@ -25,7 +25,7 @@ function dive(level,preview=false,random=seeded(42)){
        Object.assign(b,{active:true,state:state==='ready'?'fight':state,phase,time:8,phaseAt:0,rageAt:0,
          prep:.5,skill:skills[level],cast:{move:'hush',age:.34,cover:true,hit:2.32}})
        labels.length=0;hud(s,0)
-       assert.deepEqual(labels,[b.name,['','一阶段','二阶段','三阶段'][phase],Math.ceil(b.hp)+' / '+b.max],
+       assert.deepEqual(labels,[b.name,Math.ceil(b.hp)+' / '+b.max],
          [level,phase,state,preview,keyboard].join(' '))
      }
    }
@@ -104,15 +104,13 @@ for(const collect of [false,true]){
  assert.equal(!!b.letterUnlocked,collect)
  assert.equal(s.account.hasCrabMail(),collect)
  assert.equal(s.progress(2,false).found,Number(collect))
- // 已入柜后，下一次击败蟹不让会在原来的落点留下满氧瓶，不重复发信。
+ // 已入柜后不重复发信，也不再掉瓶。开闸时自动满氧。
  if(collect){
    s.reset(2);s.begin()
    for(let i=0;i<battleFrames&&s.boss.state!=='dead';i++)drive(s,s.goal)
-   const tank=s.boss.mailTank
-   assert(tank&&!tank.gone&&!s.boss.mailDrop&&!s.boss.letterUnlocked)
+   assert(!s.boss.mailTank&&!s.boss.mailDrop&&!s.boss.letterUnlocked)
    assert.equal(s.progress().added,0)
-   for(let i=0;i<240&&!tank.gone;i++)drive(s,tank)
-   assert(tank.gone);assert.equal(s.air,100)
+   assert.equal(s.air,100)
    assert.equal(s.progress().found,1)
  }
 }

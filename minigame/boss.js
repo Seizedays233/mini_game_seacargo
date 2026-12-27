@@ -155,10 +155,10 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      if(!b.deep){
        if(b.big){
          if(!s.queenDrop)b.lampDrop={x,y}
-       }else if(s.crabMail){
-         if(!s.challenge)b.mailTank={kind:'tank',x,y,group:-1}
-       }else b.mailDrop={x,y}
+       }else if(!s.crabMail)b.mailDrop={x,y}
      }
+     // 击败当帧就恢复氧气。退场演出期间没有耗氧，也不计作拾取。
+     s.air=100
      recordBoss(Math.max(b.time,1/60))
      s.kills++;s.enemies=[];cut(b,'dying',b.big?2.55:1.95)
    }else{
@@ -176,7 +176,6 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.active=false;b.state='dead';b.gate=0;b.release=1
    s.enemies=b.route.enemies;s.items=b.route.items;b.route=null
    s.p.inv=1.2;s.lookX=0;s.lookY=b.dir
-   s.air=Math.min(100,s.air+18/s.gear.tank)
    effect('pop',s.p.x,s.p.y,'#7affdf',.5,53)
    // 不要把掉落物直接塞进角色的拾取范围，也别放进门柱或井外。
    const x=clamp(clamp(b.x,s.p.x-104,s.p.x+104),b.cx-115,b.cx+115)

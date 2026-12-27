@@ -1,11 +1,11 @@
 'use strict'
 // 航程强化独立于永久养成。每章从 0 级起步，上一关没拿满的额度留给下一段。
 const arsenal=require('./arsenal')
+const baseReload=require('./studio-stats').weapons[0].reload
 const {evolutions,perks,branches,counts,validPerks}=require('./rogue-catalog')
 const quotas=[2,3,4,5,7]
 const caps=quotas.map((_,i)=>quotas.slice(0,i+1).reduce((a,b)=>a+b,0))
 const yieldTargets=[4,9,17,27,35,13,18,16,20,22]
-const recoveryGrant=[0,20,2,2,4,5,3]
 function newSeed(...previous){
  let seed=100000+Math.floor(Math.random()*900000)
  while(previous.includes(seed))seed=seed===999999?100000:seed+1
@@ -175,7 +175,8 @@ function createRogue(s,env,{sound,music,controlsOff}){
      mode==='retry'&&s.rogue?s.rogue.seed:cp?(cp.seed||0):env.rogueStart?.seed
    const seed=Number.isInteger(salt)&&salt>=100000&&salt<=999999?salt:0
    const r=s.rogue={seed,isTrial:!saveable(),guns,level,cap:caps[i],xp:cp?.xp||0,free,base:level+(cp?.xp||0)+free,
-     recovery:cp?.recovery||0,focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
+     // 旧档按 12 次回收，已累积 8 至 11 次的下一次有效命中直接发放。
+     recovery:Math.min(cp?.recovery||0,arsenal.recycleHits-1),focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
    // 教学坐标使用原有直道，跳过教学后新开的关卡走随机图；重试和续玩仍保留出发时的地形。
    r.trainingPath=!s.level&&(!!cp?.trainingPath||!!s.catchup)
    if(cp){
@@ -223,17 +224,26 @@ function createRogue(s,env,{sound,music,controlsOff}){
  }
  function star({id,perks:values}){
    const k=s.guns.indexOf(id),g=s.rogue.guns[id],rare=values.length>1
-   const desc=values.map(i=>i===2?'弹匣容量 +'+extra(id)+' 发':perks[i][1]+' +'+perks[i][2]+'%')
-   if(!rare){
-     const i=values[0],rank=counts(g)[i]+1
-     const hint=['主弹和副弹一同增强','连续射击间隔缩短','','手动和自动装填都加快',
-       '满匣第一发触发','剩余最后 '+Math.max(1,Math.floor(s.capacity[k]/3))+' 发时触发',
-       '上一发来自另一把枪时触发','冲刺后下一次开火触发']
-     desc.push(!s.owned[k]?'同时领枪和 '+recoveryGrant[id]+' 发弹药':
-       i===2?'选后弹匣容量 '+(s.capacity[k]+extra(id))+' 发':
-       rank>1?'叠加后该项共 +'+perks[i][2]*rank+'%':hint[i])
-   }
-   return {id,perks:values,name:rare?'烫金双效':perks[values[0]][0],desc:desc.join('\n'),rare}
+   const levels=counts(g),now=s.capacity[k],cap=now+(values.includes(2)?extra(id):0)
+   const tail=Math.floor(cap/3)
+   const labels=['每枪增伤','每秒开火','弹匣容量','换弹耗时','满匣首发增伤','末 '+tail+' 发增伤','换枪首发增伤','冲刺首发增伤']
+   const hints=['主弹和副弹都会增伤','按住开火，射击间隔更短','一次能多装 '+extra(id)+' 发子弹','从下次换弹起生效',
+     '必须装满弹匣，首发才有加成','弹匣剩 '+tail+' 发及以下时触发','用别的枪开火，再切回这把枪','冲刺后用这把枪打出第一发']
+   const rows=values.map(i=>{
+     const n=levels[i],amount=perks[i][2]
+     const format=rank=>{
+       const multiplier=1+amount*rank/100
+       if(i===1)return +((multiplier/arsenal.cadence[id]).toFixed(2))
+       if(i===2)return rank===n?now:cap
+       if(i===3)return +((baseReload*s.gear.reload/multiplier).toFixed(2))
+       return (rank?'+':'')+amount*rank+'%'
+     }
+     return {label:labels[i],before:format(n),after:format(n+1)+(['',' 发',' 发',' 秒'][i]||'')}
+   })
+   const hint=rare?'':hints[values[0]]
+   const desc=rows.map(a=>a.label+' '+a.before+' → '+a.after).concat(hint||[]).join('\n')
+   const grant=!s.owned[k]?'领枪并装满 '+cap+' 发':k&&!s.rogue.free&&g.stars%3!==2?'备弹 +'+arsenal.partialAmmo(cap)+' 发':''
+   return {id,perks:values,name:rare?'烫金双效':perks[values[0]][0],desc,rare,rows,hint,grant}
  }
  function show(kind,id,old=null){
    const r=s.rogue,excluded=old?.options||[]
@@ -303,7 +313,10 @@ function createRogue(s,env,{sound,music,controlsOff}){
      g.perks.push(...o.perks)
      g.stars++;r.level++;r.focus=id;stats()
      if(!s.owned[k]){
-       arsenal.grantAmmo(s,k,Math.max(1,recoveryGrant[id]))
+       arsenal.grantAmmo(s,k,s.capacity[k])
+     }else if(k&&!r.free&&g.stars%3!==0){
+       // 每第三星由紧随其后的进阶发一整匣。出发前的补选不重复送散弹。
+       arsenal.grantAmmo(s,k,arsenal.partialAmmo(s.capacity[k]))
      }
      if(!auto)sound('click')
      if(g.stars%3===0){

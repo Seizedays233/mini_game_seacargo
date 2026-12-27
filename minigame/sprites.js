@@ -165,7 +165,9 @@ function createSprites(c){
  // 解除本体的旋转和伸缩后再装枪。枪口在碰撞半径外 15–16 像素，开火时有轻微后坐。
  function enemy(e,t){
    const {x,y,gun:i}=e
-   if(e.flash>0){
+   // 挂索蠕虫保留闪白反馈，受击不能带动绳索两端的固定铆钉。
+   const recoil=e.flash>0&&!e.wire
+   if(recoil){
      const force=Math.sin(Math.PI*e.flash/.075)*(e.heavyHit?5:3)*(e.elite?.6:1)
      const a=e.impactAngle||0
      c.save();c.translate(x+force*Math.cos(a),y+force*Math.sin(a))
@@ -217,7 +219,7 @@ function createSprites(c){
      }
      c.restore()
    }
-   if(e.flash>0)c.restore()
+   if(recoil)c.restore()
    if(e.hp<e.max){line(x-12,bar,x+12,bar,e.type<2?'#052436':ink,4);line(x-12,bar,x-12+24*e.hp/e.max,bar,'#ff875c',2)}
  }
  // 敌弹的红橙外壳标明威胁，弹芯对齐判定中心，冷色尾流只在弹后展开。

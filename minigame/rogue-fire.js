@@ -2,7 +2,7 @@
 const {ranks,counts,perks}=require('./rogue-catalog')
 const {weapons:wp}=require('./studio-stats')
 // 只有玩家子弹进入这里。每次扣弹只创建一个共享签收记录，主弹、穿透和副弹共用。
-const refund=[0,20,2,2,4,5,3]
+const {recycleHits,topUp}=require('./arsenal')
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const gold='#ffd263',fire='#ff8455',ice='#7afff4'
 function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidden}){
@@ -99,14 +99,11 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    if(!run||!b.receipt||b.receipt.recovered)return
    b.receipt.recovered=true
    run.recovery=(run.recovery||0)+1
-   if(run.recovery<12)return
+   if(run.recovery<recycleHits)return
    run.recovery=0
    let restored=false
    for(let k=1;k<s.guns.length;k++){
-     if(!s.owned[k])continue
-     // 只有铆钉回收的免费补助有半匣门槛，拾取的备弹不受限，永不直接装入弹匣。
-     const gain=Math.min(refund[s.guns[k]],Math.floor(s.capacity[k]/2)-s.ammo[k]-s.reserveAmmo[k])
-     if(gain>0){s.reserveAmmo[k]+=gain;restored=true}
+     if(topUp(s,k))restored=true
    }
    if(restored){
      effect('reclaimed',s.p.x,s.p.y,ice,.58,30)

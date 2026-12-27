@@ -209,12 +209,15 @@ function range(slot,d=78){
  s.ammo=s.capacity.slice();s.owned.fill(true);s.choose(slot)
  return {s,e,sounds}
 }
-for(const [d,damage] of [[26,63],[78,21],[156,7]]){
+// 9 颗弹丸覆盖 32°，近、中、远距离分别命中 9、5、3 颗。
+for(const [d,damage] of [[26,63],[78,35],[156,21]]){
  const {s,e,sounds}=range(1,d)
  s.aim(0,-1,40);s.off();tick(s)
  assert.equal(e.max-e.hp,damage);assert.equal(e.chain,1)
  assert.equal(s.fired,1);assert.equal(s.ammo[1],17);assert.equal(s.shotCounts[1],1)
- assert.equal(s.effects.filter(f=>f.type==='pellet').length,9)
+ const pellets=s.effects.filter(f=>f.type==='pellet')
+ assert.equal(pellets.length,9)
+ assert(Math.abs(pellets[8].a-pellets[0].a-32*Math.PI/180)<1e-6)
  assert(sounds.includes('scatter'))
 }
 {

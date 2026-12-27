@@ -140,11 +140,8 @@ for(const win of [true,false]){
    assert.equal(port.inspect().mode,'ready')
    const start=port.inspect().x
    port.key('KeyA',true);draw(30);port.key('KeyA',false)
-   assert.equal(port.inspect().mode,'ready');assert.equal(port.inspect().x,start)
-   for(const phase of ['ready','play']){
-     port.key('Enter',true);port.key('Enter',false)
-     assert.equal(port.inspect().mode,phase)
-   }
+   assert.equal(port.inspect().mode,'play');assert.equal(port.inspect().x,start)
+   assert(labels.has('邮局调度员 · 阿波'),'靠泊后可边听电台边开门')
    port.key('KeyA',true);draw(80)
    assert(port.inspect().x<start,'潜水员应沿艇首方向向左出舱')
  }

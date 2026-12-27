@@ -155,7 +155,7 @@ function createDive(env){
       weapon:0,salvaged:0,ammo:[wp[0].ammo,0,0,0],reserveAmmo:[0,0,0,0],owned:[true,false,false,false],reload:0,reloadSpan:0,cd:[0,0,0,0],nets:0,bubbles:0,tanks:0,fired:0,
       p:{x:195,y:startY,r:13,angle:-Math.PI/2,face:-Math.PI/2,inv:0,dash:0,boost:0,shield:0,deflect:0},goal:{x:195,y:endY},
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,noticeAction:'',seen:{},medals:[],record:false,
-      timeLow:11,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
+      lowAlarm:0,lowPulse:0,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
     if(challenge)s.catchup=false
     const picks=workshop.read(s).picks?.[+challenge]
     arsenal.assign(s,replay||s.catchup?[0,1,2,3]:arsenal.loadout(s,level,challenge,picks))
@@ -219,7 +219,7 @@ function createDive(env){
     encounter.setup();lure.setup(s)
     const b=s.boss,angle=b.dir*Math.PI/2
     s.p={x:b.cx,y:b.cy-b.dir*235,r:s.p.r,angle,face:angle,inv:0,boost:0,dash:0,shield:0,deflect:0}
-    Object.assign(s,{mode:'ready',retriedBoss:true,breakTime:0,hitNumbers:[],atBossGate:true,screenStart:s.clock,air:100,timeLow:11,protected:false,
+    Object.assign(s,{mode:'ready',retriedBoss:true,breakTime:0,hitNumbers:[],atBossGate:true,screenStart:s.clock,air:100,lowAlarm:0,lowPulse:0,protected:false,
       lookX:0,lookY:b.dir,knock:0,flash:0,noticeTime:0,findLeft:0,tipLeft:0,adStatus:'',
       ammo:s.capacity.slice(),weapon:1,charge:0,shots:[],effects:[],darts:[],attackDelay:0,reload:0,pickupTime:0,lastGun:-1})
     s.owned.fill(true);s.cd.fill(0);rogue.retryGate()
@@ -247,7 +247,7 @@ function createDive(env){
   }
   function off(){s.shooting=false;s.aiming=false;s.aimLock=false}
   function controlsOff(){s.mx=s.my=0;off();s.left=s.right=null;s.dock.queuedDash=s.dock.queuedShot=false}
-  // 普通出发由两次确认推进。试打首领、门口重试和登艇预览沿用直接操作。
+  // 这里仅判断需要接收翻页输入的电台。移动出发后，剩余对话在正常航行中播完。
   function awaitingRadio(){
     if(s.dock.call)return (s.mode==='play'||s.mode==='win')&&s.dock.call.age>=0
     return s.mode==='ready'&&!s.atBossGate&&!s.previewBoss&&!s.dockPreview&&!s.previewLure&&!s.previewClam
@@ -350,7 +350,11 @@ function createDive(env){
   }
   function move(x,y){
     if(s.dock.call||s.mode!=='ready'&&s.mode!=='play')return
-    const d=hypot(x,y);if(d>.025)begin()
+    const d=hypot(x,y)
+    if(d>.025){
+      if(s.mode==='ready'&&s.dock.photoIntro<0&&awaitingRadio())s.dock.autoRadio=2
+      begin()
+    }
     const scale=Math.max(1,d);s.mx=x/scale;s.my=y/scale
     if(d>.025&&!s.p.dash&&!waiting()){s.p.face=Math.atan2(y,x);if(!s.aiming)s.p.angle=s.p.face}
   }
@@ -837,6 +841,15 @@ function createDive(env){
     else {try{env.reward.play(done)}catch(_){done(false,true)}}
   }
   function closeDemo(){if(s.adBusy&&s.demoDone){const grant=s.demoTime<=0;s.demoDone(grant,false);s.demoDone=null}}
+  function pickAmmo(k,amount){
+    const gain=arsenal.grantAmmo(s,k,amount)
+    const aid=arsenal.emergencyAmmo(s,k)
+    if(aid){
+      const id=s.guns[aid.k]
+      effect('text',s.p.x,s.p.y-29,colors[id],1.35,12,{text:weapons[id]+' 备弹+'+aid.n})
+    }
+    return gain
+  }
   function collect(item,dt){
     if(item.gone||item.hidden||item.inCut&&!visible(item))return
     // 兼容旧救援快照和旧布点，基础枪备弹无限，不再掉落或拾取。
@@ -875,7 +888,7 @@ function createDive(env){
         return
       }
       const stored=s.rogue&&k&&s.owned[k]
-      const gain=arsenal.grantAmmo(s,k,item.amount)
+      const gain=pickAmmo(k,item.amount)
       item.gone=true;s.salvaged++
       if(!s.challenge&&k&&!item.reinforcement&&!(s.intros&(1<<id))){
         s.lastGun=k;s.intros|=1<<id;save('intros',s.intros)
@@ -889,7 +902,7 @@ function createDive(env){
       if(dist>44)return
       const k=item.gun
       const id=s.guns[k],known=s.owned[k]
-      const gain=arsenal.grantAmmo(s,k,s.capacity[k])
+      const gain=pickAmmo(k,s.capacity[k])
       item.gone=true;s.lastGun=k;s.pickupTime=3.3
       if(s.rogue&&known&&k)notice(weapons[id]+'  备弹 +'+gain+' 发',1.25)
       // 连射时只入袋，避免已按下的扳机误耗刚捡的弹药。
@@ -1039,7 +1052,7 @@ function createDive(env){
     s.mode='fan';controlsOff();music()
     return true
   }
-  function optionalTip(){
+  function optionalTip(cacheInView){
     if(s.lesson||s.optedOut)return null
     const {d,remain}=nav()
     if(nearNet()&&!s.p.dash)return {bit:1,key:'dash',text:dashHint()}
@@ -1050,16 +1063,16 @@ function createDive(env){
     }
     if(s.level===1&&d>96&&d<240){
       const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&a.gun>0&&
-        !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a))
+        !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a)&&(!cacheInView||cacheInView(a)))
       if(box)return {bit:8,key:'cache',text:'游近武器箱，拾取'+weapons[s.guns[box.gun]]}
     }
     return null
   }
-  function getHint(){
+  function getHint(cacheInView){
     if(s.boss&&s.boss.active)return null
     if(s.lesson&&['ready','play'].includes(s.mode))return lessonHint()
     if(s.mode!=='play')return null
-    const h=optionalTip()
+    const h=optionalTip(cacheInView)
     if(!h)return null
     if(s.hints&h.bit)return s.tipLeft>0&&s.tipKey===h.key?h:null
     s.tipLeft=2.8;s.tipKey=h.key;s.hints|=h.bit;save('hints',s.hints)
@@ -1099,9 +1112,20 @@ function createDive(env){
       if(d.autoIntro&&span&&d.introAge>=span)advanceScene()
       return
     }
-    if(awaitingRadio()&&s.dock.arrival===1){
-      s.dock.radio+=dt
-      voice.radio(s).play(s.dock.radio,dt,sound)
+    const dock=s.dock
+    if(dock.autoRadio&&(s.boss?.active||lure.busy(s.lure)))dock.autoRadio=0
+    if(dock.arrival===1&&(awaitingRadio()||dock.autoRadio&&!s.noticeTime&&!s.findLeft)){
+      const phrase=voice.radio(s)
+      dock.radio+=dt
+      phrase.play(dock.radio,dt,sound)
+      // 完整显示后再停两秒。移动前已读出的文字和像素音不重放，暂停、升级弹窗时不计时。
+      if(dock.autoRadio&&phrase.count(dock.radio-dt)===phrase.letters.length){
+        dock.autoRadio-=dt
+        if(dock.autoRadio<1e-8){
+          if(dock.reply)dock.autoRadio=0
+          else{dock.reply=true;dock.radio=0;dock.autoRadio=2}
+        }
+      }
     }
     if(docking.launch(dt)||s.mode==='ready')return
     if(s.lure&&lure.tick(s,dt,lureActions))return
@@ -1132,8 +1156,6 @@ function createDive(env){
     if(s.protected)s.air=100
     else if(!free&&!(s.level===9&&boss?.state==='dead'))spendAir(dt*s.route.drain*s.gear.drain)
     if(!s.air){finish(false);return}
-    if(s.air<=10&&Math.ceil(s.air)<s.timeLow){sound('low');s.timeLow=Math.ceil(s.air)}
-    if(s.air>10)s.timeLow=11
     p.inv=Math.max(0,p.inv-dt);p.boost=Math.max(0,p.boost-dt)
     for(let k=0;k<4;k++)s.cd[k]=Math.max(0,s.cd[k]-dt-1e-10)
     if(!shifting&&!s.dock.aboard&&!s.shooting&&s.guns[s.weapon]===5){
@@ -1197,7 +1219,6 @@ function createDive(env){
       effect('pop',s.pluginPickup.x,s.pluginPickup.y,'#ffdc73',.5,52)
       s.pluginPickup=null
     }
-    if(boss?.mailTank&&boss.state==='dead')collect(boss.mailTank,dt)
     if(boss?.mailDrop&&boss.state==='dead'&&!s.crabMail){
       const mail=boss.mailDrop
       if(hypot(p.x-mail.x,p.y-mail.y)<=29*s.gear.magnet&&account.takeCrabMail()){
@@ -1227,7 +1248,14 @@ function createDive(env){
     s.enemies=s.enemies.filter(e=>e.hp>0)
     s.effects=s.effects.filter(f=>(f.life-=dt)>0)
     if(s.air<=0){finish(false);return}
-
+    // 同帧的受击、补给和应急氧气囊都结算后再报警。用战斗时间逐声触发，暂停或补氧即停。
+    if(s.air>=10||!s.sound){
+      s.lowAlarm=s.lowPulse=0
+    }else if((s.lowAlarm-=dt)<=0){
+      sound('low')
+      s.lowPulse=(s.lowPulse+1)%3
+      s.lowAlarm=s.lowPulse?.16:s.air<5?.61:1.1
+    }
   }
   // 仅供离线模拟脚本指定起点。正式入口按原有登录、教学与关卡解锁流程出发。
   if(env.rogueStart&&!env.lobby&&!env.wx){

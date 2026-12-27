@@ -87,8 +87,6 @@ function createReef(c){
          rect(a,y+3,5,h-9,dim);rect(a+1,y+4,2,h-12,edge)
          for(let b of [y+6,y+h-13])dot(a+2,b,2,'#bccebe','#173445')
        }
-       const px=xx+u/2,py=y+h/2-3
-       if(i%2===0&&u>43){box(px-14,py-10,28,20,2,'#0b3442');rect(px-11,py-7,22,14,'#e5d9b8');line(px-10,py-6,px,py+1,dim,2);line(px,py+1,px+10,py-6,dim,2)}
      }
    }
    c.restore()

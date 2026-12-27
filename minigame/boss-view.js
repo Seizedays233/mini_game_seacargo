@@ -473,8 +473,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const b=s.boss,p=b.hp/b.max,d=b.state==='dying',col=d?mint:color(b)
    box(12,y+55,366,52,14,'#041729','#3a5971',1.2)
    label(b.name,26,y+71,15,white,true,'left')
-   // 血条只保留阶段和生命值。攻击预警在场内绘制，气泡只承载角色对白。
-   label(d?'击败':['','一阶段','二阶段','三阶段'][b.phase],209,y+71,12,col,true)
+   // 血条只显示首领名字和生命值，阶段变化由角色动作和对白传达。
    label(Math.ceil(b.hp)+' / '+b.max,362,y+71,13,white,true,'right')
    box(26,y+85,336,12,6,'#30354c')
    if(b.trailTime>0&&b.trailHp>b.hp)box(26,y+85,b.trailHp/b.max*336,12,6,'#ffe0a3')
@@ -483,7 +482,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    if(d){
      const photo=b.deep===9&&!s.challenge&&s.dock.remaining===1
      const text=photo?'咔嚓  ·  剩余 1 张':b.name+'已被击败'
-     label(b.progress<.66?text:'补氧 +18%  ·  出口正在开启',195,y+121,13,mint,true)
+     label(b.progress<.66?text:'氧气已补满  ·  出口正在开启',195,y+121,13,mint,true)
    }
  }
  return {floor,paint,speech,hud,speak}

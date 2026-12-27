@@ -380,14 +380,16 @@ function createPort(canvas,env){
    const upgradeHit=upgradeButton(x,y)
    if(upgradeHit){pending[id]={...upgradeHit,id:'chooseUpgrade',cards:s.rogue.cards};return}
    if(s.mode==='rogue'&&!panel())return
-   // 对讲期间接收轻点，忽略拖动、多指残留和靠泊中已经按下的手指。
+   // 短片和战后电台仍独占输入。出发电台允许玩家直接拖动移动杆。
    if(!panel()&&cinema.ready()){
      if(b?.id.startsWith('film'))pending[id]=b
      return
    }
-   if(!panel()&&s.awaitingRadio()&&b?.id!=='pause'&&b?.id!=='skipPhoto'&&b?.id!=='autoPhoto'){
-     if(s.dock.arrival===1)pending[id]={id:'radio',x,y}
-     return
+   const radio=!panel()&&s.awaitingRadio()&&b?.id!=='pause'&&b?.id!=='skipPhoto'&&b?.id!=='autoPhoto'
+   if(radio){
+     if(s.dock.arrival!==1)return
+     pending[id]={id:'radio',x,y}
+     if(s.dock.photoIntro>=0||s.dock.call)return
    }
    if(b){
      if(b.id==='bossScroll'){pending[id]={...b,drag:bossFile.beginScroll(x,y)};return}
@@ -401,12 +403,12 @@ function createPort(canvas,env){
      if(y>H-bottom)return
      const d=k=>Math.hypot(x-pads[k].x,y-pads[k].y)
      const key=d('left')<d('right')?'left':'right'
-     if(!s[key]&&d(key)<=R+12)s[key]={id,x,y,dx:0,dy:0}
+     if((!radio||key==='left')&&!s[key]&&d(key)<=R+12)s[key]={id,x,y,dx:0,dy:0}
      return
    }
    if(y<row-3||y>H-bottom+4)return
    if(x<164&&!s.left){s.left={id,x,y,dx:0,dy:0};return}
-   if(x>228&&y>row+62&&!s.right){s.right={id,x,y,dx:0,dy:0}}
+   if(!radio&&x>228&&y>row+62&&!s.right){s.right={id,x,y,dx:0,dy:0}}
  }
  function motion(id,X,Y){
    if(controls.active())return controls.motion(id,X/scale,Y/scale)
@@ -529,6 +531,7 @@ function createPort(canvas,env){
    if(on&&code==='KeyM'&&!s.dock.call&&s.exploration&&(s.mode==='play'||s.mode==='ready')){act('surveyNow');return}
    if(s.awaitingRadio()){
      if(on&&(code==='Space'||code==='Enter')&&s.dock.arrival===1)act('radio')
+     else if(direction.test(code)&&s.dock.arrival===1&&s.dock.photoIntro<0&&!s.dock.call)keyMove()
      return
    }
    if(on&&code==='KeyR'){act('reload');return}
@@ -592,7 +595,10 @@ function createPort(canvas,env){
      const above=x>216?192:s.noticeTime>0||s.findLeft>0?160:114
      return x>36&&x<W-36&&y>top+above&&y<row-94
    }))clear()
-   guide=s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint()
+   // 标签只跟随已经完整游入可玩区的箱子。横向航道里，屏外的箱子不能提前把名称贴到屏边。
+   const cacheInView=a=>(a.x-26-left)*zoom>=0&&(a.x+26-left)*zoom<=W&&
+     (a.y-cam)*zoom>=top+84&&(a.y+46-cam)*zoom<=playBottom
+   guide=s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint(cacheInView)
    c.save()
    c.scale(zoom,zoom);c.translate(-left,-cam)
    pilot.terrain(left,cam,H/zoom,t,row/zoom,W/zoom)
@@ -650,10 +656,11 @@ function createPort(canvas,env){
        c.restore();continue
      }
      if(a.kind==='gun'){
-       if(a.y-cam<top+84)continue
+       if((a.y-cam)*zoom<top+84)continue
        const id=s.guns[a.gun]
        art.cache(a.x,a.y,t,id)
-       const center=clamp(a.x,left+56,left+334)
+       if(!cacheInView(a))continue
+       const center=clamp(a.x,left+56,left+W/zoom-56)
        box(center-54,a.y+25,108,21,7,'rgba(2,29,46,.94)',s.colors[id],.9)
        label(s.weapons[id]+' ×'+s.capacity[a.gun],center,a.y+36,12,s.colors[id],true)
      }else if(a.kind==='bubble'){
@@ -673,15 +680,6 @@ function createPort(canvas,env){
          }
        }
        art.bottle(a.x,a.y,t)
-     }
-   }
-   // 信件已入柜时，满氧瓶沿原来的落点掉下，留在闸内等玩家取用。
-   if(boss?.mailTank&&!boss.mailTank.gone){
-     const tank=boss.mailTank,q=boss.state==='dying'?clamp((boss.progress-.14)/.49,0,1):1
-     if(q){
-       const x=boss.x+(tank.x-boss.x)*q,y=boss.y+(tank.y-boss.y)*q*q-12*Math.sin(Math.PI*q)
-       ring(x,y,22+2*Math.sin(4*t),'rgba(21,209,196,.14)',mint,1.4)
-       art.bottle(x,y,t)
      }
    }
    for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
@@ -934,30 +932,34 @@ function createPort(canvas,env){
  function battleCenter(){return (top+141+playBottom)/2}
  // 两位说话人共用同一块屏幕。按整段累计字数换行，避免第二行提前出现。
  function radio(){
-   const y=top+84,compact=H-top-bottom<720,scene=s.dock.call
+   const compact=H-top-bottom<720,scene=s.dock.call,auto=!scene&&s.dock.autoRadio>0
    const {call,reply:answer,finale}=s.route
    const dialogue=scene&&finale[scene.key],phrase=voice.radio(s)
    const reply=phrase.actor==='Chi',rows=phrase.rows,age=scene?scene.age:s.dock.radio
-   const lead=compact?18:20,font=compact?14.5:15.5
+   // 航行中收至左上方，为小地图和战斗画面留出位置，左右手均可继续操作。
+   const x=auto?10:19,y=top+(auto?82:84),w=auto?236:352
+   const lead=auto?16:compact?18:20,font=auto?Math.min(13,220/Math.max(...rows.map(r=>r.length))):compact?14.5:15.5
    const lineCount=scene?Math.max(...dialogue.map(a=>a.length-1)):Math.max(call.length,answer.length)
-   const h=(compact?74:82)+(lineCount-2)*lead,head=y+(h-lineCount*lead)/2
+   const h=auto?25+lineCount*lead:(compact?74:82)+(lineCount-2)*lead,head=y+(h-lineCount*lead)/2
    const accent=reply?gold:mint,name=reply?courier.name:'邮局调度员 · 阿波'
-   box(19,y+3,352,h,16,'rgba(1,17,29,.38)')
-   box(19,y,352,h,16,'rgba(4,32,49,.97)',reply?'#d9aa5e':'#66a5ac',1.3)
-   if(reply)brand.portrait(51,y+h/2,21)
-   else art.portrait(51,y+h/2,21,'dispatch')
-   label(name,83,head,13,accent,true,'left')
+   const px=auto?26:51,py=auto?head:y+h/2,r=auto?9:21
+   box(x,y+3,w,h,13,'rgba(1,17,29,.38)')
+   box(x,y,w,h,13,auto?'rgba(4,32,49,.83)':'rgba(4,32,49,.97)',reply?'#d9aa5e':'#66a5ac',1.3)
+   if(reply)brand.portrait(px,py,r)
+   else art.portrait(px,py,r,'dispatch')
+   label(name,auto?42:83,head,auto?12:13,accent,true,'left')
    let remaining=phrase.count(age)
    for(let i=0;i<rows.length&&remaining>0;i++){
      const text=rows[i]
-     label(text.slice(0,remaining),83,head+(i+1)*lead,font,white,true,'left')
+     label(text.slice(0,remaining),auto?18:83,head+(i+1)*lead,font,white,true,'left')
      remaining-=text.length
    }
-   const bars=reply?127:195,talking=phrase.speaking(age)
+   const bars=auto?211:reply?127:195,talking=phrase.speaking(age)
    for(let j=0;j<5;j++){
      const d=talking?2+Math.abs(Math.sin(age*24+j*.9))*4:2
      line(bars+j*4.5,head-d,bars+j*4.5,head+d,accent,2)
    }
+   if(auto)return
    const dx=349+Math.sin(age*5)*1.4
    const last=scene&&scene.index===dialogue.length-1
    const hint=last?(scene.key==='gate'?'前往点灯':'去码头接船'):!scene&&reply?'点击出发':'点击继续'
@@ -1131,7 +1133,7 @@ function createPort(canvas,env){
    register('dash',dx-35,dy-35,70,70)
    label(lure.ready(a)?'冲刺':'无敌冲刺 −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
    if(s.mode==='ready'||s.elapsed<9||s.lesson){
-     label(s.mode==='ready'&&!s.awaitingRadio()?'拖动出发':'移动',moveX,moveY+R+11,12,white,true)
+     label(s.mode==='ready'?'拖动出发':'移动',moveX,moveY+R+11,12,white,true)
      label('轻瞄 · 推远开火',aimX,aimY+R+11,12,white,true)
    }
    if(guide&&guide.step)teach(guide,{pads,row,cy,R,slotX,slotW,cam,top,H,bottom,clock:s.clock,left:s.left,right:s.right,player:s.p})
@@ -1544,8 +1546,12 @@ function createPort(canvas,env){
    }
    if(s.awaitingRadio()){
      buttons=s.mode==='win'?[]:buttons.filter(b=>b.id==='pause')
-     c.fillStyle='rgba(1,19,31,.38)';c.fillRect(0,row-8,W,H-row+8)
+     if(s.dock.call||s.dock.arrival<1){c.fillStyle='rgba(1,19,31,.38)';c.fillRect(0,row-8,W,H-row+8)}
      if(s.dock.arrival===1)radio()
+     return
+   }
+   if(s.mode==='play'&&s.dock.autoRadio&&s.dock.arrival===1){
+     if(!s.noticeTime&&!s.findLeft)radio()
      return
    }
    if(scanEnemies)enemyFile.firstSight(top)

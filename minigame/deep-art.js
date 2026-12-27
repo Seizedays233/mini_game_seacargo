@@ -1,5 +1,5 @@
 'use strict'
-const {rocks,clam}=require('./deep-battle')
+const {rocks,clam,wireY,pullTime}=require('./deep-battle')
 const createTrenchFX=require('./trench-fx')
 // 图鉴、世界和首领战共用一套矢量造型，统一按世界尺寸绘制。
 module.exports=function deepArt(c){
@@ -40,13 +40,13 @@ module.exports=function deepArt(c){
  }
  function warning(e){
    if(e.type===7&&e.wire){
-     const [l,r]=e.wire,on=e.state==='pull',q=on?clamp(1-e.wait/1.23):0
-     const m=(r+l)*.5,y=e.y,sag=on?(1-q)*16:17
+     const [l,r]=e.wire,on=e.state==='pull',q=on?clamp(1-e.wait/pullTime):0
+     const m=(r+l)*.5,y=e.oy,sag=e.sag||0
      for(const k of [ink,on?gold:'#7995a0'])curve(l,y,m,y+sag*2,r,y,k,k===ink?4:1.8)
      for(const x of [l,r]){dot(x,y,5,ink,'#6c97a6');dot(x,y,2,gold)}
      if(on)for(let i=1;i<=3;i++){
        const u=i/4
-       dot(l+u*(r-l),y+4*sag*u*(1-u),4.5,q>i*.24?white:'#3d445e',red,1.7)
+       dot(l+u*(r-l),wireY(e,u),4.5,q>i*.24?white:'#3d445e',red,1.7)
      }
    }
    if(e.state==='echo'||e.state==='flank'){

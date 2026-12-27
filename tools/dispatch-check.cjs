@@ -1,5 +1,5 @@
 'use strict'
-// 从真实画布取字，验证同一位置、逐字显示、手动翻页和开局输入隔离。
+// 从真实画布取字，验证手动翻页、移动转自动、两秒停留和正常战斗输入。
 const {courier,routes}=require('../minigame/voyage')
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright')
 ;(async()=>{
@@ -21,7 +21,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      let words=[]
      ctx.fillText=function(str,x,y,...args){
        if(str===name||str==='邮局调度员 · 阿波'||[...s.route.call,...s.route.reply].some(v=>v.startsWith(str))){
-         if(x+this.measureText(str).width>362)throw Error('通信越界 '+str)
+         if(x+this.measureText(str).width>(s.dock.autoRadio?241:362))throw Error('通信越界 '+str)
          words.push({str,x,y})
        }
        raw.call(this,str,x,y,...args)
@@ -52,7 +52,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      }else assert.deepEqual(text,rows)
    }
    for(let i=0;i<routes.length;i++){
-     const [call,reply]=await p.evaluate(i=>{dive.reset(i);step();return [dive.route.call,dive.route.reply]},i)
+     const [call,reply]=await p.evaluate(i=>{dive.reset(i);dive.cinema.stop();step();return [dive.route.call,dive.route.reply]},i)
      assert.deepEqual([call,reply],[routes[i].call,routes[i].reply])
      if(i===5){
        const n=require('../minigame/photo-story').intro.length
@@ -76,7 +76,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      await p.evaluate(()=>{dive.pause();step(120);dive.resume()})
      assert.deepEqual(await step(),progress,'暂停不能推进打字')
      if(desktop){
-       await p.keyboard.press('w');await p.keyboard.press('Shift')
+       await p.keyboard.press('Shift')
        await p.mouse.click(rect.x+120,rect.y+290,{button:'right'})
      }
      await p.evaluate(()=>{
@@ -100,15 +100,77 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      const after=await step(100)
      // 已开局但还在补给舱内，计时开始，舱内仍持续供氧。
      assert(after.time>0&&after.air===100&&after.fired===0&&after.dash===0&&!after.words.length,JSON.stringify(after))
+     // 十关均从第一句中途出发，桌面、窄屏和长屏下，自动电台不能侵入右侧小地图。
+     await p.evaluate(i=>{
+       dive.reset(i);dive.cinema.stop()
+       if(i===5)dive.advanceRadio(true)
+       if(i===3)step(95)
+       step(5);dive.move(dive.home.ux,dive.home.uy);dive.move(0,0)
+     },i)
+     const auto=await step(110)
+     assert.equal(auto.mode,'play')
+     assert.deepEqual(auto.words.slice(1).map(t=>t.str),call)
+     const answerAuto=await step(160)
+     assert.equal(answerAuto.words[0]?.str,courier.name)
+     assert.deepEqual(answerAuto.words.slice(1).map(t=>t.str),reply)
+     assert.deepEqual((await step(240)).words,[])
    }
    await p.evaluate(()=>{dive.reset(1);step()})
    if(desktop)await p.keyboard.press('Space');else await tap()
    check(await step(),courier.name,routes[1].reply,true)
    if(desktop)await p.keyboard.press('Enter');else await tap()
    assert.equal((await step()).mode,'play','字还没打完也能点两次直接出发')
+   // 第一段读完才移动，停留应从移动时算起。松开摇杆仍继续自动播放。
+   const steer=async on=>{
+     if(desktop)return on?p.keyboard.down('KeyW'):p.keyboard.up('KeyW')
+     const x=rect.width*79/390,y=rect.height-rect.width*75/390
+     await p.evaluate(([x,y,on])=>{
+       if(on){port.down(15,x,y);port.motion(15,x,y-40)}
+       else port.up(15,x,y-40)
+     },[x,y,on])
+   }
+   const sender='邮局调度员 · 阿波'
+   const before=await p.evaluate(()=>{dive.reset(1);step(200);return dive.p.y})
+   await steer(true)
+   const walking=await step(18)
+   assert.equal(walking.mode,'play');assert(walking.time>0)
+   assert.equal(walking.words[0]?.str,sender)
+   assert(await p.evaluate(y=>dive.p.y<y-5,before))
+   await steer(false)
+   await p.evaluate(()=>{dive.pause();step(180);dive.resume()})
+   assert.equal((await step(101)).words[0]?.str,sender)
+   assert.equal((await step(1)).words[0]?.str,courier.name)
+   const replyTime=await p.evaluate(()=>window.dive.dock.radio)
+   assert.equal(replyTime,0)
+   const full=await p.evaluate(()=>{
+     for(let i=0;i<180;i++){
+       const frame=step(1)
+       if(frame.words.slice(1).map(t=>t.str).join('')===dive.route.reply.join(''))return true
+     }
+   })
+   assert(full)
+   assert.equal((await step(119)).words[0]?.str,courier.name)
+   assert.deepEqual((await step(1)).words,[])
+   // 第二段出字期间直接走，不回到第一段，右摇杆/鼠标照常开火。
+   await p.evaluate(()=>{dive.reset(1);step()})
+   await tap()
+   const partial=await step(5)
+   await steer(true)
+   if(desktop){
+     await p.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.4)
+     await p.mouse.down()
+   }else await p.evaluate(w=>{const y=innerHeight-w*75/390;port.down(16,w*.8,y);port.motion(16,w*.8,y-48)},rect.width)
+   const shooting=await step(19)
+   assert.equal(shooting.mode,'play');assert(shooting.fired>0)
+   assert.equal(shooting.words[0]?.str,courier.name)
+   assert(shooting.words[1].str.length>partial.words[1].str.length)
+   if(desktop)await p.mouse.up()
+   else await p.evaluate(()=>port.up(16,0,0))
+   await steer(false)
+   assert.deepEqual((await step(200)).words,[])
    assert.deepEqual(errors,[])
    await p.close()
-   console.log('PASS',width,height,'同框逐字、点按推进、暂停、靠泊、误触隔离与十关开局计时')
+   console.log('PASS',width,height,'十关逐字、手动翻页、暂停、靠泊、移动转自动、两秒停留和射击')
   }
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

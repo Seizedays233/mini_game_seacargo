@@ -41,9 +41,14 @@ async function main(){
    ]
    for(const [name,act,shots=0] of cases){
      await press('KeyT')
-     await press('Space');await advance(34)
-     assert.equal((await state()).mode,'ready')
-     await press('Space');await advance(34)
+     // 第一章开场短片结束后直接出舱。没有短片时才按两次电台翻页。
+     if((await state()).film){
+       await press('Escape');await advance(34)
+     }else{
+       await press('Space');await advance(34)
+       assert.equal((await state()).mode,'ready')
+       await press('Space');await advance(34)
+     }
      const departure=await state()
      assert.equal(departure.mode,'play')
      assert.equal(departure.boost,0);assert.equal(departure.fired,0)

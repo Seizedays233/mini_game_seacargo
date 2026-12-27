@@ -103,7 +103,11 @@ function fight(level,focus,legacy,seed){
    if(b.deep?cast&&cast.age>=cast.span:prep>0&&b.prep===0&&b.strike>0)casts[phase-1]++
    if(s.mode==='weapon')s.understood()
  }
- if(!b.hp)assert.equal(s.bossDamage,b.max)
+ if(!b.hp){
+   assert.equal(s.bossDamage,b.max)
+   assert.equal(s.air,100,'击败首领立即自动满氧')
+   assert(!b.mailTank)
+ }
  return {time:+b.time.toFixed(1),casts:casts.slice(0,b.big?3:2),left:b.hp,hits:s.hits,air:Math.round(s.air)}
 }
 for(const level of levels){

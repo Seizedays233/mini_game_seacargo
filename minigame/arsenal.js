@@ -6,6 +6,8 @@ const colors=['#ffbf50','#6effcf','#88dbff','#da9dff','#ff9469','#67efff','#ffdb
 const capacity=spec.map(w=>w.ammo),cadence=spec.map(w=>w.interval)
 const salvage=spec.map(w=>w.salvage),sounds=['nail','rifle','spear','wave','scatter','charged','disc']
 const sources=[0,0,0,0,5,5,5],chargeTime=spec[5].chargeTime
+// 铆钉回收和关内普通升星按当前弹匣容量补助，扩容枪也能受益。
+const recycleHits=8,partialAmmo=capacity=>Math.ceil(capacity/3)
 const chapter=level=>Math.floor(level/5)
 const source=id=>(chapter(sources[id])+1)+'-'+(sources[id]%5+1)
 // 旧版分关拾取的任意一把、第二章通关记录或已开放 2-2 都能证明到过第二章。
@@ -58,4 +60,27 @@ function grantAmmo(s,k,n){
  if(stored)s.reserveAmmo[k]+=n-loaded
  return stored?n:loaded
 }
-module.exports={grantAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}
+// 只有回收、救急补助受半匣门槛限制，正常掉落和升星不受限。
+function topUp(s,k){
+ const cap=s.capacity[k]
+ const room=Math.max(1,Math.floor(cap/2))-s.ammo[k]-s.reserveAmmo[k]
+ if(room<=0||!k||!s.owned[k]||!s.rogue||s.challenge)return 0
+ return grantAmmo(s,k,Math.min(room,partialAmmo(cap)))
+}
+// 获得异型武器补给时，优先救急当前枪，其次是本关消耗弹匣最多的短缺枪。
+function emergencyAmmo(s,received){
+ if(!s.rogue||s.challenge)return
+ let pick=0,most=0
+ for(let k=1;k<s.guns.length;k++){
+   if(k===received||!s.owned[k]||!s.shotCounts[k])continue
+   const cap=s.capacity[k]
+   if((s.ammo[k]+s.reserveAmmo[k])*4>cap)continue
+   if(k===s.weapon){pick=k;break}
+   const used=s.shotCounts[k]/cap
+   if(used>most){most=used;pick=k}
+ }
+ if(!pick)return
+ const n=topUp(s,pick)
+ if(n)return {k:pick,n}
+}
+module.exports={grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}

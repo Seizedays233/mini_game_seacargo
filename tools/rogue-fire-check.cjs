@@ -70,7 +70,7 @@ for(const mods of [[0],[1],[2,2,2],[1,1,2]]){
 }
 // 密集命中取决于实际弹丸数。即使翻倍增伤，两颗擦边命中也不能触发爆裂。
 for(const mods of [[1],[1,1,1]]){
- for(const [d,x,expected] of [[34,24,2],[58,9,4]]){
+ for(const [d,x,expected] of [[34,24,1],[34,21,2],[34,19,3],[58,9,6]]){
    const s=arena(4,mods.length*3,mods)
    target(s,d,x);tap(s)
    assert.equal(s.effects.filter(f=>f.type==='pellet'&&f.stop==='hit').length,expected)
@@ -99,13 +99,13 @@ assert.equal(count,280)
  const s=arena(0,9,[0,1,2])
  s.owned.fill(true);s.ammo.fill(0,1)
  target(s,60);target(s,105)
- for(let j=1;j<=12;j++){
+ for(let j=1;j<=8;j++){
    tap(s,24)
-   assert.equal(s.rogue.recovery,j%12)
+   assert.equal(s.rogue.recovery,j%8)
    assert.deepEqual(s.ammo.slice(1),[0,0,0])
-   if(j<12)assert.deepEqual(s.reserveAmmo.slice(1),[0,0,0])
+   if(j<8)assert.deepEqual(s.reserveAmmo.slice(1),[0,0,0])
  }
- assert.deepEqual(s.reserveAmmo.slice(1),[20,2,2])
+ assert.deepEqual(s.reserveAmmo.slice(1),[34,4,3])
  for(let j=0;j<24;j++)tap(s,30)
  assert.deepEqual(s.ammo.slice(1),[0,0,0])
  for(let k=1;k<4;k++)assert(s.reserveAmmo[k]<=Math.floor(s.capacity[k]/2))

@@ -19,6 +19,30 @@ function loot(s,k,n){
 }
 function tap(s){s.aim(s.home.ux,s.home.uy,44);s.off()}
 const frames=s=>Math.ceil(s.reloadDuration()*60-1e-8)
+// 拿到不同枪的补给时，最多给一把用过的短缺武器救急，不能打断换弹或覆盖本来掉落。
+for(const level of [0,5]){
+ const s=dive(level)
+ for(let k=1;k<=3;k++)loot(s,k)
+ s.choose(1)
+ const cap=s.capacity[1],low=Math.floor(cap/4)
+ s.ammo[1]=low;s.ammo[2]=0
+ loot(s,3,1)
+ assert.deepEqual(s.reserveAmmo,[0,0,0,1],'没有用过的枪不补')
+ s.shotCounts[1]=1;s.shotCounts[2]=20
+ loot(s,3,2)
+ assert.deepEqual(s.reserveAmmo,[0,Math.floor(cap/2)-low,0,3],'优先当前短缺枪')
+ assert.equal(s.ammo[1],low)
+ loot(s,3)
+ assert.equal(s.reserveAmmo[2],Math.ceil(s.capacity[2]/3))
+ assert.equal(s.reserveAmmo[3],3+s.capacity[3])
+ assert.equal(s.ammo[2],0)
+ assert(s.reloadGun());const started=s.reload
+ loot(s,1,4);assert(s.reload>0&&s.reload<started)
+ assert.equal(s.ammo[1],low)
+ assert.equal(s.reserveAmmo[1],Math.floor(cap/2)-low+4)
+ s.challenge=true;s.reserveAmmo[2]=0
+ loot(s,3,1);assert.equal(s.reserveAmmo[2],0,'挑战不给普通航程的救急补弹')
+}
 for(const level of [0,5])for(const k of [1,2,3]){
  const s=dive(level),cap=s.capacity[k]
  loot(s,k)

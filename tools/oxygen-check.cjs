@@ -4,13 +4,30 @@ const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const oxygen=require('../minigame/oxygen')
 const {capture,valid,restore}=require('../minigame/rescue-snapshot')
-function dive(){
+function dive(sound){
   const save={'harbor-v1-open':4,'harbor-v1-last':2,'harbor-v1-guide':'off','harbor-v1-intros':14}
-  const g=create({read:k=>save[k],write:(k,v)=>save[k]=v})
+  const g=create({read:k=>save[k],write:(k,v)=>save[k]=v,sound})
   g.begin();Object.assign(g.p,g.sea.at(240))
   return g
 }
 function tick(g,n=1){while(n-->0)g.tick(1/60)}
+// 不依赖耗氧的整数跳变。刚过线、连续三响、暂停、回氧、静音、紧急频率分别检查。
+{
+  let count=0
+  const g=dive(k=>{if(k==='low')count++})
+  g.enemies=[];g.items=[];g.barrels=[];g.gear={...g.gear,drain:0,mods:[]}
+  g.air=10;tick(g,40);assert.equal(count,0)
+  g.air=9.9;tick(g);assert.equal(count,1)
+  g.pause();tick(g,120);assert.equal(count,1);g.resume()
+  tick(g,22);assert.equal(count,3)
+  tick(g,50);assert.equal(count,3)
+  tick(g,16);assert.equal(count,4)
+  g.items.push({kind:'tank',x:g.p.x,y:g.p.y})
+  tick(g,90);assert.equal(g.air,100);assert.equal(count,4)
+  g.toggle('sound');g.air=4;tick(g,80);assert.equal(count,4)
+  g.toggle('sound');tick(g,60);assert.equal(count,8)
+  g.air=0;tick(g,70);assert.equal(count,8)
+}
 function shoot(type,gun,reinforcement=false){
   const g=dive(),[,hp,r]=g.units[type],{x,y}=g.sea.at(385)
   g.items=[];g.barrels=[]

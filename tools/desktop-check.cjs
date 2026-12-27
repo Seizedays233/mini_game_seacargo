@@ -53,7 +53,7 @@ async function main(){
      await p.mouse.click(box.x+box.width/2,box.y+box.height*.18)
      await settle()
    }
-   await press('KeyW');await press('ShiftLeft');await ready(2)
+   await press('ShiftLeft');await ready(2)
    await advance();await ready(2)
    await advance()
    const depart=await state()

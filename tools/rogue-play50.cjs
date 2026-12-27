@@ -30,7 +30,7 @@ function play(s,j,seed,from){
      if(shifting)log.shiftDamage+=hp-b.hp
    }
    if(hits<s.hits&&s.elapsed-lastCard<.45)log.lateHits++
-   if(recovery>=11&&r.recovery<recovery&&s.reserveAmmo.some((v,i)=>i&&v>ammo[i]))log.recovered++
+   if(r.recovery<recovery&&s.reserveAmmo.some((v,i)=>i&&v>ammo[i]))log.recovered++
    if(!Number.isFinite(p.x+p.y+s.air+s.elapsed+r.level+r.xp))throw Error('invalid state '+seed)
  }}
  function select(){
