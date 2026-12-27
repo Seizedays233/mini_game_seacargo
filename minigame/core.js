@@ -508,7 +508,7 @@ function createDive(env){
       sound('pop')
       s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement})
       const gun=e.gun==null?-1:s.guns.indexOf(e.gun)
-      if(gun>0){
+      if(arsenal.canSupply(s,gun)){
         s.items.push({kind:'gun',gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
           inCut:e.inCut,reinforcement:e.reinforcement})
       }
@@ -853,7 +853,7 @@ function createDive(env){
   function collect(item,dt){
     if(item.gone||item.hidden||item.inCut&&!visible(item))return
     // 兼容旧救援快照和旧布点，基础枪备弹无限，不再掉落或拾取。
-    if(item.kind==='gun'&&item.gun===0){item.gone=true;return}
+    if(item.kind==='gun'&&!arsenal.canSupply(s,item.gun)){item.gone=true;return}
     const p=s.p,dist=hypot(p.x-item.x,p.y-item.y)/s.gear.magnet
     // 标准航程的补给固定，未入柜的藏品仍可在同一位置取得。
     if(item.extra&&dist<=(item.kind==='gun'?44:s.level>=3?42:34)&&!((s.album[s.level]|s.cacheMask)&item.extra.bit)){
@@ -1059,10 +1059,10 @@ function createDive(env){
     if(remain<228)return {bit:2,key:'exit',text:'游进绿色舱门，补满氧气并存档'}
     if((!(s.hints&32)||s.tipLeft>0&&s.tipKey==='barrel')&&s.barrels.some(b=>!b.gone&&hypot(b.x-s.p.x,b.y-s.p.y)<208&&Math.abs(b.x-s.p.x)<162&&visible(b)))return {bit:32,key:'barrel',text:'敌我攻击都能引爆红桶，远离红圈'}
     if(!(s.hints&16)||s.tipLeft>0&&s.tipKey==='loot'){
-      if(s.items.some(a=>a.dropped&&!a.gone&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
+      if(s.items.some(a=>a.dropped&&!a.gone&&arsenal.canSupply(s,a.gun)&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
     }
     if(s.level===1&&d>96&&d<240){
-      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&a.gun>0&&
+      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&arsenal.canSupply(s,a.gun)&&
         !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a)&&(!cacheInView||cacheInView(a)))
       if(box)return {bit:8,key:'cache',text:'游近武器箱，拾取'+weapons[s.guns[box.gun]]}
     }

@@ -15,6 +15,8 @@ function load(stats={}){
 }
 const tick=(s,n=1)=>{while(n-->0)s.tick(1/60)}
 const {cfg:base}=load()
+assert(!base.fields.some(f=>f.key==='weapon.0.salvage'))
+assert.equal(load({'weapon.0.salvage':12}).cfg.weapons[0].salvage,0)
 assert.equal(new Set(base.fields.map(f=>f.key)).size,base.fields.length)
 for(const attr of ['value','min','max']){
  const stats=Object.fromEntries(base.fields.map(f=>[f.key,f[attr]]))

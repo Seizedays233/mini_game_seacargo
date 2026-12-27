@@ -644,7 +644,7 @@ function createPort(canvas,env){
    if(!s.dock.aboard||s.dock.diver>0)for(const a of s.items)if(!a.gone&&!a.hidden&&Math.abs(a.x-p.x)<375&&show(a.y)){
      if(a.axis&&!visibleGate(s,a)||a.inCut&&!s.visible(a))continue
      if(a.kind==='relic'){collection.pickup(a,t);continue}
-     if(a.kind==='gun'&&a.gun===0)continue
+     if(a.kind==='gun'&&!arsenal.canSupply(s,a.gun))continue
      if(a.dropped){
        const k=a.gun,id=s.guns[k],x=a.x,y=a.y-(a.reinforcement?39:33)+Math.sin(t*3+a.age)*2
        c.save();c.translate(x,y)

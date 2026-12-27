@@ -249,7 +249,7 @@ function inspector(){
        '<p class="fine">'+(p.trigger?'黄色虚线指向守卫。击败它后，补给会出现在选定位置。删除守卫会解除绑定。':'可绑定指定守卫，按与补给点的距离由近到远排列。')+'</p>':p.hidden?'<p class="fine">消灭对应区域的敌人后出现。</p>':''
      body+='<div class="section">'+field(enemy?'敌人类型':'物件类型',sel(enemy?'type':'kind',kinds,p.fixedKind||(!enemy&&!p.canDelete)))+
       (enemy||p.kind==='gun'?field(enemy?'携带武器':'补给武器',sel('gun',guns,p.type===6||p.fixedKind)):'')+
-      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.gun>=0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
+      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.gun===0?'铆钉枪备弹无限，击败后只掉落氧气泡。':p.gun>0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
    }
    if(!locks)body+='<div class="section"><div class="bottomActions">'+(p.canDelete?btn('copy','copy','复制','','')+btn('delete','trash','删除','','danger'):btn('resetPoint','restore','还原此处','',''))+'</div></div>'
  }

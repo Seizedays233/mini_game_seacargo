@@ -1,6 +1,15 @@
 'use strict'
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const arsenal=require('../minigame/arsenal')
+assert.equal(arsenal.salvage[0],0)
+for(const guns of [[0,1,2,3],[0,4,5,6],[0,6,3,4]]){
+  const s={guns,ammo:[4,0,0,0],capacity:[12,10,10,10],owned:[true,false,false,false]}
+  assert.equal(arsenal.grantAmmo(s,0,12),0)
+  assert.equal(s.ammo[0],4)
+  assert.deepEqual(guns.map((_,k)=>arsenal.canSupply(s,k)),[false,true,true,true])
+  assert(!arsenal.canSupply({guns:[0,0,2,3]},1))
+}
 const tick=(s,n)=>{while(n-->0)s.tick(1/60)}
 function scene(k,intros=14){
   const storage={'harbor-v1-open':4,'harbor-v1-last':1,'harbor-v1-guide':'off','harbor-v1-intros':intros}

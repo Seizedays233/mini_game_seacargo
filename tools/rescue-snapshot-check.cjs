@@ -13,6 +13,7 @@ function old(s){
  assert(valid(s,snap));assert(JSON.stringify(snap).length<128*1024)
  return snap
 }
+const rivets={x:5,y:200,kind:'gun',gun:0,amount:12,dropped:true,age:1}
 // 旧版既没有装备字段，也使用过十倍改数值之前的血量。保留原快照做无副作用比对。
 function legacySnapshot(snap,v){
  const a=JSON.parse(JSON.stringify(snap))
@@ -58,7 +59,10 @@ for(let level=0;level<5;level++){
    Object.assign(s.barrels[2],{fuse:.12,owner:'enemy'})
  }else assert.equal(s.barrels.length,0)
  lose(s)
+ s.items.push({...rivets})
  const snap=old(s),g=start(0,{'port-sound':'off','harbor-v1-best0':9,'harbor-v1-album1':2})
+ assert(!snap.loot.some(o=>o.gun===0))
+ snap.loot.push({...rivets}) // 旧存档保留有效物品，直接忽略铆钉枪弹药。
  assert(restore(g,snap));assert.equal(g.sound,false);assert.equal(g.bests[0],9)
  assert.equal(g.album[1],2)
  assert.equal(g.level,level);assert.equal(g.cacheMask,1);assert(g.relics[0].gone)
@@ -118,7 +122,10 @@ for(const level of [2,4]){
  s.barrels[0].gone=true
  const foes=b.route.enemies.length
  lose(s)
+ s.items.push({...rivets})
  const snapshot=old(s),g=start(0)
+ assert(!snapshot.inside.some(o=>o.gun===0))
+ snapshot.inside.push({...rivets})
  const previous=start(0),legacy=legacySnapshot(snapshot,2),unchanged=JSON.stringify(legacy)
  assert.equal(legacy.boss.max,level===2?250:330)
  assert(!restore(previous,{...legacy,gear:{}}))
@@ -132,6 +139,7 @@ for(const level of [2,4]){
  assert.deepEqual(previous.enemies.map(e=>e.hp),s.enemies.map(e=>e.hp))
  assert.deepEqual(previous.boss.route.enemies.map(e=>e.hp),b.route.enemies.map(e=>e.hp))
  assert(restore(g,snapshot))
+ assert(!g.items.some(o=>o.kind==='gun'&&o.gun===0))
  assert(g.boss.active);assert.equal(g.boss.hp,b.hp)
  assert.equal(g.boss.phase,b.phase);assert.equal(g.boss.time,b.time)
  assert.deepEqual(g.boss.bolts,b.bolts)

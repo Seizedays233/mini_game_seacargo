@@ -51,9 +51,14 @@ function assign(s,guns){
  s.capacity=guns.map(id=>capacity[id])
  s.cadence=guns.map(id=>cadence[id])
 }
+// 补给只认已配装的副枪。按槽位和实际武器同时判断，旧存档也不能给无限备弹的铆钉枪发弹。
+function canSupply(s,k){
+ return Number.isInteger(k)&&k>0&&salvage[s.guns[k]]>0
+}
 // 武器箱、敌人掉枪和升星领枪走同一入口。只有第一次拿到枪时自带首匣，已有武器一律存入备弹。
 function grantAmmo(s,k,n){
- const stored=s.rogue&&k!==0
+ if(!canSupply(s,k))return 0
+ const stored=s.rogue
  const loaded=stored&&s.owned[k]?0:Math.min(n,s.capacity[k]-s.ammo[k])
  s.owned[k]=true
  s.ammo[k]+=loaded
@@ -83,4 +88,4 @@ function emergencyAmmo(s,received){
  const n=topUp(s,pick)
  if(n)return {k:pick,n}
 }
-module.exports={grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}
+module.exports={canSupply,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}

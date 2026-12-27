@@ -52,6 +52,8 @@ function spec(group,entity,icon,typeId,level,prefix){
 function validate(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('参数配置必须是对象')
  for(const [key,value] of Object.entries(data)){
+   // 旧草稿可能保留铆钉枪掉弹量，允许读取，但不再用于游戏或展示为参数。
+   if(key==='weapon.0.salvage'&&Number.isInteger(value)&&value>=1&&value<=100)continue
    const f=index.get(key)
    if(!f)throw Error('不支持的参数 '+key)
    const n=(value-f.min)/f.step
@@ -64,7 +66,7 @@ function validate(data){
 const gunStages=[1,1,2,2,5,5,5]
 const weapons=[
  // 名称、基础威力、弹匣、扳机间隔（前两把用每秒射速）、弹速、射程、敌人掉落弹数
- ['铆钉枪',10,12,5,515,340,12],
+ ['铆钉枪',10,12,5,515,340,0],
  ['潮汐步枪',10,100,12,630,395,42],
  ['穿甲枪',120,10,.36,765,495,3],
  ['声爆炮',60,8,.88,415,245,3],
@@ -81,7 +83,7 @@ const weapons=[
  // 霰弹使用即时散射线，逐条检测掩体，飞行残影不参与判定。
  w.v=i===4?v:n('speed','弹速',v,150,800,1,'像素/秒')
  w.range=n('range',i===6?'折返点距离':'射程',range,50,500,1,'像素')
- w.salvage=n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
+ w.salvage=i===0?0:n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
  if(i===0)w.reload=n('reload','换弹时间',1.2,.2,3,.05,'秒')
  if(i===3)w.blast=n('blast','爆炸半径',78,25,180,1,'像素','从爆心向外分六档衰减')
  if(i===4){
@@ -422,9 +424,14 @@ function assign(s,guns){
  s.capacity=guns.map(id=>capacity[id])
  s.cadence=guns.map(id=>cadence[id])
 }
+// 补给只认已配装的副枪。按槽位和实际武器同时判断，旧存档也不能给无限备弹的铆钉枪发弹。
+function canSupply(s,k){
+ return Number.isInteger(k)&&k>0&&salvage[s.guns[k]]>0
+}
 // 武器箱、敌人掉枪和升星领枪走同一入口。只有第一次拿到枪时自带首匣，已有武器一律存入备弹。
 function grantAmmo(s,k,n){
- const stored=s.rogue&&k!==0
+ if(!canSupply(s,k))return 0
+ const stored=s.rogue
  const loaded=stored&&s.owned[k]?0:Math.min(n,s.capacity[k]-s.ammo[k])
  s.owned[k]=true
  s.ammo[k]+=loaded
@@ -454,7 +461,7 @@ function emergencyAmmo(s,received){
  const n=topUp(s,pick)
  if(n)return {k:pick,n}
 }
-module.exports={grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}
+module.exports={canSupply,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}
 
 return module.exports;})({},requireLocal);
 localModules['./studio-map']=(function(module,require){
@@ -8297,6 +8304,8 @@ const copy=obj=>JSON.parse(JSON.stringify(obj))
 const branches=s=>s.sea?s.sea.branches:[]
 const route=s=>s.boss&&s.boss.active?s.boss.route:s
 const drop=a=>a.dropped||a.kind==='bubble'
+// 兼容旧版救援现场，忽略废弃弹药，保留同场的氧气泡和副枪。
+const keepLoot=(s,a)=>a.kind!=='gun'||arsenal.canSupply(s,a.gun)
 function capture(s){
  if(s.challenge||s.mode!=='lost'||s.revives>=2)return null
  const active=s.boss&&s.boss.active,world=route(s)
@@ -8315,8 +8324,8 @@ function capture(s){
    fixed:world.items.filter(a=>!drop(a)&&!a.dropHint).map(a=>(a.gone?1:0)|(a.hidden?2:0)),
    // 动态藏品只保存掉落点。恢复时由本关定义重建，不接收快照里的故事或物品编号。
    trophy:loose?{x:loose.x,y:loose.y}:undefined,
-   loot:world.items.filter(a=>drop(a)&&!a.gone),
-   outside:active?world.enemies:[],inside:active?s.items:[]
+   loot:world.items.filter(a=>drop(a)&&!a.gone&&keepLoot(s,a)),
+   outside:active?world.enemies:[],inside:active?s.items.filter(a=>keepLoot(s,a)):[]
  }
  // 炸桶和守卫同帧致命时，关卡会提前结算。保留掉落，不把已击败的守卫写回复活现场。
  snap.run.enemies=snap.run.enemies.filter(e=>e.hp>0)
@@ -8556,7 +8565,7 @@ function restore(s,snapshot){
    item.gone=item.kind==='relic'?!!(item.bit&(s.album[a.level]|a.run.cacheMask)):!!(a.fixed[i]&1)
    item.hidden=!!(a.fixed[i]&2)
  })
- items.push(...a.loot)
+ items.push(...a.loot.filter(o=>keepLoot(s,o)))
  branches(s).forEach((b,i)=>{b.visited=a.visited[i]})
  s.walls.forEach((w,i)=>{w.gone=a.walls[i]})
  s.pumps.forEach((m,i)=>{[m.rest,m.phase]=a.pumps[i]})
@@ -8583,7 +8592,7 @@ function restore(s,snapshot){
  if(a.trophy)spawnBossDrop(s,a.trophy)
  if(s.boss&&s.boss.active){
    s.boss.route={items,enemies:a.outside}
-   s.items=a.inside
+   s.items=a.inside.filter(o=>keepLoot(s,o))
  }else s.items=items
  lure.restore(s,a.lure)
  // 停靠段一律已结束，恢复船坞关卡时不再触发进港和开舱。
@@ -10434,7 +10443,7 @@ function createDive(env){
       sound('pop')
       s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement})
       const gun=e.gun==null?-1:s.guns.indexOf(e.gun)
-      if(gun>0){
+      if(arsenal.canSupply(s,gun)){
         s.items.push({kind:'gun',gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
           inCut:e.inCut,reinforcement:e.reinforcement})
       }
@@ -10779,7 +10788,7 @@ function createDive(env){
   function collect(item,dt){
     if(item.gone||item.hidden||item.inCut&&!visible(item))return
     // 兼容旧救援快照和旧布点，基础枪备弹无限，不再掉落或拾取。
-    if(item.kind==='gun'&&item.gun===0){item.gone=true;return}
+    if(item.kind==='gun'&&!arsenal.canSupply(s,item.gun)){item.gone=true;return}
     const p=s.p,dist=hypot(p.x-item.x,p.y-item.y)/s.gear.magnet
     // 标准航程的补给固定，未入柜的藏品仍可在同一位置取得。
     if(item.extra&&dist<=(item.kind==='gun'?44:s.level>=3?42:34)&&!((s.album[s.level]|s.cacheMask)&item.extra.bit)){
@@ -10985,10 +10994,10 @@ function createDive(env){
     if(remain<228)return {bit:2,key:'exit',text:'游进绿色舱门，补满氧气并存档'}
     if((!(s.hints&32)||s.tipLeft>0&&s.tipKey==='barrel')&&s.barrels.some(b=>!b.gone&&hypot(b.x-s.p.x,b.y-s.p.y)<208&&Math.abs(b.x-s.p.x)<162&&visible(b)))return {bit:32,key:'barrel',text:'敌我攻击都能引爆红桶，远离红圈'}
     if(!(s.hints&16)||s.tipLeft>0&&s.tipKey==='loot'){
-      if(s.items.some(a=>a.dropped&&!a.gone&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
+      if(s.items.some(a=>a.dropped&&!a.gone&&arsenal.canSupply(s,a.gun)&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
     }
     if(s.level===1&&d>96&&d<240){
-      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&a.gun>0&&
+      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&arsenal.canSupply(s,a.gun)&&
         !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a)&&(!cacheInView||cacheInView(a)))
       if(box)return {bit:8,key:'cache',text:'游近武器箱，拾取'+weapons[s.guns[box.gun]]}
     }
@@ -19860,7 +19869,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    emblem(k,clock)
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
-   const hint=summary?'本关上限 Lv.'+r.cap+'      铆钉回收 '+r.recovery+' / '+recycleHits
+   const hint=summary?'本关上限 Lv.'+r.cap+'      副枪补弹 '+r.recovery+' / '+recycleHits
       :evo?(p.id?'选择一项新能力，另得一匣备弹':'选择一项新能力，铆钉备弹无限')
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
    textFit(hint,195,94,13.2,313,muted,true,'center')
@@ -20596,7 +20605,7 @@ function createPort(canvas,env){
    if(!s.dock.aboard||s.dock.diver>0)for(const a of s.items)if(!a.gone&&!a.hidden&&Math.abs(a.x-p.x)<375&&show(a.y)){
      if(a.axis&&!visibleGate(s,a)||a.inCut&&!s.visible(a))continue
      if(a.kind==='relic'){collection.pickup(a,t);continue}
-     if(a.kind==='gun'&&a.gun===0)continue
+     if(a.kind==='gun'&&!arsenal.canSupply(s,a.gun))continue
      if(a.dropped){
        const k=a.gun,id=s.guns[k],x=a.x,y=a.y-(a.reinforcement?39:33)+Math.sin(t*3+a.age)*2
        c.save();c.translate(x,y)

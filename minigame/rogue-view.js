@@ -249,7 +249,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    emblem(k,clock)
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
-   const hint=summary?'本关上限 Lv.'+r.cap+'      铆钉回收 '+r.recovery+' / '+recycleHits
+   const hint=summary?'本关上限 Lv.'+r.cap+'      副枪补弹 '+r.recovery+' / '+recycleHits
       :evo?(p.id?'选择一项新能力，另得一匣备弹':'选择一项新能力，铆钉备弹无限')
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
    textFit(hint,195,94,13.2,313,muted,true,'center')

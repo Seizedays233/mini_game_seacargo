@@ -14,6 +14,8 @@ function spec(group,entity,icon,typeId,level,prefix){
 function validate(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('参数配置必须是对象')
  for(const [key,value] of Object.entries(data)){
+   // 旧草稿可能保留铆钉枪掉弹量，允许读取，但不再用于游戏或展示为参数。
+   if(key==='weapon.0.salvage'&&Number.isInteger(value)&&value>=1&&value<=100)continue
    const f=index.get(key)
    if(!f)throw Error('不支持的参数 '+key)
    const n=(value-f.min)/f.step
@@ -26,7 +28,7 @@ function validate(data){
 const gunStages=[1,1,2,2,5,5,5]
 const weapons=[
  // 名称、基础威力、弹匣、扳机间隔（前两把用每秒射速）、弹速、射程、敌人掉落弹数
- ['铆钉枪',10,12,5,515,340,12],
+ ['铆钉枪',10,12,5,515,340,0],
  ['潮汐步枪',10,100,12,630,395,42],
  ['穿甲枪',120,10,.36,765,495,3],
  ['声爆炮',60,8,.88,415,245,3],
@@ -43,7 +45,7 @@ const weapons=[
  // 霰弹使用即时散射线，逐条检测掩体，飞行残影不参与判定。
  w.v=i===4?v:n('speed','弹速',v,150,800,1,'像素/秒')
  w.range=n('range',i===6?'折返点距离':'射程',range,50,500,1,'像素')
- w.salvage=n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
+ w.salvage=i===0?0:n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
  if(i===0)w.reload=n('reload','换弹时间',1.2,.2,3,.05,'秒')
  if(i===3)w.blast=n('blast','爆炸半径',78,25,180,1,'像素','从爆心向外分六档衰减')
  if(i===4){

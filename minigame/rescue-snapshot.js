@@ -25,6 +25,8 @@ const copy=obj=>JSON.parse(JSON.stringify(obj))
 const branches=s=>s.sea?s.sea.branches:[]
 const route=s=>s.boss&&s.boss.active?s.boss.route:s
 const drop=a=>a.dropped||a.kind==='bubble'
+// 兼容旧版救援现场，忽略废弃弹药，保留同场的氧气泡和副枪。
+const keepLoot=(s,a)=>a.kind!=='gun'||arsenal.canSupply(s,a.gun)
 function capture(s){
  if(s.challenge||s.mode!=='lost'||s.revives>=2)return null
  const active=s.boss&&s.boss.active,world=route(s)
@@ -43,8 +45,8 @@ function capture(s){
    fixed:world.items.filter(a=>!drop(a)&&!a.dropHint).map(a=>(a.gone?1:0)|(a.hidden?2:0)),
    // 动态藏品只保存掉落点。恢复时由本关定义重建，不接收快照里的故事或物品编号。
    trophy:loose?{x:loose.x,y:loose.y}:undefined,
-   loot:world.items.filter(a=>drop(a)&&!a.gone),
-   outside:active?world.enemies:[],inside:active?s.items:[]
+   loot:world.items.filter(a=>drop(a)&&!a.gone&&keepLoot(s,a)),
+   outside:active?world.enemies:[],inside:active?s.items.filter(a=>keepLoot(s,a)):[]
  }
  // 炸桶和守卫同帧致命时，关卡会提前结算。保留掉落，不把已击败的守卫写回复活现场。
  snap.run.enemies=snap.run.enemies.filter(e=>e.hp>0)
@@ -284,7 +286,7 @@ function restore(s,snapshot){
    item.gone=item.kind==='relic'?!!(item.bit&(s.album[a.level]|a.run.cacheMask)):!!(a.fixed[i]&1)
    item.hidden=!!(a.fixed[i]&2)
  })
- items.push(...a.loot)
+ items.push(...a.loot.filter(o=>keepLoot(s,o)))
  branches(s).forEach((b,i)=>{b.visited=a.visited[i]})
  s.walls.forEach((w,i)=>{w.gone=a.walls[i]})
  s.pumps.forEach((m,i)=>{[m.rest,m.phase]=a.pumps[i]})
@@ -311,7 +313,7 @@ function restore(s,snapshot){
  if(a.trophy)spawnBossDrop(s,a.trophy)
  if(s.boss&&s.boss.active){
    s.boss.route={items,enemies:a.outside}
-   s.items=a.inside
+   s.items=a.inside.filter(o=>keepLoot(s,o))
  }else s.items=items
  lure.restore(s,a.lure)
  // 停靠段一律已结束，恢复船坞关卡时不再触发进港和开舱。
