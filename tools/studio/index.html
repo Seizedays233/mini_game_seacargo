@@ -2,16 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>深海投递员 · 创作台</title><link rel="icon" href="/diver.jpg"><link rel="stylesheet" href="/style.css">
+<title>深海投递员 · 创作台</title><link rel="icon" href="/diver.jpg"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/lab.css"><link rel="stylesheet" href="/map-tools.css">
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/diver.jpg" alt=""><div><b>深海投递员</b><small>关卡创作台</small></div></div>
+  <div class="brand"><img src="/diver.jpg" alt=""><div><b>深海投递员</b><small>创作台 · 本机草稿</small></div></div>
   <nav id="nav"></nav>
   <div class="actions">
    <button class="quiet save" data-act="save" id="saved" title="立即保存草稿 Ctrl + S">读取中</button>
-   <button id="history" data-act="history" title="版本记录与回滚"></button>
-   <button id="sync" data-act="sync" class="primary"></button>
+   <button id="history" data-act="history" title="版本记录和草稿备份"></button>
+   <button id="snapshot" data-act="snapshot" title="保存本机草稿版本" class="primary"></button>
   </div>
 </header>
 <main>
@@ -19,6 +19,7 @@
   <section id="center">
     <div id="bar"></div>
     <div id="work">
+     <div id="routeBar"></div>
      <div id="ocean">
        <canvas id="chart" tabindex="0" aria-label="地图画布，可拖动节点和物件，滚轮缩放"></canvas>
        <div id="legend"></div>

@@ -12,9 +12,9 @@ const pauseTest=()=>{
 }
 tick(90);g.aim(0,-1,12);tick(30);assert.equal(g.mode,'ready');assert.equal(g.ammo[0],12)
 g.choose(1);assert.equal(g.weapon,0);assert.deepEqual(g.ammo,[12,0,0,0])
-fire();tick(11);assert.equal(g.ammo[0],11);tick(1);assert.equal(g.ammo[0],10);tick(120);assert.equal(g.ammo[0],0);assert(g.reload>1.1);g.off();tick(72);assert.equal(g.ammo[0],12)
+fire();tick(19);assert.equal(g.ammo[0],11);tick(1);assert.equal(g.ammo[0],10);tick(200);assert.equal(g.ammo[0],0);assert(g.reload>1.1);g.off();tick(72);assert.equal(g.ammo[0],12)
 assert.equal(g.air,100);pauseTest();g.reset()
-g.move(0,-1);tick(160);g.move(0,0);fire();tick(15);g.off();tick(20)
+g.move(0,-1);tick(160);g.move(0,0);fire();tick(21);g.off();tick(20)
 const bubble=g.items.find(i=>i.kind==='bubble');assert(bubble)
 g.air=40;g.p.y=bubble.y;tick(15);assert(Math.abs(g.air-(43-g.route.drain*15/60))<1e-6);assert.equal(g.bubbles,1)
 g.p.y=g.startY-708;g.move(0,-1);tick(15);assert.equal(g.nets,0);g.dash();tick(12);assert.equal(g.nets,1)
@@ -22,10 +22,10 @@ g.p.y=g.startY-1900;g.air=5;g.move(0,0);tick(1);assert.equal(g.air,100)
 g.p.y=g.endY;tick(1);assert.equal(g.mode,'win');assert.equal(g.air,100)
 assert.equal(create(env).level,1);assert.equal(g.unlocked,1)
 g.reset(4);assert.equal(g.level,0)
-g.reset();fire();take(1);assert.equal(g.weapon,0);assert.equal(g.ammo[1],100);g.off();g.choose(1);g.enemies=[]
-fire();tick(59);assert.equal(g.ammo[1],88);tick(460);assert.equal(g.ammo[1],0);assert.equal(g.ammo[0],11);assert.equal(g.weapon,0)
+g.reset();fire();take(1);assert.equal(g.weapon,0);assert.equal(g.ammo[1],150);g.off();g.choose(1);g.enemies=[]
+fire();tick(59);assert.equal(g.ammo[1],142);tick(1080);assert.equal(g.ammo[1],0);assert.equal(g.ammo[0],11);assert.equal(g.weapon,0)
 g.off();g.choose(1);assert.equal(g.weapon,0)
-for(const [k,max] of [[2,10],[3,8]]){
+for(const [k,max] of [[2,10],[3,12]]){
  g.reset(1);take(k);assert.equal(g.weapon,k);g.enemies=[]
  fire()
  const cooldown=Math.ceil(g.cadence[k]*60)

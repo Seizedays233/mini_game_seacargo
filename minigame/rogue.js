@@ -1,9 +1,10 @@
 'use strict'
 // 航程强化独立于永久养成。每章从 0 级起步，上一关没拿满的额度留给下一段。
 const arsenal=require('./arsenal')
-const baseReload=require('./studio-stats').weapons[0].reload
-const {evolutions,perks,branches,counts,validPerks}=require('./rogue-catalog')
-const quotas=[2,3,4,5,7]
+const weaponSpecs=require('./studio-stats').weapons
+const {evolutions,perks,perksFor,farPerk,discRank,discRange,standard,counts,validPerks,
+  ready,validRoutes,isLink,paired,linkStart}=require('./rogue-catalog')
+const quotas=[2,3,5,6,5]
 const caps=quotas.map((_,i)=>quotas.slice(0,i+1).reduce((a,b)=>a+b,0))
 const yieldTargets=[4,9,17,27,35,13,18,16,20,22]
 function newSeed(...previous){
@@ -17,6 +18,10 @@ const copy=o=>JSON.parse(JSON.stringify(o))
 const eligible=n=>Number.isInteger(n)&&n>=0&&n<3
 const extra=id=>id===0?4:Math.max(1,Math.round(arsenal.capacity[id]/4))
 const clamp=v=>Math.min(1,Math.max(0,v))
+// 旧档不含冷却，沿用原权重。冷却随枪保存在补给站和重试快照里。
+function validCooldown({stars,cooldown=0}){
+ return cooldown===0||(Number.isInteger(cooldown)&&cooldown>0&&stars>=3&&stars<9&&cooldown+stars%3<=2)
+}
 function valid(cp,l){
  if(!Number.isInteger(l)||l<0||l>=10||cp?.finished||
    cp?.seed!=null&&cp.seed!==0&&(!Number.isInteger(cp.seed)||cp.seed<100000||cp.seed>999999)||
@@ -27,11 +32,23 @@ function valid(cp,l){
  // 旧补给站无备弹字段，按零库存接续。槽位 0 的无限备弹不序列化为 Infinity。
  if(cp.reserveAmmo!==undefined&&(!Array.isArray(cp.reserveAmmo)||cp.reserveAmmo.length!==4||
    !cp.reserveAmmo.every((n,k)=>Number.isSafeInteger(n)&&n>=0&&(n===0||k>0&&cp.owned[k]))))return false
- if(!cp.guns.every((g,id)=>g&&Number.isInteger(g.stars)&&g.stars>=0&&g.stars<=9&&(!g.stars||cp.slots.includes(id))&&Array.isArray(g.evos)&&g.evos.length===Math.floor(g.stars/3)&&g.evos.every(b=>Number.isInteger(b)&&b>=0&&b<branches)&&validPerks(g)))return false
+ const stars=cp.guns.map(g=>g?.stars)
+ if(!cp.guns.every((g,id)=>g&&Number.isInteger(g.stars)&&g.stars>=0&&g.stars<=9&&(!g.stars||cp.slots.includes(id))&&
+   Array.isArray(g.evos)&&g.evos.length===Math.floor(g.stars/3)&&validPerks(g,id)&&
+   validRoutes(id,g.evos,cp.slots,stars,g.perks)&&validCooldown(g)))return false
  const total=cp.guns.reduce((n,g)=>n+g.stars,0)
  return total<=(caps[l%5-1]||0)&&Number.isFinite(cp.xp)&&cp.xp>=0&&cp.xp<1&&total+cp.xp<=(caps[l%5-1]||0)
 }
-// 从当前配装抽枪，不锁定正在用的枪或刚升过星的枪。
+// 每确认一次升星，所有旧冷却各走一步。烫金双效仍只走一步，发牌、刷新和选择进阶不计。
+function applyStar(guns,card){
+ for(const gun of guns)if(gun.cooldown>0)gun.cooldown--
+ const g=guns[card.id]
+ g.perks.push(...card.perks)
+ g.stars++
+ if(g.stars===3||g.stars===6)g.cooldown=2
+ return g
+}
+// 进阶后的两次升星只将该枪当前档位的权重减半，不叠乘，也不禁选。
 // 两把枪提供三种选择，有时第三把也来。高阶枪仍可继续抽到，低阶枪有更多追赶机会。
 function deal(slots,guns,random,excluded=[]){
  const take=(list,weight=()=>1)=>{
@@ -43,10 +60,11 @@ function deal(slots,guns,random,excluded=[]){
  for(const id of slots){
    if(guns[id].stars>=9)continue
    const n=counts(guns[id])
-   bag[id]=perks.map((_,j)=>j).filter(j=>n[j]<3&&!excluded.some(a=>a.id===id&&a.perks.includes(j)))
+   if(id===6)n[farPerk]=discRank(guns[id])
+   bag[id]=perksFor(id).filter(j=>n[j]<3&&!excluded.some(a=>a.id===id&&a.perks.includes(j)))
  }
  const pool=slots.filter(id=>bag[id]?.length)
- const weight=id=>[1,.66,.26][Math.floor(guns[id].stars/3)]
+ const weight=id=>[1,.66,.26][Math.floor(guns[id].stars/3)]*(guns[id].cooldown>0 ? .5 : 1)
  // 总共最多已用 20 星，每枪封顶 9 星，必然至少两把还有空位。
  const ids=[take(pool,weight),take(pool,weight)]
  const extra=ids.filter(id=>bag[id].length>1)
@@ -60,9 +78,17 @@ function deal(slots,guns,random,excluded=[]){
  }
  return offers
 }
-function evolve(id,g,random,excluded=[]){
- const pool=evolutions(id,g.evos).filter(o=>!excluded.some(old=>old.branch===o.branch))
- return Array.from({length:3},()=>({...pool.splice(Math.floor(random()*pool.length),1)[0],id}))
+function evolve(id,g,random,excluded=[],context){
+ const own=standard(id,g.evos,g.perks)
+ const candidates=evolutions(id,g.evos,g.perks).filter(o=>own.includes(o.branch)||
+   (o.partner!=null&&context&&!g.evos.includes(o.branch)&&ready(id,o.partner,context)))
+ // 每次取三张不同的牌。联动只有达标才进池；刷新先发没出现过的，其余从旧牌不重复补足。
+ const unseen=o=>!excluded.some(old=>old.branch===o.branch)
+ const pool=candidates.filter(unseen),rest=candidates.filter(o=>!unseen(o))
+ return Array.from({length:3},()=>{
+   const list=pool.length?pool:rest
+   return {...list.splice(Math.floor(random()*list.length),1)[0],id}
+ })
 }
 function createRogue(s,env,{sound,music,controlsOff}){
  // 补给站按已登录账号、本机和章节隔离。保持原有解锁、图鉴、改装和云端记录的格式不变。
@@ -153,7 +179,7 @@ function createRogue(s,env,{sound,music,controlsOff}){
    lastEntry=snapshot(s.level)
    save(lastEntry)
  }
- function prepare(cp,mode){
+ function prepare(cp,mode,weaponLevels=[]){
    const i=s.level%5
    gateEntry=null;lastEntry=null
    // 登录、自动恢复账号会先构建一个占位关卡。只有玩家实际出发才能生成或写入航程。
@@ -165,7 +191,11 @@ function createRogue(s,env,{sound,music,controlsOff}){
    if(cp&&(!valid(cp,s.level)||!cp.slots.every(id=>arsenal.allowed(s,id,s.level,false))))cp=null
    const guns=cp?copy(cp.guns):blank(),level=guns.reduce((v,g)=>v+g.stars,0)
    // 兼容旧航程，已取得的固定属性照旧，后续每星都按所选卡片生效。
-   for(const g of guns)if(!g.perks)g.perks=Array.from({length:g.stars},(_,j)=>j%3)
+   for(const [id,g] of guns.entries()){
+     if(!g.perks)g.perks=Array.from({length:g.stars},(_,j)=>j%3)
+     // 已退役的联动等位换成可叠加的集章，保住这趟航程的星数、其余进阶和地图。
+     g.evos=g.evos.map(b=>isLink(b)&&!paired(id,b-linkStart)?3:b)
+   }
    const free=cp?0:(caps[i-1]||0)
    // 只有明确选关重开才换图，补选尚未完成时也要保留当前地图。
    const salt=main?
@@ -174,7 +204,7 @@ function createRogue(s,env,{sound,music,controlsOff}){
      mode==='pick'?newSeed(s.rogue?.seed):
      mode==='retry'&&s.rogue?s.rogue.seed:cp?(cp.seed||0):env.rogueStart?.seed
    const seed=Number.isInteger(salt)&&salt>=100000&&salt<=999999?salt:0
-   const r=s.rogue={seed,isTrial:!saveable(),guns,level,cap:caps[i],xp:cp?.xp||0,free,base:level+(cp?.xp||0)+free,
+   const r=s.rogue={seed,isTrial:!saveable(),guns,weaponLevels,level,cap:caps[i],xp:cp?.xp||0,free,base:level+(cp?.xp||0)+free,
      // 旧档按 12 次回收，已累积 8 至 11 次的下一次有效命中直接发放。
      recovery:Math.min(cp?.recovery||0,arsenal.recycleHits-1),focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
    // 教学坐标使用原有直道，跳过教学后新开的关卡走随机图；重试和续玩仍保留出发时的地形。
@@ -220,22 +250,25 @@ function createRogue(s,env,{sound,music,controlsOff}){
  function onKill(e){
    const r=s.rogue
    if(!r||e.reinforcement||s.boss?.active)return
-   r.combat+=e.elite?1.8:e.gun!=null?1.3:1
+   // 四至七条补位小鱼合计约一名守卫的经验，群攻不提前抽空本关升级预算。
+   r.combat+=e.schoolMate?.16:e.elite?1.8:e.gun!=null?1.3:1
  }
  function star({id,perks:values}){
    const k=s.guns.indexOf(id),g=s.rogue.guns[id],rare=values.length>1
    const levels=counts(g),now=s.capacity[k],cap=now+(values.includes(2)?extra(id):0)
    const tail=Math.floor(cap/3)
-   const labels=['每枪增伤','每秒开火','弹匣容量','换弹耗时','满匣首发增伤','末 '+tail+' 发增伤','换枪首发增伤','冲刺首发增伤']
+   const labels=['每枪增伤','每秒开火','弹匣容量','换弹耗时','满匣首发增伤','末 '+tail+' 发增伤','换枪首发增伤','冲刺首发增伤','去程长度']
    const hints=['主弹和副弹都会增伤','按住开火，射击间隔更短','一次能多装 '+extra(id)+' 发子弹','从下次换弹起生效',
-     '必须装满弹匣，首发才有加成','弹匣剩 '+tail+' 发及以下时触发','用别的枪开火，再切回这把枪','冲刺后用这把枪打出第一发']
+     '必须装满弹匣，首发才有加成','弹匣剩 '+tail+' 发及以下时触发','用别的枪开火，再切回这把枪','冲刺后用这把枪打出第一发',
+     discRank(g)?'每趟飞得更远，回程仍追随你':'进阶时有机会抽到「顺路再送」']
    const rows=values.map(i=>{
-     const n=levels[i],amount=perks[i][2]
+     const n=i===farPerk?discRank(g):levels[i],amount=perks[i][2]
+     if(i===farPerk)return {label:labels[i],before:discRange(n),after:discRange(n+1)+' 像素'}
      const format=rank=>{
        const multiplier=1+amount*rank/100
        if(i===1)return +((multiplier/arsenal.cadence[id]).toFixed(2))
        if(i===2)return rank===n?now:cap
-       if(i===3)return +((baseReload*s.gear.reload/multiplier).toFixed(2))
+       if(i===3)return +((weaponSpecs[id].reload*s.gear.reload/multiplier).toFixed(2))
        return (rank?'+':'')+amount*rank+'%'
      }
      return {label:labels[i],before:format(n),after:format(n+1)+(['',' 发',' 发',' 秒'][i]||'')}
@@ -247,7 +280,7 @@ function createRogue(s,env,{sound,music,controlsOff}){
  }
  function show(kind,id,old=null){
    const r=s.rogue,excluded=old?.options||[]
-   const options=kind==='evo'?evolve(id,r.guns[id],random,excluded):kind==='star'?deal(s.guns,r.guns,random,excluded).map(star):[]
+   const options=kind==='evo'?evolve(id,r.guns[id],random,excluded,{slots:s.guns,levels:r.weaponLevels,stars:r.guns.map(g=>g.stars)}):kind==='star'?deal(s.guns,r.guns,random,excluded).map(star):[]
    if(!r.cards){
      r.back=s.mode;r.openAt=s.clock;controlsOff()
      s.mode='rogue'
@@ -310,8 +343,8 @@ function createRogue(s,env,{sound,music,controlsOff}){
    const id=o.id,g=r.guns[id],k=s.guns.indexOf(id)
    if(c.kind==='star'){
      if(g.stars>=9||r.level>=r.cap)return false
-     g.perks.push(...o.perks)
-     g.stars++;r.level++;r.focus=id;stats()
+     applyStar(r.guns,o)
+     r.level++;r.focus=id;stats()
      if(!s.owned[k]){
        arsenal.grantAmmo(s,k,s.capacity[k])
      }else if(k&&!r.free&&g.stars%3!==0){
@@ -372,6 +405,6 @@ function createRogue(s,env,{sound,music,controlsOff}){
    }
    return eligible(index)&&applied(index,false)
  }
- return {source,prepare,station,gate,retryGate,onKill,step,start,input,recent}
+ return {source,prepare,station,gate,retryGate,onKill,step,start,input,recent,stats}
 }
-module.exports={createRogue,quotas,caps,valid,newSeed,deal,evolve}
+module.exports={createRogue,quotas,caps,valid,newSeed,deal,evolve,applyStar}

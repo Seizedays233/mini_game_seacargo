@@ -45,7 +45,7 @@ async function main(){
        if(s.mode!=='play')throw Error('状态异常 '+s.mode)
        if(elapsed){s.elapsed=elapsed-1/60;Object.assign(s.p,{x:s.goal.x,y:s.goal.y})}
        else {s.air=.001;s.p.y=s.startY-170}
-       for(let i=0;i<150;i++){
+       for(let i=0;i<(elapsed?150:180);i++){
          if(s.mode==='rogue'){
            if(!s.rogueInput(0))throw Error('无法完成终点前的升级')
            // 本用例以指定的到站时刻测试成绩，补选完仍处于到站前一帧。
@@ -112,7 +112,7 @@ async function main(){
      await radio();await end(34.5);await snap('普通结算')
      assert.equal(await mode(),'win')
      const winActions=()=>p.evaluate(()=>inspectLobby.clickable().map(b=>b.id).filter(id=>id!=='survey'))
-     assert.deepEqual(await winActions(),['next','reset','map','harborHome'])
+     assert.deepEqual(await winActions(),['chamber','next','reset','map','harborHome'])
      await click('map');await snap('结算选关')
      await click('harborBack');assert.equal(await mode(),'win')
      await click('harborHome');assert.equal(await mode(),'home')
@@ -163,7 +163,7 @@ async function main(){
      assert.deepEqual(await p.evaluate(()=>{const {s}=inspectLobby;return [s.gear.damage,s.gear.tank,s.gear.mods,s.challenge]}),[1,1,[],true])
      await radio();await end(0);await snap('挑战失败')
      assert.equal(await mode(),'lost')
-     assert.deepEqual(await p.evaluate(()=>inspectLobby.clickable().map(b=>b.id)),['reset','map','harborHome'])
+     assert.deepEqual(await p.evaluate(()=>inspectLobby.clickable().map(b=>b.id)),['chamber','reset','map','harborHome'])
      if(desktop){
        await p.keyboard.press('t')
        assert.equal(await mode(),'ready')
@@ -171,7 +171,7 @@ async function main(){
      }else await click('reset')
      await radio();await end(32.125);await snap('挑战结算')
      assert.equal(await mode(),'win')
-     assert.deepEqual(await winActions(),['reset','map','harborHome'])
+     assert.deepEqual(await winActions(),['chamber','reset','map','harborHome'])
      await click('harborHome');await click('times');await snap('成绩')
      const stats=await p.evaluate(()=>inspectLobby.s.account.clearStats().stages[0])
      assert.deepEqual([stats.clears,stats.bestNormalMs,stats.bestChallengeMs,stats.challengeClears],[2,34500,32125,1])

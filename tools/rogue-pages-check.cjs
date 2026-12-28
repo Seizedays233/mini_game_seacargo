@@ -5,13 +5,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8')
    .replace('if(desktop&&env.wx)return','window.v={s,draw,lobby,buttons:()=>buttons};if(desktop&&env.wx)return')
    .replaceAll('requestAnimationFrame(frame)','void 0')
- const b=await chromium.launch({channel:'chrome',headless:true})
+ const b=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--disable-component-update','--no-first-run','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND']})
  try{
   for(const pc of [false,true]){
    const p=await b.newPage(pc?{viewport:{width:1280,height:840}}:{viewport:{width:430,height:932},hasTouch:true,isMobile:true})
    const errors=[]
    p.on('pageerror',e=>errors.push(e.message))
-   await p.route('http://test.local/**',r=>r.fulfill({contentType:'text/html;charset=utf-8',body:html}))
+   await p.route('**/*',r=>r.request().url().startsWith('http://test.local/')?r.fulfill({contentType:'text/html;charset=utf-8',body:html}):r.abort())
    await p.goto('http://test.local/?boss=10&gallery=1&upgrades=1')
    const frame=(n=0)=>p.evaluate(n=>{
      const {s,lobby,draw}=v
@@ -88,15 +88,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const after=await hand()
      if(cancel)assert.deepEqual(after,before)
      else{
-       assert(!after.some(k=>before.includes(k)))
+       if((await frame())[4]==='evo'){
+         assert.equal(new Set(after).size,3)
+         assert(after.some(k=>!before.includes(k)))
+       }else assert(!after.some(k=>before.includes(k)))
        assert(!await p.evaluate(()=>v.s.rogueInput(-3)))
        await snap('refreshed')
      }
    }
    await ads(true);await ads()
    assert.equal((await frame())[5],prep[5])
-   // 9 级补选分给 4 把枪，必然有一把能集齐 3 星，按实际手牌选取。
-   for(let n=0;n<9;n++){
+   // 第二章第 4 关补选前 3 关的累计上限。四把枪中至少一把会达到 3 星。
+   const bonus=10
+   for(let n=0;n<bonus;n++){
      const i=await p.evaluate(()=>{const r=v.s.rogue
        return r.cards.options.map((o,i)=>({i,n:r.guns[o.id].stars})).sort((a,b)=>b.n-a.n)[0].i})
      if(pc){await p.keyboard.press(String(i+1));await frame(18)}else await tap(i,18)
@@ -107,9 +111,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await ads()
    if(pc){await p.keyboard.press('f');await frame(2)}else await tap(-2,2)
    const armed=await frame()
-   assert.equal(armed[0],'play');assert.equal(armed[3],9);assert.equal(armed[2],prep[2])
+   assert.equal(armed[0],'play');assert.equal(armed[3],bonus);assert.equal(armed[2],prep[2])
    await tap('pause');const same=await tap('reset')
-   assert.equal(same[2],armed[2]);assert.equal(same[3],9)
+   assert.equal(same[2],armed[2]);assert.equal(same[3],bonus)
    assert.deepEqual(errors,[])
    console.log('PASS',pc?'桌面':'触屏','发布页正式档、第一次开局、暂停续玩、重试同图、刷新恢复、重开换图、升星进阶、补选恢复')
    await p.close()

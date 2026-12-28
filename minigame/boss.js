@@ -167,6 +167,10 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      else b.rageAt=b.time
      b.phase++;b.recent.length=0
      cut(b,'shift',b.big?1.48:1.1)
+     // 首场首领战给一次主动回氧的机会。左右各一颗，横向避招时能顺路捡到。
+     if(s.rogue&&s.level===2&&!s.challenge){
+       for(const side of [-1,1])s.items.push({kind:'bubble',x:b.cx+side*112,y:b.cy+77,age:0,amount:12})
+     }
      // 射线消退，小兵取消冲撞，给下一轮留出反应时间。
      for(const e of s.enemies){e.state='rest';e.wait=1.3}
    }
@@ -185,7 +189,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    music();sound('oxygen')
  }
  function spawn(b){
-   if(s.enemies.length>=(b.big?3:2))return
+   if(s.enemies.length>=(b.deep?1:b.big?3:2))return
    // 远离潜水员的一侧亮起舱灯，再放出守卫；同屏数量和掉落均有上限。
    const side=b.side,bx=b.cx+side*154,by=b.cy-b.dir*54
    const type=b.deep?5:b.big&&b.phase>1&&b.serial%3===2?3:0
@@ -193,8 +197,10 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    const slots=b.deep?[1,null,2,null,3,null]:b.big?[2,null,1,null,3,null,1,null]:[1,null,2,null]
    const gun=guardGun(s,slots[b.serial%slots.length])
    const hp=s.units[type][1],id=10000+b.serial++
-   s.enemies.push({x:bx,y:by,ox:bx,oy:by,r:s.units[type][2],id,hp,max:hp,type,gun,group:-1,reinforcement:true,
-     state:'rest',wait:.55,freeze:0,flash:0,phase:0,angle:side>0?Math.PI:0})
+   const guard={x:bx,y:by,ox:bx,oy:by,r:s.units[type][2],id,hp,max:hp,type,gun,group:-1,reinforcement:true,
+     state:'rest',wait:.55,freeze:0,flash:0,phase:0,angle:side>0?Math.PI:0}
+   s.enemies.push(guard)
+   if(b.deep)require('./shoal').reinforce(s,b,guard)
    effect('pop',bx,by,'#76ffd8',.45,31)
  }
  const attacks={
@@ -291,7 +297,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.volley={n,count,gap,spin,spread,ring:!spread,i:0,angle:Math.atan2(p.y-b.y,p.x-b.x)}
    burst(b)
  }
- function strike(b,n){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase]*(b.attackScale||1))))}
+ function strike(b,n,source=b){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase]*(b.attackScale||1))),source)}
  function damage(b){return b.big?[0,8,11,14][b.phase]:b.phase===2?10:7}
  function bolt(b,a,speed){
    const vx=Math.cos(a),vy=Math.sin(a)
@@ -316,7 +322,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      const p=s.p
      if(h.kind==='lane'?Math.abs(p.x-h.x)<h.w/2+p.r:dist(h,p)<h.r+p.r){
        if(h.kind==='lane')inBeam=true
-       strike(b,damage(b)+3)
+       strike(b,damage(b)+3,h.kind==='lane'?{x:h.x,y:b.y}:h)
      }
      if(!b.big&&b.phase===2&&b.move==='double'){
        // 两处重击各向外震出六枚碎片，彼此错开半个扇区。
@@ -411,7 +417,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    }
    for(const u of b.bolts){
      u.x+=dt*u.vx;u.y+=dt*u.vy
-     if(dist(u,s.p)<s.bulletRadius+u.r){strike(b,damage(b));u.done=true}
+     if(dist(u,s.p)<s.bulletRadius+u.r){strike(b,damage(b),Math.atan2(-u.vy,-u.vx));u.done=true}
    }
    b.bolts=b.bolts.filter(u=>!u.done&&Math.abs(u.x-b.cx)<b.halfX&&Math.abs(u.y-b.cy)<b.halfY)
    chatStep(b,s)

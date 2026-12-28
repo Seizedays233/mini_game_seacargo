@@ -1,7 +1,7 @@
 'use strict'
 const shop=require('./workshop')
-const reloadTime=require('./studio-stats').weapons[0].reload
 const arsenal=require('./arsenal')
+const catalog=require('./rogue-catalog')
 const crab=require('./crab'),queen=require('./queen')
 const {weaponStats,weaponDamage,swimSpeed}=require('./impact')
 const {privacyDate,version}=require('./product')
@@ -17,7 +17,10 @@ module.exports=function createLobby(c,s,ui,env){
  const currentLevel=()=>ui.currentLevel?.()??s.unlocked
  let page=env.lobby?'login':'',agree=false,submitting=false,msg='',hintUntil=0
  let chapter=0
- let gunSlot=0
+ // 未进入配装时 gunSlot 为 0，打开后为 -1（未选），选定要换下的副枪后为 1~3。
+ // 从下排开始点时只标记候选，不默认覆盖第一个枪位。
+ let gunSlot=0,incomingGun=0,gunHistory=[],gunChange=null,linkMain=-1,newLoadout=false
+ let loadoutSeen=false,routeAt=0
  let started=false,tab=0,part=0,group=0,standard=false,fromGame=false,plan,logs,available,loadout,found,focus,loginRect,token=0
  const notice=text=>{msg=text;hintUntil=s.clock+3.1}
  function refresh(){
@@ -32,21 +35,43 @@ module.exports=function createLobby(c,s,ui,env){
  }
  function open(name,game=false){
    page=name;msg='';fromGame=game;tab=0
-   gunSlot=0
+   gunSlot=0;incomingGun=0;gunHistory=[];gunChange=null;linkMain=-1;newLoadout=false
    if(name==='routes'||name==='times')chapter=Math.floor((game?s.level:currentLevel())/5)
    s.harborMusic(page==='login'?null:!!page&&!fromGame)
    if(name==='login'){
      agree=false;submitting=false;token++;identity.clear()
    }else if(name){
      refresh()
-     if(name==='routes')standard=game&&s.challenge
+     if(name==='routes'){
+       standard=game&&s.challenge
+       routeAt=s.clock
+       loadoutSeen=!!(a.user&&+a.get('loadoutSeen-'+a.user))
+     }
    }
  }
  const panels={garage:0,times:3,routes:4}
  const boardPage=()=>panels[page]!=null?page:''
+ // 签收奖励和查看配装是两件事。选「稍后再说」不会清除选关页的提示。
+ function openLoadout(){
+   if(!arsenal.canSelect(s))return notice('通关第一章后解锁')
+   gunSlot=-1;incomingGun=0;gunHistory=[];gunChange=null;msg=''
+   if(!loadoutSeen&&a.user&&!s.previewRun)a.put('loadoutSeen-'+a.user,1)
+   loadoutSeen=true
+ }
+ // 新武器解锁后直接打开第二章的普通配装，仍按正式邮路保存、检查已有进度。
+ function equipNew(game){
+   open('routes',game)
+   chapter=1;standard=false;newLoadout=true
+   openLoadout()
+ }
  function back(){
    if(!page)return
-   if(gunSlot){gunSlot=0;msg='';return}
+   if(linkMain>=0){linkMain=-1;msg='';return}
+   if(gunSlot){
+     if(pickingGun())return cancelGuns()
+     if(newLoadout&&fromGame)return ui.lift(()=>open(''))
+     gunSlot=0;newLoadout=false;msg='';return
+   }
    if(page==='login'){identity.cancel();return}
    if(page==='home')return
    ui.lift(()=>{if(fromGame)page='';else open('home')})
@@ -107,9 +132,11 @@ module.exports=function createLobby(c,s,ui,env){
    if(id==='chooseRoutes')return open('routes')
    if(id==='garage'||id==='times'||id==='profile')open(id)
    if(page==='routes'){
-     if(id==='loadGuns'){
-       if(!arsenal.canSelect(s))return notice('进入 2-1 后可自选武器')
-       gunSlot=1;msg='';return
+     if(id==='loadGuns')return openLoadout()
+     if(newLoadout&&id==='armedGo'&&!pickingGun()){
+       if(fromGame)return ui.lift(()=>{open('');ui.nextChapter()},true)
+       if(ui.confirmRoute?.(5,go))return
+       return ui.lift(()=>go(5,false),true)
      }
      if(gunSlot)return equip(id)
      if(id==='ordinary'||id==='standard'){standard=id==='standard';msg=''}
@@ -124,6 +151,17 @@ module.exports=function createLobby(c,s,ui,env){
    }else if(page==='profile'){
      if(id==='suitStats'||id==='gunStats')tab=Number(id==='gunStats')
    }else if(page==='garage'){
+     const slots=shop.groups[0].slots
+     if(id==='weaponLinks'){linkMain=slots.indexOf(part);msg='';return}
+     if(linkMain>=0){
+       if(id==='linkPrev'||id==='linkNext')linkMain=(linkMain+slots.length+(id==='linkPrev'?-1:1))%slots.length
+       if(id==='linkSwap')linkMain=catalog.links(linkMain)[0].partner
+       if(id.startsWith('linkGun-')){
+         const k=+id.slice(8)
+         if(arsenal.unlocked(s,k)){part=slots[k];linkMain=-1}
+       }
+       return
+     }
      if(id.startsWith('group-')){group=+id.slice(6);part=shop.groups[group].slots[0];msg=''}
      if(id==='parts'||id==='sockets'){tab=Number(id==='sockets');msg=''}
      if(id.startsWith('part-')){part=+id.slice(5);msg=''}
@@ -256,12 +294,21 @@ module.exports=function createLobby(c,s,ui,env){
    primary('depart',y,started?'继续游戏':'开始游戏')
    const yy=end-59
    box(14,yy-31,362,78,22,gradient(yy-32,77,'#103d56','#07243e'),'#437694',1.2)
-   ;['改装室','藏品柜','图鉴','航程记录'].forEach((text,i)=>{
-     const x=63+i*88
-     if(i)line(x-44,yy-15,x-44,yy+32,'#27526c',1)
-     ui.icon(i,x,yy-5)
-     label(text,x,yy+27,14,white,true)
-     register(['garage','cabinet','library','times'][i],x-43,yy-31,86,78)
+   ;['改装室','藏品柜','靶场','图鉴','航程记录'].forEach((text,i)=>{
+     const x=51+i*72
+     if(i)line(x-36,yy-15,x-36,yy+32,'#27526c',1)
+     if(i===2){
+       const y=yy-5
+       ring(x,y,18,ink,'#032031',4)
+       for(const [r,col] of [[17,'#f9fff8'],[13,'#f76546'],[9,'#fff8d8'],[5,'#e74935']])ring(x,y,r,col)
+       line(x,y,x+17,y-17,ink,5);line(x,y,x+17,y-17,gold,2.5)
+       for(const j of [0,4]){
+         line(x+11+j,y-11-j,x+11+j,y-16-j,mint,3)
+         line(x+11+j,y-11-j,x+16+j,y-11-j,mint,3)
+       }
+     }else ui.icon(i<2?i:i-1,x,yy-5)
+     label(text,x,yy+27,13,i===2?gold:white,true)
+     register(['garage','cabinet','chamber','library','times'][i],x-35,yy-31,70,78)
    })
  }
  function panel(y,title,sub){
@@ -273,7 +320,12 @@ module.exports=function createLobby(c,s,ui,env){
      if(sub)label(sub,353,y+32,14,gold,true,'right')
      line(32,y+56,356,y+56,'#32647b')
    }
-   if(gunSlot)btn('harborBack',33,y+481,323,45,'完成配装 · 返回邮路',true)
+   if(linkMain>=0)btn('harborBack',33,y+481,323,45,'返回武器强化',true)
+   else if(gunSlot&&pickingGun())btn('cancelGuns',33,y+481,323,45,'取消更换')
+   else if(newLoadout){
+     btn('harborBack',32,y+481,119,45,fromGame?'返回结算':'返回选关',false,14)
+     btn('armedGo',161,y+481,197,45,'带这套去 2-1  ›',true,16)
+   }else if(gunSlot)btn('harborBack',33,y+481,323,45,'完成配装，返回选关  ›',true)
    else if(fromGame){
      btn('harborHome',33,y+481,153,45,'返回主界面')
      btn('harborBack',203,y+481,153,45,'返回',true)
@@ -281,51 +333,156 @@ module.exports=function createLobby(c,s,ui,env){
  }
  const btn=ui.plateButton
  const selectedGuns=()=>arsenal.loadout(s,chapter*5,standard,plan.picks[+standard])
- function equip(id){
-   if(id.startsWith('setSlot-')){gunSlot=Number(id.slice(8));msg='';return}
-   let picks=null
-   if(id.startsWith('setGun-')){
-     const gun=Number(id.slice(7))
-     if(!arsenal.unlocked(s,gun))return notice('进入普通航程 '+arsenal.source(gun)+' 解锁')
-     if(!arsenal.allowed(s,gun,chapter*5,standard))return notice('本章挑战不能携带后续章节的武器')
-     const guns=selectedGuns(),old=guns.indexOf(gun)
-     if(old>0)guns[old]=guns[gunSlot]
-     guns[gunSlot]=gun;picks=guns.slice(1)
-   }else if(id!=='resetGuns')return
+ const pickingGun=()=>gunSlot>0||incomingGun>0
+ function cancelGuns(){
+   gunSlot=-1;incomingGun=0;msg=''
+ }
+ function applyGuns(picks,text,slot=0,undo=false){
+   const before=plan.picks[+standard],guns=selectedGuns()
    const error=shop.select(s,chapter*5,standard,picks)
-   refresh();notice(error||(picks?'配装已保存，下次出发时生效':'已恢复随章节推荐'))
+   if(error)return notice(error)
+   if(undo)gunHistory.pop()
+   else{
+     gunHistory.push(before)
+     if(gunHistory.length>20)gunHistory.shift()
+   }
+   refresh();cancelGuns()
+   gunChange={at:s.clock,slot,text,before:guns}
+ }
+ function equip(id){
+   if(id==='cancelGuns')return cancelGuns()
+   if(id==='resetGuns'&&plan.picks[+standard])return applyGuns(null,'已恢复章节推荐')
+   if(id==='undoGuns'&&gunHistory.length)return applyGuns(gunHistory[gunHistory.length-1],'已撤销上次调整',0,true)
+   const guns=selectedGuns()
+   let slot=gunSlot,gun=incomingGun
+   if(id.startsWith('setSlot-')){
+     const i=Number(id.slice(8))
+     if(!Number.isInteger(i)||i<1||i>3)return
+     msg=''
+     if(slot===i)return cancelGuns()
+     if(slot>0){
+       // 另两张卡会显示“交换位置”，允许调整换枪快捷键的顺序。
+       ;[guns[slot],guns[i]]=[guns[i],guns[slot]]
+       return applyGuns(guns.slice(1),'已交换 '+(slot+1)+' 号和 '+(i+1)+' 号枪位',slot)
+     }
+     if(!gun){gunSlot=i;return}
+     slot=i
+   }else if(id.startsWith('setGun-')){
+     const k=Number(id.slice(7))
+     if(!Number.isInteger(k)||k<1||k>=s.weapons.length||guns.includes(k))return
+     if(!arsenal.unlocked(s,k))return notice(arsenal.lockHint(k))
+     if(!arsenal.allowed(s,k,chapter*5,standard))return notice('本章挑战不能携带后续章节的武器')
+     msg=''
+     if(gun===k)return cancelGuns()
+     if(slot<1){incomingGun=k;return}
+     gun=k
+   }else return
+   const old=guns[slot]
+   guns[slot]=gun
+   applyGuns(guns.slice(1),s.weapons[old]+'  →  '+s.weapons[gun],slot)
  }
  function padlock(x,y){
    ring(x,y-5,5,null,'#829ba7',2)
    box(x-8,y-5,16,13,3,'#829ba7');line(x,y,x,y+3,ink,2)
  }
+ const gunUse=['无限备弹','快速连射','直线贯穿','范围爆破','近身散射','停火蓄力','往返切割']
  function gunPanel(y){
-   const guns=selectedGuns(),mode=standard?'标准挑战':'普通航程'
-   panel(y,'武器配装','第'+(chapter+1)+'章  ·  '+mode)
-   label('铆钉枪固定携带，其他三把在航程中拾取',195,y+77,13,pale,true)
-   for(let i=1;i<=3;i++){
-     const x=31+(i-1)*111,v=y+96,on=gunSlot===i,k=guns[i]
-     box(x,v,106,84,12,on?'#185064':'#082a3d',on?gold:'#38687d',on?2:1)
-     label('枪位 '+(i+1),x+53,v+15,12,on?gold:pale,true)
-     equipment(weaponStats[k],x+53,v+41,42)
-     label(s.weapons[k],x+53,v+69,13,on?gold:white,true)
-     register('setSlot-'+i,x,v,106,84)
+   const guns=selectedGuns(),picking=pickingGun(),level=chapter*5
+   const bench=arsenal.weapons.map((_,k)=>k).filter(k=>!guns.includes(k))
+   const canSwap=bench.some(k=>arsenal.allowed(s,k,level,standard))
+   const selected=incomingGun||guns[gunSlot]
+   const age=gunChange?s.clock-gunChange.at:Infinity
+   const alert=msg&&s.clock<hintUntil,changed=!picking&&age<2.4
+   panel(y,'武器配装','第'+(chapter+1)+'章  ·  '+(standard?'标准挑战':'普通航程'))
+   equipment(weaponStats[0],50,y+78,33)
+   label('铆钉枪固定携带',74,y+78,13,gold,true,'left')
+   line(178,y+70,178,y+86,'#37677b',1)
+   label('选好的副枪在关内拾取',192,y+78,13,white,true,'left')
+   function heading(v,title,hint,focus){
+     const color=focus?gold:mint
+     box(32,v-7,4,14,2,color)
+     label(title,43,v,15,white,true,'left')
+     label(hint,356,v,13,focus?gold:pale,true,'right')
    }
-   const alert=msg&&s.clock<hintUntil
-   label(alert?msg:'点上方枪位，再点下方武器替换或交换',195,y+201,13,alert?gold:mint,true)
-   for(let k=1;k<=6;k++){
-     const x=31+((k-1)%2)*169,v=y+220+Math.floor((k-1)/2)*55
-     const slot=guns.indexOf(k),ok=arsenal.allowed(s,k,chapter*5,standard)
-     const sub=!arsenal.unlocked(s,k)?'进入 '+arsenal.source(k)+' 解锁':!ok?'本章挑战禁用':slot>0?'枪位 '+(slot+1):'可装备'
-     box(x,v,159,49,10,ok?'#123a4f':'#142d3c',ok&&slot===gunSlot?gold:ok?'#38687d':'#2f4651',1)
-     if(ok)equipment(weaponStats[k],x+25,v+24,39)
-     else padlock(x+25,v+24)
-     label(s.weapons[k],x+48,v+16,13.5,ok?s.colors[k]:'#8ba2af',true,'left')
-     label(sub,x+48,v+34,12,ok?white:'#94aab6',false,'left')
-     register('setGun-'+k,x,v,159,49)
+   function card(k,i,top){
+     const x=32+112*i,v=y+(top?126:277),center=x+51,slot=i+1
+     const ok=arsenal.allowed(s,k,level,standard)
+     const active=k===selected,ready=ok&&(top?incomingGun>0:gunSlot>0)
+     const added=top&&changed&&k!==gunChange.before[slot]
+     const rim=active?gold:ready||added?mint:!ok?'#304f63':top?'#4aa99f':'#366077'
+     const fill=active?'#614328':top?'#10505e':'#0b3047'
+     box(x,v+2,102,112,13,'#041b2b')
+     box(x,v,102,112,13,ok?gradient?.(v,112,fill,active?'#322f2e':'#092438')||fill:'#102939',rim,active||added?2:1.2)
+     if(top){
+       box(x+5,v+5,19,19,7,active?gold:'#082a3a')
+       label(slot+1,x+14.5,v+15,12,active?ink:mint,true)
+       if(added){
+         ring(x+88,v+14,8,mint)
+         line(x+84,v+14,x+87,v+17,ink,2)
+         line(x+87,v+17,x+92,v+11,ink,2)
+       }
+     }
+     if(ok){
+       const pop=added&&age<.36?Math.sin(age/.36*Math.PI):0
+       equipment(weaponStats[k],center,v+26-2*pop,51+7*pop)
+     }else padlock(center,v+26)
+     label(s.weapons[k],center,v+53,13.5,ok?white:'#8097a4',true)
+     label(ok?gunUse[k]:'本章挑战禁用',center,v+72,12,ok?s.colors[k]:'#8fa6b5',true)
+     const swap=top&&gunSlot>0&&!active
+     const hint=!ok?'不可用':active?'已选 · 取消':ready?top?'换下':'换上':swap?'交换位置':
+       top?canSwap?'更换':'调换位置':'选用'
+     const bg=active?gold:ready?mint:swap?'#213e52':top?'#175869':ok?'#163c54':'#182f40'
+     box(x+9,v+83,84,23,7,bg)
+     label(hint,center,v+95,12.5,!ok?'#778f9c':active||ready?ink:top&&!swap?mint:pale,true)
+     register(top?'setSlot-'+slot:'setGun-'+k,x,v,102,112)
    }
-   label(standard?'标准挑战仅限本章及之前的武器，统一基础属性':'普通航程可跨章使用已解锁武器，保留改装',195,y+403,12,pale)
-   btn('resetGuns',32,y+424,326,42,plan.picks[+standard]?'恢复章节推荐':'当前使用章节推荐')
+   const picked=gunSlot>0
+   const hint=incomingGun?'点一把要换下的副枪':picked?(canSwap?'已选 '+s.weapons[selected]:'点另一把交换位置'):
+     changed?'已保存  ·  下次出发生效':canSwap?'点一把要换下的副枪':'可调整枪位顺序'
+   heading(y+108,'已选副枪',hint,incomingGun||changed||!canSwap&&picked)
+   const sub=picked&&canSwap?'点一把换上，替换'+s.weapons[selected]:incomingGun?'已选 '+s.weapons[selected]:
+     changed?gunChange.text:!canSwap?'本章挑战仅可用第一章武器':'点一把要换上的武器'
+   heading(y+258,'备选武器',sub,picked&&canSwap||changed)
+   guns.slice(1).forEach((k,i)=>card(k,i,true))
+   bench.forEach((k,i)=>card(k,i,false))
+   // 只为本次操作的武器展示联动，避免把尚未解锁的组合误认为开局就能触发。
+   const focus=selected||guns[gunChange?.slot||1]
+   const partners=catalog.links(focus).map(o=>o.partnerName).join('、')
+   const links=s.weapons[focus]+'搭档 · '+partners+'　双方改装 Lv.'+catalog.linkLevel
+   const caption=standard?'挑战统一使用基础属性，不触发武器联动':
+     selected||changed?links:'上下各点一把即可替换，换好自动保存'
+   label(alert?msg:caption,195,y+409,12.5,alert?gold:standard?pale:mint,true)
+   if(picking){
+     const hint=standard?'再次点已选武器可取消':
+       '局内这把枪 '+catalog.mainStars+' 星、搭档 '+catalog.partnerStars+' 星后，有机会抽到联动'
+     label(hint,195,y+447,13,pale,true)
+     return
+   }
+   const custom=!!plan.picks[+standard],undo=!!gunHistory.length
+   btn(custom?'resetGuns':null,32,y+430,158,40,custom?'恢复章节推荐':'已用章节推荐',false,14)
+   btn(undo?'undoGuns':null,200,y+430,158,40,'撤销上一步',false,14)
+ }
+ function loadoutButton(y){
+   const locked=!arsenal.canSelect(s),fresh=!locked&&!loadoutSeen
+   const edge=locked?'#345469':fresh?gold:'#59dcca'
+   box(32,y+2,326,39,12,'#031a2c')
+   box(32,y,326,39,12,locked?'#0b293c':fresh?'#25445a':'#124958',edge,fresh?1.8:1.2)
+   label('武器配装',82,y+20,15,locked?'#99b7c7':white,true,'left')
+   if(locked){
+     padlock(56,y+20)
+     label('通关第一章后解锁',337,y+20,13,'#a2bfd1',true,'right')
+     return
+   }
+   const elapsed=s.clock-routeAt
+   equipment(weaponStats[selectedGuns()[1]],56,y+20,34)
+   if(fresh)ui.newStamp?.(193,y+20,elapsed-.28,.83)
+   else label(plan.picks[+standard]?'自选':'章节推荐',189,y+20,12.5,mint,true)
+   box(237,y+5,115,29,9,fresh?gold:mint)
+   label('更换武器',288,y+20,14,ink,true)
+   const arrow=328+(fresh?2*Math.sin(elapsed*5):0)
+   line(arrow,y+15,arrow+5,y+20,ink,2)
+   line(arrow+5,y+20,arrow,y+25,ink,2)
+   register('loadGuns',32,y,326,39)
  }
  function routes(y){
    if(gunSlot)return gunPanel(y)
@@ -333,12 +490,13 @@ module.exports=function createLobby(c,s,ui,env){
    btn('ordinary',32,y+69,157,42,'普通航程',!standard)
    btn('standard',201,y+69,157,42,'标准挑战',standard)
    const caption=standard?'统一装备与补给，全程计时，不可复活或续战':'使用当前改装和插件，送达后解锁本关挑战'
-   label(caption,195,y+132,13,standard?gold:mint,true)
+   const alert=msg&&s.clock<hintUntil
+   label(alert?msg:caption,195,y+130,13,alert||standard?gold:mint,true)
    s.routes.forEach((r,i)=>{
      if(Math.floor(i/5)!==chapter)return
      const unlocked=i<=s.unlocked&&(!standard||shop.cleared(s,i))
      const ms=standard?logs[i]?.bestChallengeMs:s.bests[i]*1000
-     const pos=y+151+(i%5)*59,focusRow=unlocked&&!standard&&i===focus
+     const pos=y+149+(i%5)*57,focusRow=unlocked&&!standard&&i===focus
      box(31,pos,328,53,13,focusRow?'#185563':unlocked?'#10394e':'#092639',focusRow?gold:unlocked?'#46869b':'#23465a',focusRow?1.6:1)
      const color=unlocked?white:'#86a5b7'
      if(unlocked){
@@ -358,9 +516,7 @@ module.exports=function createLobby(c,s,ui,env){
      }else label(r.chapter.id+'-'+r.number,327,pos+26,14,'#769ab0',true,'right')
      register('route-'+i,31,pos,328,53)
    })
-   if(msg&&s.clock<hintUntil)label(msg,195,y+459,13,gold,true)
-   else if(!arsenal.canSelect(s))label('进入 2-1 后可自选武器',195,y+459,13,pale,true)
-   else btn('loadGuns',32,y+442,326,34,'武器配装  ·  '+(plan.picks[+standard]?'自选':'章节推荐')+'   ›',false,14)
+   loadoutButton(y+436)
  }
  function records(y){
    panel(y,chapter?'第二章记录':'第一章记录',()=>btn('chapterSwitch',244,y+14,110,37,chapter?'‹  第一章':'第二章  ›'))
@@ -432,7 +588,6 @@ module.exports=function createLobby(c,s,ui,env){
    if(k>=0)return val(weaponDamage({[p.key]:factor},k))+' 点'
    if(p.key==='combo')return val(factor)+' 秒'
    if(p.key==='tank')return val(100*factor)+' 点'
-   if(p.key==='reload')return val(reloadTime*factor)+' 秒'
    if(p.key==='speed')return val(swimSpeed(0)*factor/10)+' 米/秒'
    return percent((p.key==='armor'?-1:1)*n*p.step)
  }
@@ -440,7 +595,65 @@ module.exports=function createLobby(c,s,ui,env){
    const d=(w+3)/5
    for(let j=0;j<5;j++)box(x+j*d,y,d-3,5,2.5,n>j?gold:'#031d30')
  }
+ // 改装只解锁进阶候选，开局后的携带与星级由抽卡逻辑判定。
+ function linkLevels(){
+   return shop.groups[0].slots.map(i=>available<0?0:plan.levels[i])
+ }
+ function weaponLinks(y){
+   const id=linkMain,levels=linkLevels(),entries=catalog.links(id)
+   const {linkLevel,mainStars,partnerStars,unlocked}=catalog
+   const known=k=>arsenal.unlocked(s,k),gap=k=>linkLevel-levels[k]
+   const count=entries.filter(e=>unlocked(levels,id,e.partner)).length
+   panel(y,'武器联动','改装解锁  '+count+' / '+entries.length)
+   btn('linkPrev',31,y+66,42,54,'‹',false,27)
+   btn('linkNext',317,y+66,42,54,'›',false,27)
+   box(81,y+66,228,54,11,'#124358','#448092',1.2)
+   if(known(id))equipment(weaponStats[id],106,y+93,42)
+   else padlock(106,y+93)
+   label('主枪  ·  '+s.weapons[id],132,y+82,14,known(id)?gold:pale,true,'left')
+   const main=!known(id)?arsenal.lockHint(id):'Lv.'+levels[id]+(gap(id)>0?'   还差 '+gap(id)+' 级':'   已达标')
+   label(main,132,y+103,12.5,gap(id)>0?pale:mint,true,'left')
+   if(known(id)){
+     label('强化 ›',298,y+93,12,mint,true,'right')
+     register('linkGun-'+id,81,y+66,228,54)
+   }
+   label(available<0?'正在核对津贴，暂用基础装备':'两把武器都强化至 Lv.'+linkLevel+'，普通航程同时携带',195,y+138,13,available<0?gold:white,true)
+   label('搭档达到 '+partnerStars+' 星，主枪升 '+mainStars+' 或 9 星时有机会抽到',195,y+158,13,pale)
+   function describe(v,{lead,detail}){
+     label(lead,48,v,Math.min(15,15*294/measure(lead,15)),white,true,'left')
+     label(detail,48,v+24,Math.min(13.5,13.5*294/measure(detail,13.5)),pale,false,'left')
+   }
+   const solo=entries.length===1
+   entries.forEach((entry,j)=>{
+     const {partner:k,name}=entry,v=y+174+j*136,ready=unlocked(levels,id,k)
+     const tint=known(k)?s.colors[k]:'#8ba2af'
+     box(31,v,328,solo?262:126,14,ready?'#0c414d':'#0b3147',ready?'#48bcae':'#38687d',1.2)
+     ring(62,v+31,21,'#042239',tint,1.2)
+     if(known(k))equipment(weaponStats[k],62,v+31,36)
+     else padlock(62,v+31)
+     label(name,94,v+19,16,gold,true,'left')
+     label('搭档 · '+s.weapons[k]+(known(k)?'   Lv.'+levels[k]:''),94,v+42,13,tint,true,'left')
+     const state=!known(k)?arsenal.lockHint(k):(ready?'已解锁':gap(k)>0?'还差 '+gap(k)+' 级':'搭档达标')+'  ›'
+     box(247,v+14,101,34,10,ready?'#135a5c':'#072538')
+     label(state,297.5,v+31,12.5,ready?mint:known(k)?gold:pale,true)
+     line(46,v+61,344,v+61,ready?'#32837d':'#285268')
+     describe(v+82,entry)
+     if(known(k))register('linkGun-'+k,31,v,328,126)
+     // 只有一位搭档时，直接对照反向进阶。交互只切换预览的主枪。
+     if(solo){
+       const reverse=catalog.links(k).find(o=>o.partner===id)
+       box(39,v+126,312,128,10,'#062538')
+       label('以'+s.weapons[k]+'为主枪',48,v+152,14,mint,true,'left')
+       label('切换主枪  ›',337,v+152,13,mint,true,'right')
+       line(48,v+174,342,v+174,'#285268')
+       describe(v+197,reverse)
+       register('linkSwap',39,v+126,312,128)
+     }
+   })
+   label('联动只强化主枪，不消耗搭档弹药',195,y+458,13,pale)
+ }
  function garage(y){
+   if(linkMain>=0)return weaponLinks(y)
    panel(y,'邮局改装室','可用津贴   '+Math.max(0,available))
    btn('parts',32,y+68,157,41,'装备强化',!tab)
    btn('sockets',201,y+68,157,41,'插件解锁  '+found.filter(Boolean).length+' / '+shop.plugins.length,!!tab)
@@ -493,7 +706,7 @@ module.exports=function createLobby(c,s,ui,env){
        box(x,p,159,h-5,10,'#142d3c','#2f4651')
        padlock(x+22,p+18)
        label(name,x+42,p+11,12.5,'#8ba2af',true,'left')
-       label('进入 '+arsenal.source(j)+' 解锁',x+42,p+26,11,'#94aab6',false,'left')
+       label(arsenal.lockHint(j),x+42,p+26,11,'#94aab6',false,'left')
        return
      }
      box(x,p,159,h-6,12,on?'#185064':'#092b40',on?gold:'#38687d',on?1.8:1)
@@ -515,6 +728,12 @@ module.exports=function createLobby(c,s,ui,env){
      }
      register('part-'+i,x,p,159,h-6)
    })
+   if(!group){
+     const levels=linkLevels(),id=slots.indexOf(part)
+     const partners=catalog.links(id)
+     const count=partners.filter(o=>catalog.unlocked(levels,id,o.partner)).length
+     btn('weaponLinks',200,y+157+3*h,159,h-6,'武器联动   '+count+' / '+partners.length+'   ›',false,13)
+   }
    const item=shop.parts[part],n=plan.levels[part],price=shop.prices[n]
    const what=['单发伤害','储氧量','耗氧变化','暴伤加成','连击间隔','换弹时间','拾取加成','补氧加成','单发伤害','贯穿伤害','中心伤害','基础游速','防御减伤','单颗伤害','连射伤害','去程伤害'][part]
    label(item.tip,195,y+338,13,white,true)
@@ -562,7 +781,7 @@ module.exports=function createLobby(c,s,ui,env){
        box(31,v-10.5,328,21,6,'#092c41','#285268')
        if(!arsenal.unlocked(s,k)){
          padlock(55,v);label(s.weapons[k],76,v,12.5,'#8ba2af',true,'left')
-         label('进入 '+arsenal.source(k)+' 解锁',345,v,12,'#94aab6',false,'right');return
+         label(arsenal.lockHint(k),345,v,12,'#94aab6',false,'right');return
        }
        equipment(shop.parts[i].key,55,v,25)
        label(s.weapons[k],76,v,12.5,white,true,'left')
@@ -576,7 +795,7 @@ module.exports=function createLobby(c,s,ui,env){
        equipment(p.key,x+20,v,32)
        label(p.name+'  Lv.'+plan.levels[i],x+40,v-7,12,white,true,'left')
        const f=loadout[p.key]
-       const stat=['暴伤加成 '+percent((f-1)*100),'连击 '+val(f)+' 秒','换弹 '+val(reloadTime*f)+' 秒','拾取范围 '+percent((f-1)*100)][j]
+       const stat=['暴伤加成 '+percent((f-1)*100),'连击 '+val(f)+' 秒','换弹耗时 '+percent((f-1)*100),'拾取范围 '+percent((f-1)*100)][j]
        label(stat,x+40,v+10,12,mint,true,'left')
      })
    }
@@ -609,6 +828,6 @@ module.exports=function createLobby(c,s,ui,env){
    const y=top+(end-top-544)/2
    if(page==='profile')personal(y)
  }
- return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,act,open,back,refresh,start,active:()=>!!page,page:()=>page,
+ return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,act,open,equipNew,back,refresh,start,active:()=>!!page,page:()=>page,
    cancel:()=>{if(submitting&&!a.busy)identity.cancel()}}
 }

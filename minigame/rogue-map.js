@@ -1,7 +1,9 @@
 'use strict'
 // 每条航线的几何与补给使用独立的随机序列，不消耗战斗或升星抽取序列。
 const ch=require('./channels')
-const {reshape}=require('./studio-map')
+const config=require('./studio-data')
+const {reshape,prepareRandom}=require('./studio-map')
+const {enemies}=require('./studio-stats')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -145,8 +147,14 @@ function first(s,rng){
    path.push([p[0]+x,p[1]+y,108+Math.floor(rng()*17)])
  }
  const m={path,cuts:[],branches:[],halls:[[1,136],[2,138],[3,133],[4,130]]}
+ const custom=s.walls.filter(w=>w.placedWall)
  s.walls=[]
  const sea=s.sea=ch.chart(s,m)
+ for(const w of custom){
+   const center=sea.at(s.startY-w.y-w.h/2,clamp(w.x+w.w/2-195,-72,72))
+   w.x=center.x-w.w/2;w.y=center.y-w.h/2
+   s.walls.push(w)
+ }
  s.home=ch.cabin(sea.start.x,sea.start.y,sea.main[0].angle)
  s.goal=ch.cabin(sea.end.x,sea.end.y,sea.main[4].angle+Math.PI)
  const axis=sea.main[1]
@@ -157,7 +165,7 @@ function first(s,rng){
      s.walls.push({x:p.x-22,y:p.y-22,w:44,h:44,k:'pipe'})
    }
  }
- for(const obj of new Set([...s.items,...s.enemies,...s.relics])){
+ for(const obj of new Set([...s.items,...s.enemies,...s.relics,...s.barrels])){
    const u=s.startY-obj.y
    const pt=sea.at(u,clamp(obj.x-195,-67,67))
    Object.assign(obj,pt)
@@ -185,12 +193,13 @@ function arm(s,guns){
  const deck=[]
  for(const o of guns.sort((a,b)=>distance(a)-distance(b))){
    if(!deck.length)deck.push(...slots)
-   o.gun=deck.splice(draw(deck),1)[0]
+   if(o.fixedGun){const i=deck.indexOf(o.gun);if(i>=0)deck.splice(i,1)}
+   else o.gun=deck.splice(draw(deck),1)[0]
  }
  const ids=slots.map(i=>s.guns[i])
  // 狭道中保持步枪和声爆炮的回避限制，至少有一把可用副武器。
  const narrow=ids.filter(id=>id!==1&&id!==3)
- for(const e of s.enemies)if(e.gun!=null){
+ for(const e of s.enemies)if(e.gun!=null&&!e.fixedGun){
    const pick=s.sea.locate(e).edge.r<96?narrow:ids
    e.gun=pick[draw(pick)]
  }
@@ -203,12 +212,12 @@ function supply(s,rng){
  arm(s,s.items.filter(o=>o.kind==='gun'&&!protects(o)))
  // 保留隐藏箱和已收集藏品替代品的落点，独立抽枪，避免改变正常箱子与持枪守卫。
  const bonus=stream(s.rogue.seed+1193,s.level)
- for(const o of s.items)if(o.kind==='gun'&&protects(o))o.gun=1+Math.floor(bonus()*3)
- for(const o of s.items.filter(protects))placed.push(o)
+ for(const o of s.items)if(o.kind==='gun'&&protects(o)&&!o.fixedGun)o.gun=1+Math.floor(bonus()*3)
+ for(const o of s.items.filter(o=>protects(o)||o.spread===0))placed.push(o)
  for(const o of s.items){
-   if(protects(o))continue
+   if(protects(o)||o.spread===0)continue
    const {edge,u}=sea.locate(o)
-   const amount=o.kind==='tank'?93:155
+   const amount=o.spread??(o.kind==='tank'?93:155)
    for(let n=0;n<22;n++){
      const at=clamp(u+(2*rng()-1)*amount,36,edge.len-36)
      const p=ch.pos(edge,at,(rng()-.5)*(o.kind==='tank'?36:60))
@@ -225,6 +234,7 @@ function supply(s,rng){
  }
 }
 function build(s){
+ prepareRandom(s,ch)
  const seed=s.rogue.seed,rng=stream(seed,s.level)
  if(s.level===0)first(s,rng)
  else{
@@ -253,6 +263,90 @@ function build(s){
    }
  }
  arrange(s)
+ paceOxygen(s)
+ flank(s)
+}
+// 调整主路的满氧瓶，不动清场奖励、支路、捷径、手工瓶或原来的随机数序列。
+function paceOxygen(s){
+ const {level,sea}=s
+ if(config.maps?.[level]?.balance?.oxygen===false)return
+ // 第一章低星时，第二关的首瓶原本要清完整波，第三、四关第一个补给点也偏远。
+ const first=[0,1450,1550,1250][level]
+ if(first){
+   // 逆流推进器在地图建好后才出现。即使已经领过，也预留相同的位置。
+   const plugin=level===2&&(sea.designAt||sea.at)(sea.data.pumps[0]-314)
+   for(let n=0;n<=12;n++){
+     const p=sea.at(first+(n%2?1:-1)*Math.ceil(n/2)*36)
+     if(plugin&&dist(p,plugin)<75)continue
+     if(!clear(s,p,16)||s.items.some(o=>dist(o,p)<70)||s.barrels.some(o=>dist(o,p)<90)||
+       s.pumps.some(o=>dist(o,p)<75)||s.enemies.some(o=>dist(o,p)<o.r+26))continue
+     s.items.push({kind:'tank',group:-1,x:p.x,y:p.y})
+     break
+   }
+ }
+ if(level<7)return
+ // 海沟后半段留出一场交火的间隔。仅在下一个满氧点仍够近时撤掉中间的一瓶。
+ // 门前补给与首领一起稍后生成。最后一段有门前瓶时不在相邻位置重复摆放。
+ const tanks=[]
+ for(const o of s.items){
+   if(o.kind!=='tank'||o.hidden||o.gateSupply||o.extra||o.inCut||o.trigger||s.relics.some(q=>q.gone&&dist(q,o)<.05))continue
+   const {d,edge}=sea.locate(o)
+   if(edge.kind==='main')tanks.push({o,d})
+ }
+ tanks.sort((a,b)=>a.d-b.d)
+ const end=sea.length-(level===8?0:612),remove=new Set()
+ let last=0
+ for(let i=0;i<tanks.length;i++){
+   const {o,d}=tanks[i],next=tanks[i+1]?.d??end
+   if(!o.placedTank&&(end-d<310||i>0&&next-last<=2150&&d-last<1450))remove.add(o)
+   else last=d
+ }
+ s.items=s.items.filter(o=>!remove.has(o))
+}
+// 各关理论上限 2 / 5 / 10 / 16 / 21 级，最多加 0 / 0 / 1 / 2 / 3 处侧翼。
+// 只看关卡和种子，不根据玩家抽到的枪和实际等级加压。每关可单独关闭补位。
+function flank(s){
+ const {sea,level,rogue}=s
+ let groups=Math.floor((rogue.cap-1)/6)
+ // 1-4 船坞的原有守卫对低射速单体武器已经有足够压力。
+ if(!groups||level===3||config.maps?.[level]?.balance?.flank===false)return
+ const main=s.enemies.map(e=>({e,...sea.locate(e)})).filter(a=>a.edge.kind==='main')
+ const density=main.length*1000/sea.length
+ if(density>=8)return // 收短后的 1-5 主路本就密集。
+ const type=level<5?0:5,{r,hp}=enemies[type],size=density>=5.5?1:2
+ const rng=stream(rogue.seed+2107,level),used=[]
+ const boss=[2,4,7,9].includes(level)
+ const end=sea.length-(boss?990:430)
+ const candidates=main.filter(({e,edge,d})=>e.type===type&&e.gun==null&&edge.r>=104&&d>=sea.length*.20&&d<=end)
+ let nextId=1+s.enemies.reduce((m,e)=>Math.max(m,e.id),-1)
+ while(candidates.length&&groups){
+   const {e,edge,u,d}=candidates.splice(Math.floor(rng()*candidates.length),1)[0]
+   if(used.some(v=>Math.abs(d-v)<1160))continue
+   const nearby=s.enemies.filter(a=>dist(a,e)<165)
+   if(nearby.length>4)continue
+   // 靠着原有近战小兵结队。只占同一侧，另一侧要能容纳整名投递员通过。
+   const off=(e.y-edge.a.y)*edge.ux-(e.x-edge.a.x)*edge.uy
+   const side=off<0?-1:1
+   let added=0
+   for(const [delta,width] of [[38,45],[-34,64],[0,76],[64,68],[-64,42]]){
+     const along=u+delta
+     if(along<100||along>edge.len-100)continue
+     const p=ch.pos(edge,along,side*width)
+     if(!clear(s,p,r+6)||sea.locate(p).edge!==edge||dist(s.home,p)<300||dist(s.goal,p)<(boss?690:300)||
+        s.items.some(t=>dist(p,t)<62)||s.pumps.some(t=>dist(p,t)<105)||
+        s.barrels.some(t=>dist(p,t)<88)||sea.zones?.some(t=>dist(p,t)<150)||
+        s.enemies.some(t=>dist(p,t)<r+t.r+9)||s.enemies.filter(t=>dist(p,t)<165).length>=5)continue
+     if([-84,-42,0,42,84].some(v=>{
+       const q=ch.pos(edge,along+v,-side*(edge.r-26))
+       return !clear(s,q,22)||s.enemies.some(t=>dist(q,t)<t.r+24)
+     }))continue
+     // 不持枪，不绑定清场锁或额外武器掉落。原守卫的编号和巡逻相位保持不变。
+     s.enemies.push({...p,ox:p.x,oy:p.y,id:nextId++,type,hp,max:hp,r,angle:edge.angle+Math.PI,
+       group:-1,flank:true,state:'patrol',phase:0,wait:0,freeze:0,flash:0})
+     if(++added>=size||nearby.length+added>=5)break
+   }
+   if(added){groups--;used.push(d)}
+ }
 }
 // 岔路转角会把原先隔开的两个出生点投到一起。保留兵种、编队及落点所属边，
 // 沿同一条边找最近的可用位置，使蠕虫和它看守的缆绳仍处在同一段。

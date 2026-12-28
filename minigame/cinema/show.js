@@ -5,12 +5,23 @@ const film=require('./player'),files=require('./files'),makeAudio=require('./sou
 module.exports=function createCinema(s,env,c,{label,box,register,clear}){
  const audio=makeAudio(s,env)
  let images={},job=null,run=null
+ // 藏品柜和好友卡可先于尾声打开。共用这一份解码结果，未访问时不占用额外内存。
+ let loadingShot=false
+ function shot5(){
+   if(!env.image)return null
+   if(images.shot5===undefined&&!loadingShot){
+     loadingShot=true
+     env.image(files.shot5,img=>{loadingShot=false;images.shot5=img||null})
+   }
+   return images.shot5
+ }
  function warm(clip){
    if(job===clip)return
    job=clip
    const keys=film.assets[clip]
    for(const id of Object.keys(images))if(!keys.includes(id))delete images[id]
    for(const id of keys)if(!images[id]){
+     if(id==='shot5'){shot5();continue}
      env.image(files[id],img=>{if(img&&film.assets[job]?.includes(id))images[id]=img})
    }
  }
@@ -104,7 +115,7 @@ module.exports=function createCinema(s,env,c,{label,box,register,clear}){
    c.restore()
    return true
  }
- return {prepare,step,act,draw,stop,pause:audio.pause,ready,
+ return {prepare,step,act,draw,stop,pause:audio.pause,ready,shot5,
    canEnd:()=>!!env.image&&!env.finalePreview&&!s.challenge&&(s.level===4||s.level===9),
    end(at){
      const clip=s.level===4?'home':'ending'

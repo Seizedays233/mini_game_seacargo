@@ -1,4 +1,6 @@
+import {createLab} from './lab.js'
 import {icon} from './icons.js'
+import {createMapTools} from './map-tools.js'
 import {chart} from './chart.js'
 const $=id=>document.getElementById(id), $all=sel=>[...document.querySelectorAll(sel)]
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -7,16 +9,18 @@ const clone=structuredClone,encode=x=>JSON.stringify(x),equal=(x,y)=>encode(x)==
 const opt=(n,text,v)=>'<option value="'+esc(n)+'" '+(n===v?'selected':'')+'>'+esc(text)+'</option>'
 const art=n=>'/art/'+n+'.png',img=(file,alt='')=>'<img draggable="false" src="'+file+'" alt="'+esc(alt)+'">'
 const nums=n=>Math.round(n*10)/10,stageName=i=>Math.floor(i/5)+1+'-'+(i%5+1),isNode=o=>o&&['main','spur','cut'].includes(o.kind)
-const kindName={enemy:'敌人',wall:'墙体',tank:'氧气瓶',gun:'武器箱',relic:'藏品',net:'拦网',pump:'风扇',barrel:'炸药桶',main:'主路节点',spur:'支路节点',cut:'捷径节点',vents:'热泉',currents:'横流',cables:'绷索'}
+const kindName={zone:'布防区',enemy:'敌人',wall:'墙体',tank:'氧气瓶',gun:'武器箱',relic:'藏品',net:'拦网',pump:'风扇',barrel:'炸药桶',main:'主路节点',spur:'支路节点',cut:'捷径节点',vents:'热泉',currents:'横流',cables:'绷索'}
 const tabs={'地图':'map','台词':'chat','图鉴':'book','武器':'gun','敌人':'enemy','装备':'armor'}
 const ui={tab:'地图',level:1,id:'e14',tool:'select',snap:false,palette:'敌人',entity:{台词:'万响',图鉴:'万响'},filter:'',collapsed:new Set()}
 const undo=[],redo=[]
 let pendingMap=Promise.resolve()
 let state,draft,layout,put=null,saving=Promise.resolve(),delay,toastTimer,dirty=false,saveError='',request=0,stamp=0,editKey='',busy=false
 const fieldValue=(f,d=draft)=>d[f.area]?.[f.key]??f.value
-const currentObject=()=>layout?.objects.concat(layout.nodes).find(o=>o.id===ui.id)
+const currentObject=()=>layout?.objects.concat(layout.nodes,layout.areas||[]).find(o=>o.id===ui.id)
 const inputs=()=>state.fields.filter(f=>f.group===ui.tab&&f.entity===ui.entity[ui.tab])
-const mapImage=o=>art(o.kind==='enemy'?'enemy'+o.type:o.kind==='gun'?'weapon'+(layout.guns[o.gun]??1):o.kind)
+// 游戏里的藏品编号每关从 0 重新计算。地图和图鉴都按同一枚 badge 取图。
+const relicField=o=>state.fields.find(f=>f.icon==='relic'&&f.level===layout.level&&f.entity===o.name)
+const mapImage=o=>o.kind==='relic'?avatar(relicField(o)):art(o.kind==='enemy'?'enemy'+o.type:o.kind==='gun'?'weapon'+(layout.guns[o.gun]??1):o.kind)
 function avatar(f){
  if(!f)return '/diver.jpg'
  const n=f.typeId
@@ -26,9 +30,15 @@ function avatar(f){
  }
  if(f.icon==='scene'&&[2,4,7,9].includes(f.level))return art('boss'+f.level)
  if(['weapon','enemy','boss','equipment'].includes(f.icon)&&Number.isInteger(n))return art(f.icon+n)
- if(f.icon==='relic')return art('relic')
- if(f.icon==='item')return art(n===3?'barrel':'tank')
+ if(f.icon==='relic')return art('relic'+f.badge.toLowerCase())
+ if(f.icon==='item')return art(['tank','bubble','dropbubble','barrel'][n]??'tank')
  return '/diver.jpg'
+}
+function picture(src,name,relic,info=''){
+ const image=img(src,name)
+ if(!relic)return '<div class="picture">'+image+info+'</div>'
+ return '<div class="picture relicPicture"><button data-act="viewRelic" title="放大查看" aria-label="放大查看'+esc(name)+'">'+
+   image+'<span>'+icon('search',14)+'放大</span></button>'+info+'</div>'
 }
 function toast(message,bad=false){
  const el=$('toast');el.textContent=message;el.hidden=false;el.classList.toggle('bad',bad)
@@ -41,31 +51,40 @@ async function api(op,body={}){
  return value
 }
 const diff=(a,b)=>[...new Set([...Object.keys(a||{}),...Object.keys(b||{})])].filter(k=>!equal(a?.[k],b?.[k]))
+const lab=createLab({$,esc,btn,icon,ui,inputs,api,edit,clone,clean,showDialog,close,toast,fail,render,
+ getState:()=>state,getDraft:()=>draft})
 function changes(a,b){
  const list=[]
  for(const i of diff(a.maps,b.maps)){
-   for(const kind of ['nodes','objects'])for(const key of diff(a.maps?.[i]?.[kind],b.maps?.[i]?.[kind])){
+   for(const k of diff(a.maps?.[i]?.balance,b.maps?.[i]?.balance)){
+     const flag=d=>d.maps?.[i]?.balance?.[k]===false?'关闭':'随关卡自动调节'
+     list.push([stageName(+i)+' · '+(k==='flank'?'侧翼增援':'主路补氧'),flag(b),flag(a)])
+   }
+   for(const kind of ['nodes','objects','zones'])for(const key of diff(a.maps?.[i]?.[kind],b.maps?.[i]?.[kind])){
      const val=a.maps?.[i]?.[kind]?.[key],old=b.maps?.[i]?.[kind]?.[key]
      const show=v=>v===null?'已删除':v===undefined?'原始布置':Object.entries(v).map(([k,n])=>
-       ({kind:kindName[n],trigger:'击败 '+n+' 后出现',type:state.units[n]?.[0],gun:n<0?'不持枪':state.weapons[(+i<5?[0,1,2,3]:[0,4,5,6])[n]],x:'X '+n,y:'Y '+n,r:'半宽 '+n,w:'宽 '+n,h:'高 '+n})[k]||n).join(' · ')
-     list.push([stageName(+i)+' '+state.stages[i].name+' · '+(kind==='nodes'?'节点 ':'物件 ')+key,show(old),show(val)])
+       ({chance:'出现 '+n+'%',spread:'沿路浮动 ±'+n,fixedGun:n?'固定枪位':'随机枪位',schoolSize:'每群 '+n+' 条',
+         entries:k==='entries'?n.map(r=>(r.kind==='enemy'?state.units[r.type][0]:kindName[r.kind])+' × '+r.min+'–'+r.max+
+          (r.type===5?' 群（每群 '+(r.schoolSize||'5–8')+' 条）':'')+(r.armed?' 持枪 '+r.armed+'%':'')+(r.gun?' 枪位 '+r.gun:'')).join('、'):'',
+         kind:kindName[n],trigger:'击败 '+n+' 后出现',type:state.units[n]?.[0],gun:n<0?'不持枪':state.weapons[(+i<5?[0,1,2,3]:[0,4,5,6])[n]],x:'X '+n,y:'Y '+n,r:'半宽 '+n,w:'宽 '+n,h:'高 '+n})[k]||n).join(' · ')
+     list.push([stageName(+i)+' '+state.stages[i].name+' · '+(kind==='nodes'?'节点 ':kind==='zones'?'布防区 ':'物件 ')+key,show(old),show(val)])
    }
  }
  for(const area of ['stats','copy'])for(const key of diff(a[area],b[area])){
    const f=state.fields.find(f=>f.area===area&&f.key===key)
    if(f)list.push([f.group+' / '+f.entity+' · '+f.label,fieldValue(f,b),fieldValue(f,a)])
  }
- return list
+ return list.concat(lab.diff(a,b))
 }
 function status(){
  const n=changes(draft,state.live).length
  $('saved').innerHTML=icon(saveError?'alert':dirty?'save':'check',15)+(saveError?'保存失败':dirty?'保存草稿':'草稿已保存')
  $('saved').title=saveError||'立即保存草稿 Ctrl + S'
- $('sync').innerHTML=icon('upload')+'同步到游戏'+(n?' ('+n+')':'')
+ $('snapshot').innerHTML=icon('save')+'保存版本'
  $('saved').classList.toggle('bad',!!saveError)
- $('foot').innerHTML='<span class="flex"><i class="dot"></i>本机草稿</span><span class="'+(n?'amber':'')+'">'+(saveError?esc(saveError):n?n+' 项改动尚未同步':'与游戏版本一致')+'</span><span class="push"></span>'+
-  (ui.tab==='地图'?'<span>N 编辑水道　V 选择物件　滚轮缩放　空格平移</span>':'<span>Ctrl + Z 撤销　Ctrl + S 保存草稿</span>')+btn('help','help','操作指南')
- for(const [k,x] of [['undo',undo],['redo',redo]]){const b=document.querySelector('[data-act="'+k+'"]');if(b)b.disabled=!x.length}
+ $('foot').innerHTML='<span class="flex"><i class="dot"></i>本机草稿</span><span class="'+(n?'amber':'')+'">'+(saveError?esc(saveError):n?n+' 项本机差异':'与游戏版本一致')+'</span><span class="push"></span>'+
+  (ui.tab==='地图'?ui.generated?'<span>种子预览只读　滚轮缩放　空格平移</span>':'<span>N 编辑水道　V 选择物件　滚轮缩放　空格平移</span>':'<span>Ctrl + Z 撤销　Ctrl + S 保存草稿</span>')+btn('help','help','操作指南')
+ for(const [k,x] of [['undo',undo],['redo',redo]]){const b=document.querySelector('[data-act="'+k+'"]');if(b)b.disabled=!x.length||ui.tab==='地图'&&ui.generated}
 }
 function flush(){
  clearTimeout(delay)
@@ -99,23 +118,34 @@ function clean(data){
 }
 const map=chart($('chart'),{
  selected:()=>ui.id,tool:()=>ui.tool,round:n=>Math.round(n/(ui.snap?10:1))*(ui.snap?10:1),
- image:mapImage,select:id=>{ui.id=id;inspector();map.draw()},move:(p,next)=>changePoint(p,next),
- placement:()=>put,place:addPoint,
+ image:mapImage,select:id=>{ui.id=id;inspector();$('inspector').scrollTop=0;map.draw()},move:(p,next)=>changePoint(p,next),
+ placement:()=>put,place:addPoint,zone:(a,b)=>routes.zone(a,b),
  zoom:z=>$('pct')&&($('pct').textContent=z+'%'),
  coords:(p,drag)=>{$('coords').textContent='X '+Math.round(p.x)+'  ·  Y '+Math.round(p.y);if(drag)for(const k of ['x','y']){const el=$('point-'+k);if(el&&document.activeElement!==el)el.value=nums(p[k])}}
 })
+const routes=createMapTools({ui,$,api,esc,icon,btn,field:(...args)=>field(...args),opt,get:()=>({draft,state,layout}),showDialog,close,toast,load,bar,map,changePoint,mapEdit,
+ currentObject,cancelPlace,mapImage,pointNumber:(...args)=>pointNumber(...args),inspector,rail})
 function mapRequest(level=ui.level,data=draft){
- return api('map',{level,layout:data.maps?.[level],stats:data.stats})
+ return api('map',{level,layout:data.maps?.[level],stats:data.stats,seed:ui.generated?ui.seed:undefined})
 }
 async function load(reset=true){
  const token=++request
  const m=await mapRequest()
  if(token!==request||ui.tab!=='地图')return
- if(m.level!==layout?.level&&!m.objects.some(o=>o.id===ui.id))ui.id=m.objects.find(o=>o.kind==='enemy'&&!o.locked)?.id
+ if(!ui.generated&&m.level!==layout?.level&&!m.objects.some(o=>o.id===ui.id))ui.id=m.objects.find(o=>o.kind==='enemy'&&!o.locked)?.id
  layout=m
  drawMap(reset)
 }
 function drawMap(reset){
+ routes.bind(layout);routes.toolbar()
+ // 预览链接可以直接复现该关。回到编辑模板后刷新时不再强制打开只读模式。
+ const url=new URL(location.href)
+ if(layout.seed){
+   url.searchParams.set('stage',stageName(layout.level));url.searchParams.set('seed',layout.seed)
+ }else if(url.searchParams.has('stage')){
+   url.searchParams.delete('stage');url.searchParams.delete('seed')
+ }
+ if(location.href!==url.href)window.history.replaceState(null,'',url.href)
  const warnings=layout.warnings
  $('warning').hidden=!warnings.length
  $('warning').innerHTML=btn('warnings','alert',warnings.length+' 处提示')
@@ -123,27 +153,30 @@ function drawMap(reset){
  inspector();shelf()
 }
 function mapEdit(fn,id,level=ui.level){
- pendingMap=applyMapEdit(fn,id,level)
+ pendingMap=pendingMap.catch(fail).then(()=>applyMapEdit(fn,id,level))
  return pendingMap
 }
 async function applyMapEdit(fn,id,level){
- if(busy||!layout||level!==layout.level)return
+ if(ui.generated||busy||!layout||layout.seed||level!==layout.level)return
  const next=clone(draft),d=(next.maps??={})[level]??={}
  fn(d);clean(next)
  const token=++request
  try{
    const m=await mapRequest(level,next)
    if(token!==request)return
+   const moved=ui.id!==id
    layout=m;ui.id=id;edit(next)
+   if(moved)$('inspector').scrollTop=0
    drawMap(false);rail()
  }catch(e){toast(e.message,true);inspector();map.draw()}
 }
 function changePoint(p,values){
  if(!p||p.locked)return
- const part=isNode(p)?'nodes':'objects'
+ const part=p.kind==='zone'?'zones':isNode(p)?'nodes':'objects'
  mapEdit(d=>{
    const record=(d[part]??={})[p.id]??={}
    for(const [k,v] of Object.entries(values)){
+     if(v===undefined){delete record[k];continue}
      if(p['lock'+k.toUpperCase()]||p[k]===v)continue
      if(k==='trigger'&&!v)delete record[k]
      else record[k]=v
@@ -152,9 +185,9 @@ function changePoint(p,values){
 }
 function addPoint(p,encoded=''){
  const a=encoded?palette().find(o=>o.key===encoded):put
- if(!a)return
+ if(ui.generated||!a)return
  const v={kind:a.kind,x:Math.round(p.x),y:Math.round(p.y)}
- for(const k of ['type','gun','w','h','trigger'])if(a[k]!=null)v[k]=a[k]
+ for(const k of ['type','gun','w','h','trigger','spread','chance','schoolSize','fixedGun'])if(a[k]!=null)v[k]=a[k]
  const id='new-'+crypto.randomUUID().slice(0,8)
  cancelPlace()
  mapEdit(d=>{(d.objects??={})[id]=v},id)
@@ -162,12 +195,14 @@ function addPoint(p,encoded=''){
 function duplicate(){
  const p=currentObject()
  if(!p?.canDelete)return
- put=p;addPoint({x:p.x+26,y:p.y+26})
+ if(p.kind==='zone')return routes.zone(p,p,draft.maps[ui.level].zones[p.id])
+ put={...p,...draft.maps?.[ui.level]?.objects?.[p.id]};addPoint({x:p.x+26,y:p.y+26})
 }
 function remove(){
  const p=currentObject()
  if(!p?.canDelete)return
  mapEdit(d=>{
+   if(p.kind==='zone'){delete d.zones[p.id];return}
    const objects=d.objects??={}
    if(p.id.startsWith('new-'))delete objects[p.id]
    else objects[p.id]=null
@@ -179,16 +214,17 @@ function palette(){
  if(ui.palette==='道具')return [{key:'t',kind:'tank',label:'氧气瓶'},...layout.guns.slice(1).map((g,i)=>({key:'g'+i,kind:'gun',gun:i+1,label:state.weapons[g]}))]
  return [{key:'b',kind:'barrel',label:'炸药桶'},{key:'w',kind:'wall',label:'货箱',w:50,h:56}]
 }
-function cancelPlace(){put=null;$('placement').hidden=true;$all('.asset.on').forEach(e=>e.classList.remove('on'));map.draw()}
+function cancelPlace(){if(ui.tool==='zone')ui.tool='select';put=null;$('placement').hidden=true;$all('.asset.on').forEach(e=>e.classList.remove('on'));map.draw()}
 function shelf(){
  if(!layout)return
+ if(ui.generated)return routes.shelf()
  const ch=ui.level<5?0:1
  if(ui.shelfChapter==null)ui.shelfChapter=ch
  const options=palette().filter(o=>o.kind!=='enemy'||Math.floor(o.type/5)===ui.shelfChapter)
  $('shelf').innerHTML='<div class="row"><div class="tabs"><b class="flex">'+icon('layer')+'素材库</b><i class="divider"></i>'+
   ['敌人','道具','机关'].map(name=>btn('shelf:'+name,'',name,'','quiet '+(name===ui.palette?'on':''))).join('')+
   (ui.palette==='敌人'?'<i class="divider"></i>'+btn('shelfChapter','', (ui.shelfChapter?'第二章':'第一章')+icon('rotate',13),'切换素材章节'):'')+
-  '</div><small class="shelfHint">拖入地图，或选中后点击放置</small></div><div class="assets">'+
+  '</div><div class="zoneActions">'+btn('route:zone','grid','框选布防','拖拽画框设置刷怪和补给规则','zoneButton')+btn('unselect','sliders','生成设置','补氧、增援和布防区清单','quiet')+'</div></div><div class="assets">'+
   options.map(o=>'<button draggable="true" data-asset="'+o.key+'" class="asset '+(put?.key===o.key?'on':'')+'" title="'+esc(o.label)+'">'+img(mapImage(o))+esc(o.label)+'</button>').join('')+'</div>'
 }
 $('shelf').addEventListener('dragstart',e=>{
@@ -209,23 +245,26 @@ function rail(){
  r.scrollTop=y
 }
 function bar(){
+ if(ui.tab==='武器'){lab.bar();status();return}
  const name=ui.tab==='地图'?'<span>'+stageName(ui.level)+'</span>'+esc(state.stages[ui.level].name):esc(ui.entity[ui.tab])
  const tool=(act,i,title,selected)=>btn(act,i,'',title,'quiet'+(selected?' on':''))
  const sep='<i class="divider"></i>'
  $('bar').innerHTML='<b class="stageTitle cut">'+name+'</b><div class="tools push">'+
- (ui.tab==='地图'?tool('tool:select','pointer','选择与移动物件 V',ui.tool==='select')+tool('tool:hand','hand','平移画布 H',ui.tool==='hand')+btn('tool:nodes','nodes','编辑水道','编辑水道节点 N','quiet waterway'+(ui.tool==='nodes'?' on':''))+sep+tool('snap','grid','吸附到 10 单位网格',ui.snap)+sep:'')+
- tool('undo','undo','撤销 Ctrl + Z')+tool('redo','redo','重做 Ctrl + Y')+'</div>'+btn('preview','play','试跑','在实际游戏中预览草稿','primary')
+ (ui.tab==='地图'?tool('tool:select','pointer','选择与移动物件 V',ui.tool==='select')+tool('tool:hand','hand','平移画布 H',ui.tool==='hand')+(ui.generated?'':btn('tool:nodes','nodes','编辑水道','编辑水道节点 N','quiet waterway'+(ui.tool==='nodes'?' on':''))+sep+tool('snap','grid','吸附到 10 单位网格',ui.snap)+sep):'')+
+ tool('undo','undo','撤销 Ctrl + Z')+tool('redo','redo','重做 Ctrl + Y')+'</div>'+btn('preview','play',ui.tab==='地图'&&ui.generated?'同图试跑':'试跑',ui.tab==='地图'&&!ui.generated?'固定模板试跑，随机模式请先点种子预览':'在实际游戏中预览草稿','primary')
  status()
 }
 const field=(label,body)=>'<label class="field"><span>'+label+'</span>'+body+'</label>'
 const pointNumber=(p,k,label,off)=>field(label,'<input type="number" id="point-'+k+'" data-point="'+k+'" step="1" value="'+nums(p[k])+'" '+(off?'disabled':'')+'>')
 function inspector(){
  const el=$('inspector'),p=currentObject()
+ if(ui.generated){el.innerHTML=routes.generated(p);return}
+ if(p?.kind==='zone'){el.innerHTML=routes.zoneForm(p);return}
  const w=layout.warnings.length
  let body=''
  if(!p){
    const count=k=>layout.objects.filter(o=>o.kind===k).length
-   body='<div class="pad"><h2>'+layout.name+'</h2><p class="fine">'+state.stages[ui.level].chapter+'</p></div><div class="section"><h4>关卡概况</h4>'+
+   body=routes.generationSettings()+'<div class="pad"><h2>'+layout.name+'</h2><p class="fine">'+state.stages[ui.level].chapter+'</p></div><div class="section"><h4>关卡概况</h4>'+
    [['主路长度',Math.round(layout.length)],['地图节点',layout.nodes.length],['敌人',count('enemy')],['补给点',count('tank')+count('gun')],['藏品',count('relic')]].map(([k,v])=>'<div class="row fine" style="margin:10px 0">'+k+'<b>'+v+'</b></div>').join('')+
    '</div><div class="section"><p class="subtle">'+(ui.level?'选中水道节点调整形状与半宽。拖动物件改变位置，滚轮放大密集区域。':'教学直道通过移动和缩放两侧墙体来调整通路。')+'</p></div>'
  }else{
@@ -233,11 +272,13 @@ function inspector(){
    const locks=p.locked||false
    const name=node?kindName[p.kind]:p.name
    const title='<div class="row detailTitle"><h2>'+esc(name)+'</h2>'+(locks?icon('lock'):btn('focus','fit','','定位到此处'))+'</div>'
-   body='<div class="pad">'+(node?'<span class="chip">'+p.id+'</span>':'<div class="picture">'+img(mapImage(p))+'<small># '+p.id.toUpperCase()+'</small><span class="chip">'+kindName[p.kind]+'</span></div>')+title+
+   body='<div class="pad">'+(node?'<span class="chip">'+p.id+'</span>':picture(mapImage(p),p.name,p.kind==='relic','<small># '+p.id.toUpperCase()+'</small><span class="chip">'+kindName[p.kind]+'</span>'))+title+
     (enemy?'<div class="details"><span>生命 <b>'+p.hp+'</b></span><span>半径 <b>'+p.r+'</b></span>'+btn('toEnemy','external','参数','','link push')+'</div>':'')+'</div>'+
     '<div class="section"><h4>位置坐标</h4><div class="pair">'+pointNumber(p,'x','X',locks||p.lockX)+pointNumber(p,'y','Y',locks||p.lockY)+'</div>'+
     (node&&p.widthEditable?'<div style="margin-top:12px">'+pointNumber(p,'r','水道半宽 · '+p.rMin+' – '+p.rMax,false)+'</div>':'')+
     (p.kind==='wall'?'<div class="pair" style="margin-top:10px">'+pointNumber(p,'w','宽度')+pointNumber(p,'h','高度')+'</div>':'')+
+    (ui.level===8&&['m1','m2'].includes(p.id)?'<p class="fine">万响的诱灯需要竖直水道。移动上端节点可以一起横移整段。</p>':'')+
+    (!ui.level&&p.kind==='wall'&&!p.id.startsWith('new-')?'<p class="fine">这面墙只在教学直道使用。重玩会生成新的墙体，手动新增的货箱随航线保留。</p>':'')+
     (locks?'<p class="fine">此处关联教学或剧情，位置已锁定。</p>':node?'<p class="fine">拖动方形节点调整水道，原始物件随水道移动。灰色坐标需与舱门对齐。</p>':'')+'</div>'
    if(!locks&&(enemy||supply)){
      const kinds=enemy?state.units.map(([n],i)=>opt(i,n,p.type)).join(''):opt('tank','满氧瓶',p.kind)+opt('gun','武器箱',p.kind)
@@ -251,6 +292,7 @@ function inspector(){
       (enemy||p.kind==='gun'?field(enemy?'携带武器':'补给武器',sel('gun',guns,p.type===6||p.fixedKind)):'')+
       trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.gun===0?'铆钉枪备弹无限，击败后只掉落氧气泡。':p.gun>0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
    }
+   body+=routes.rules(p)
    if(!locks)body+='<div class="section"><div class="bottomActions">'+(p.canDelete?btn('copy','copy','复制','','')+btn('delete','trash','删除','','danger'):btn('resetPoint','restore','还原此处','',''))+'</div></div>'
  }
  el.innerHTML='<div class="heading">'+icon('sliders')+'属性面板'+(p?'<span class="push">'+btn('unselect','close','','取消选择')+'</span>':'')+'</div>'+body+
@@ -270,7 +312,7 @@ function entities(){
  }
  const rows=[...groups].sort((a,b)=>Number(b[0]==='首领')-Number(a[0]==='首领')).map(([name,list])=>
   '<div class="entityGroup"><h4>'+name+'</h4>'+list.map(f=>{
-   const changes=fs.some(t=>t.entity===f.entity&&fieldValue(t)!==fieldValue(t,state.live))
+   const changes=fs.some(t=>t.entity===f.entity&&fieldValue(t)!==fieldValue(t,state.live))||ui.tab==='武器'&&lab.changed(f.typeId)
    return '<button data-entity="'+esc(f.entity)+'" class="entity '+(ui.entity[ui.tab]===f.entity?'active':'')+'">'+img(avatar(f))+'<span class="cut">'+esc(f.entity)+'</span>'+(changes?'<i class="dot push"></i>':'')+'</button>'
   }).join('')+'</div>').join('')
  $('rail').innerHTML='<div class="heading">'+icon(tabs[ui.tab])+ui.tab+'列表 <span class="count push">'+keys.size+'</span></div><div class="search">'+icon('search',15)+'<input id="filter" value="'+esc(ui.filter)+'" placeholder="搜索名称或内容"></div><div class="tree" id="entities">'+rows+'</div>'
@@ -278,11 +320,12 @@ function entities(){
 }
 function filter(){
  for(const el of $all('.entity')){
-   el.hidden=!!ui.filter&&!state.fields.some(f=>f.group===ui.tab&&f.entity===el.dataset.entity&&[f.entity,f.label,fieldValue(f)].join(' ').toLowerCase().includes(ui.filter.toLowerCase()))
+   el.hidden=!!ui.filter&&!(ui.tab==='武器'&&lab.matches(el.dataset.entity,ui.filter))&&!state.fields.some(f=>f.group===ui.tab&&f.entity===el.dataset.entity&&[f.entity,f.label,fieldValue(f)].join(' ').toLowerCase().includes(ui.filter.toLowerCase()))
  }
  for(const el of $all('.entityGroup'))el.hidden=!el.querySelector('button:not([hidden])')
 }
 function form(keep=false){
+ if(lab.active()){lab.draw(keep);return}
  const fs=inputs(),panel=$('form'),y=keep?panel.scrollTop:0
  if(!fs.length)return
  const groups=new Map()
@@ -325,8 +368,8 @@ function renderReadout(){
  const notes=f.area==='copy'
  const content=notes?'<div class="section"><h4>'+esc(f.label)+'</h4><div class="reading '+(ui.tab==='图鉴'?'paper':'')+'">'+esc(fieldValue(f))+'</div></div>':
  '<div class="section"><h4>参数概览</h4>'+fs.slice(0,8).map(t=>'<div class="row stat"><small>'+esc(t.label)+'</small><b class="'+(fieldValue(t)!==fieldValue(t,state.live)?'amber':'')+'">'+esc(fieldValue(t))+' '+esc(t.unit)+'</b></div>').join('')+'</div>'
- $('inspector').innerHTML='<div class="heading">'+icon('book')+(notes?'文字预览':'当前配置')+'</div>'+
-  '<div class="pad"><div class="picture">'+img(avatar(f))+'</div><div class="row detailTitle"><h3>'+esc(f.entity)+'</h3><span class="chip">'+esc(f.group)+'</span></div></div>'+content+
+ $('inspector').innerHTML='<div class="heading">'+icon('book')+(f.icon==='relic'?'藏品预览':notes?'文字预览':'当前配置')+'</div>'+
+  '<div class="pad">'+picture(avatar(f),f.entity,f.icon==='relic')+'<div class="row detailTitle"><h3>'+esc(f.entity)+'</h3><span class="chip">'+esc(f.group)+'</span></div></div>'+content+
   '<div class="section"><div class="row"><b>本页变更</b><span class="count">'+items.length+'</span></div>'+
   (items.length?items.map(t=>'<p class="fine cut">'+esc(t.label)+'　<span class="amber">'+esc(fieldValue(t))+'</span></p>').join(''):'<p class="fine">本页与游戏版本一致。</p>')+'</div>'+
   '<div class="section">'+btn('resetEntity','restore','还原本页','','link')+'</div>'
@@ -349,36 +392,35 @@ const diffHTML=(a,b)=>{const list=changes(a,b)
  return '<div class="changeList">'+list.map(([k,old,v])=>'<div class="change"><b>'+esc(k)+'</b><small>'+esc(old)+'　→　<span class="aqua">'+esc(v)+'</span></small></div>').join('')+'</div>'
 }
 const warnHTML=warnings=>warnings.length?'<div class="notice">'+warnings.map(w=>'<div>'+esc(w.message||w)+'</div>').join('')+'</div>':''
-async function sync(){
+async function snapshot(){
  await flush()
  const n=changes(draft,state.live).length
- if(!n){toast('当前草稿与游戏一致，暂无需要同步的改动');return}
- const {warnings}=await api('check',{data:draft})
- showDialog('同步到游戏 · '+n+' 项改动','<p class="fine">将更新本机小游戏配置、网页和离线试玩文件。当前版本会保留在版本记录中。不会推送 GitHub 或发布到微信。</p>'+
- warnHTML(warnings)+diffHTML(draft,state.live)+'<label class="field"><span>版本说明</span><input id="versionNote" maxlength="60" placeholder="例如　降低第二章首段难度"></label>',
- btn('close','','取消')+(warnings.length?'<span class="amber">先修正地图提示再同步</span>':btn('applySync','upload','确认同步','','primary')))
+ showDialog('保存本机版本','<p class="fine">为当前草稿保留一份快照，之后可在版本记录中载入。'+(n?'与游戏配置有 '+n+' 项差异。':'')+'</p>'+
+   '<label class="field"><span>版本名称</span><input id="versionNote" maxlength="60" placeholder="例如　贴脸霰弹与快换"></label>'+
+   (n?diffHTML(draft,state.live):''),btn('close','','取消')+btn('applySnapshot','save','保存版本','','primary'))
+ $('versionNote').focus()
 }
 function versions(){
  const list=state.versions
- showDialog('版本记录','<p class="fine">载入草稿可以先试跑历史配置。回滚会重建本机游戏并保留回滚前的版本。</p><div class="historyList">'+
- list.map((v,i)=>'<div class="row version"><div class="grow"><div class="flex"><strong class="cut">'+esc(v.label)+'</strong>'+(i?'':'<span class="chip">游戏当前版本</span>')+'</div><small>'+fmt(v.time)+'</small></div>'+
-  btn('load:'+v.id,'','载入草稿','','')+(i&&!v.draftOnly?btn('rollback:'+v.id,'history','回滚'):'')+'</div>').join('')+'</div>',
+ showDialog('版本记录','<p class="fine">历史版本只能载入本机草稿。用 Ctrl + Z 可以撤销载入。</p><div class="historyList">'+
+ list.map(v=>'<div class="row version"><div class="grow"><div class="flex"><strong class="cut">'+esc(v.label)+'</strong><span class="chip">'+(v.draftOnly?'本机草稿':'游戏记录')+'</span></div><small>'+fmt(v.time)+'</small></div>'+
+  btn('load:'+v.id,'','载入草稿','','')+'</div>').join('')+'</div>',
  btn('export','download','导出草稿 JSON')+btn('import','upload','导入草稿')+'<input hidden id="import" type="file" accept=".json,application/json">'+btn('close','','关闭','','push'))
 }
-async function versionAction(id,load){
+async function versionAction(id){
  const v=await api('version',{id})
- showDialog(load?'载入历史草稿':'回滚本机游戏','<h3>'+esc(v.label)+'</h3><small>'+fmt(v.time)+'</small><p class="fine">'+
-  (load?'仅替换草稿，可以撤销，不会影响当前游戏。':'当前游戏配置会保留为历史版本，未同步的草稿也会单独保存。')+'</p>'+diffHTML(v.data,load?draft:state.live),
-  btn('history','','返回')+btn((load?'applyLoad:':'applyRollback:')+id,'history',load?'载入草稿':'确认回滚','','primary'))
+ showDialog('载入历史草稿','<h3>'+esc(v.label)+'</h3><small>'+fmt(v.time)+'</small><p class="fine">只替换本机草稿，可撤销。以下是与当前草稿的差异。</p>'+diffHTML(v.data,draft),
+   btn('history','','返回')+btn('applyLoad:'+id,'history','载入草稿','','primary'))
 }
-async function install(id){
+async function saveSnapshot(){
  if(busy)return
  busy=true
  try{
+   const label=$('versionNote')?.value
    await flush()
-   const next=await api(id?'rollback':'sync',{id,revision:state.revision,label:$('versionNote')?.value})
-   Object.assign(state,next);draft=next.draft;undo.length=redo.length=0
-   close();await render(false);toast(id?'已回滚并重建游戏。刷新试玩页后生效。':'同步成功。刷新试玩页即可体验新版本。')
+   const next=await api('snapshot',{revision:state.revision,label})
+   Object.assign(state,next)
+   close();toast('已保存本机版本，可在版本记录中载入')
  }finally{busy=false}
 }
 function download(){
@@ -389,18 +431,19 @@ function download(){
 async function preview(){
  await flush()
  const f=ui.tab==='地图'?null:ui.focus
- const p=ui.tab==='地图'?currentObject():null
+ const seed=ui.tab==='地图'&&ui.generated?layout.seed:null
+ const p=ui.tab==='地图'&&currentObject()?.kind!=='zone'?currentObject():null
  const {id,warnings}=await api('preview',{data:draft})
  const level=f?.level??ui.level
  let mode=f?.icon==='boss'&&ui.tab!=='图鉴'?'boss':ui.tab==='图鉴'||ui.tab==='装备'?'gallery':ui.tab==='台词'?'preview':p?'point':'quick'
  if(f?.key.startsWith('talk.lure.'))mode='lure'
  const modes={point:'选中位置附近',quick:'直接开打',preview:'关卡开场',lure:'2-4 诱灯伏击',boss:'首领战',gallery:'全图鉴与改装'}
- showDialog('草稿试跑','<div class="play"><div id="screen"></div><div class="playCtrl">'+
+ showDialog('草稿试跑'+(seed?' · 种子 '+seed:''),'<div class="play"><div id="screen"></div><div class="playCtrl">'+
  field('试跑入口','<select id="mode">'+Object.entries(modes).filter(([k])=>k!=='point'||p).map(([k,v])=>opt(k,v,mode)).join('')+'</select>')+
  field('关卡','<select id="playLevel">'+state.stages.map(o=>opt(o.level,stageName(o.level)+' '+o.name,level)).join('')+'</select>')+
  field('首领阶段','<select id="phase"></select>')+
  field('起始武器','<select id="playGun"></select>')+
- '<button id="reloadTrial" class="primary">'+icon('play')+'重新试跑</button><div class="subtle">仅使用本次草稿快照。点击画面后操作，进度与游戏存档隔离。</div><p class="fine">WASD 移动 · 鼠标瞄准<br>左键开火 · 右键冲刺<br>数字键 1–4 切枪 · R 换弹<br>Esc 暂停</p>'+warnHTML(warnings)+'</div></div>','','trial')
+ '<button id="reloadTrial" class="primary">'+icon('play')+'重新试跑</button><div class="subtle">试跑采用地图、文案和基础参数草稿。武器强化方案仅供单靶试算。</div><p class="fine">WASD 移动 · 鼠标瞄准<br>左键开火 · 右键冲刺<br>数字键 1–4 切枪 · R 换弹<br>Esc 暂停</p>'+warnHTML(warnings)+'</div></div>','','trial')
  function start(){
    const v=$('mode').value,sel=$('playLevel'),boss=v==='boss',fast=['point','quick'].includes(v)
    if(v==='point')sel.value=ui.level
@@ -414,6 +457,7 @@ async function preview(){
    ph.innerHTML=['完整开场','第一阶段','第二阶段','第三阶段'].slice(0,l%5===4?4:3).map((n,i)=>opt(i,n,ph.value?+ph.value:0)).join('')
    gu.innerHTML=(l<5?[0,1,2,3]:[0,4,5,6]).map(i=>opt(i,state.weapons[i],gu.value?+gu.value:f?.icon==='weapon'?f.typeId:0)).join('')
    const q=new URLSearchParams({id})
+   if(seed&&!boss&&v!=='gallery')q.set('seed',seed)
    if(v==='gallery')q.set('gallery','1')
    else{
      q.set(boss?'boss':'preview',l+1)
@@ -444,16 +488,22 @@ function nearPoint(p){
  return result
 }
 function objects(){
- showDialog('物件清单 · '+layout.objects.length,'<input id="objSearch" placeholder="搜索名称或编号"><div class="objectList">'+layout.objects.map(o=>
-  '<button class="objectRow" data-act="find:'+o.id+'">'+img(mapImage(o))+'<span>'+esc(o.name)+'　<small>'+o.id+'</small></span><small class="push">'+nums(o.x)+' , '+nums(o.y)+'</small>'+icon('right')+'</button>').join('')+'</div>')
+ const list=[...layout.areas,...layout.objects]
+ showDialog('物件清单 · '+list.length,'<input id="objSearch" placeholder="搜索名称或编号"><div class="objectList">'+list.map(o=>
+  '<button class="objectRow" data-act="find:'+o.id+'">'+(o.kind==='zone'?icon('grid'):img(mapImage(o)))+'<span>'+esc(o.name)+'　<small>'+o.id+'</small></span><small class="push">'+nums(o.x)+' , '+nums(o.y)+'</small>'+icon('right')+'</button>').join('')+'</div>')
  $('objSearch').oninput=e=>$all('.objectRow').forEach(b=>b.hidden=!b.textContent.includes(e.target.value))
  $('objSearch').focus()
 }
 function help(){
- showDialog('操作指南','<div class="guide"><h3>编辑地图</h3><p>点物件改属性或直接拖动。按 N 只选择水道节点，按 V 恢复选择，按 H 平移。空格拖拽可以临时平移，滚轮围绕指针缩放。画布会自动横放，坐标始终相对关卡起点，X 向右，Y 向下。开启网格吸附后每步 10 单位。</p><p>从素材库拖入敌人、道具或机关。设置氧气瓶和武器箱的出现条件，可以指定击败哪个守卫后才显示。方向键微调，Shift 加速，Delete 删除，Ctrl + D 复制。左下角物件清单可以定位重叠的目标。</p><h3>先试跑，再同步</h3><p>改动自动保存在本机草稿中，Ctrl + Z 撤销，Ctrl + Y 重做。试跑可以从选中点附近开始，也能查看关卡开场、首领各阶段和全图鉴。</p><p>同步前会列出全部差异。仔细检查可通行性、危险区域和剧情触发点。版本记录可将旧配置先载入草稿，也可以直接回滚。地图结构改变后建议从关卡开头重新进入。</p><h3>备份</h3><p>在版本记录中导出或导入草稿。配置和历史仅保存在本机工程，手动同步不会替你提交或推送。</p></div>')
+ showDialog('操作指南','<div class="guide"><h3>随机航线</h3><p>编辑模板时，框选布防可在水域内随机放敌人和补给。雪鳞鱼按群设置，未指定条数的相邻鱼点会合群。生成设置中可单独关闭补氧调节与侧翼增援。普通模式采用规则，首次教学沿用直道。</p><p>输入六位种子并回车查看生成结果。四图对比和批量体检可直接打开对应种子，同图试跑能在这一张图上实测。要修改布局，先回到模板。模板下的试跑用于检查固定布点。</p><h3>编辑地图</h3><p>点物件改属性或直接拖动。按 N 只选择水道节点，按 V 恢复选择，按 H 平移。空格拖拽可以临时平移，滚轮围绕指针缩放。画布会自动横放，坐标始终相对关卡起点，X 向右，Y 向下。开启网格吸附后每步 10 单位。</p><p>从素材库拖入敌人、道具或机关。设置氧气瓶和武器箱的出现条件，可以指定击败哪个守卫后才显示。方向键微调，Shift 加速，Delete 删除，Ctrl + D 复制。左下角物件清单可以定位重叠的目标。</p><h3>草稿与试跑</h3><p>改动自动保存在本机草稿中，Ctrl + Z 撤销，Ctrl + Y 重做。试跑可以从选中点附近开始，也能查看关卡开场、首领各阶段和全图鉴。</p><p>「武器」页可编辑基础参数，试算升星和进阶组合。强化方案只在单靶试算中使用。关卡试跑使用地图、文案和基础参数草稿。</p><h3>备份</h3><p>通过「保存版本」保留当前方案，在版本记录中载入或导入导出草稿。创作台只写入本机草稿目录。</p></div>')
 }
+const weaponLinks=['#perks','#routes','#weapons']
 async function render(reset=true){
  const isMap=ui.tab==='地图'
+ const hash=ui.tab==='武器'?'#'+(ui.weaponPage||'weapons'):''
+ if(hash!==location.hash&&(hash||weaponLinks.includes(location.hash)))
+   window.history.replaceState(null,'',location.pathname+location.search+hash)
+ document.body.classList.toggle('lab-active',lab.active())
  $('work').hidden=!isMap;$('form').hidden=isMap
  $('nav').innerHTML=Object.entries(tabs).map(([t,i])=>btn('tab:'+t,i,t,'',ui.tab===t?'active':'')).join('')
  rail();bar()
@@ -467,13 +517,15 @@ function restoreHistory(back){
 }
 async function act(value){
  const [a,v]=value.split(':')
- if(['save','tab','stage','sync','preview','history','undo','redo'].includes(a)){
+ if(['route','save','tab','stage','snapshot','preview','history','undo','redo'].includes(a)){
    if(document.activeElement?.dataset?.point)document.activeElement.blur()
    await pendingMap
  }
  const p=currentObject()
  if(busy&&a!=='close')return
+ if(ui.tab==='地图'&&ui.generated&&(a==='tool'&&v==='nodes'||['undo','redo','place','copy','delete','resetPoint','clearMap','resetMap'].includes(a)))return
  switch(a){
+   case 'route':return routes.action(v)
    case 'tab':
      if(v===ui.tab)return
      cancelPlace();request++;ui.tab=v;ui.filter='';$('rail').scrollTop=0;return render()
@@ -489,7 +541,7 @@ async function act(value){
      put=palette().find(t=>t.key===v);ui.tool='select';bar();shelf()
      $('placement').hidden=false;$('placement').innerHTML='点击放置 '+esc(put.label)+btn('cancel','close','','取消放置')
      return
-   case 'cancel':cancelPlace();return
+   case 'cancel':cancelPlace();ui.tool='select';bar();return
    case 'snap':ui.snap=!ui.snap;return bar()
    case 'tool':
      cancelPlace()
@@ -508,7 +560,7 @@ async function act(value){
    case 'out':return map.zoom(.8)
    case 'hide':document.querySelector('[data-act="hide:'+v+'"]').classList.toggle('off',map.hide(v));return
    case 'focus':map.center(p);return
-   case 'unselect':ui.id=null;inspector();map.draw();return
+   case 'unselect':ui.id=null;ui.tool='select';cancelPlace();bar();inspector();$('inspector').scrollTop=0;map.draw();return
    case 'delete':return remove()
    case 'copy':return duplicate()
    case 'resetPoint':
@@ -521,6 +573,12 @@ async function act(value){
    }
    case 'warnings':return showDialog('布点提示',warnHTML(layout.warnings),btn('close','','继续编辑','','primary'))
    case 'objects':return objects()
+   case 'viewRelic':{
+     const f=ui.tab==='地图'?relicField(p):inputs()[0]
+     if(f?.icon!=='relic')return
+     return showDialog(f.entity+' · '+stageName(f.level)+' '+state.stages[f.level].name,
+       '<div class="picture">'+img(avatar(f),f.entity)+'</div>','','relicZoom')
+   }
    case 'find':close();ui.id=v;ui.tool='select';bar();inspector();map.center(currentObject());return
    case 'toEnemy':ui.entity['敌人']=state.units[p.type][0];return act('tab:敌人')
    case 'resetField':{
@@ -534,12 +592,10 @@ async function act(value){
    case 'undo':return restoreHistory(true)
    case 'redo':return restoreHistory(false)
    case 'save':await flush();toast('已保存到本机草稿');return
-   case 'sync':return sync()
+   case 'snapshot':return snapshot()
+   case 'applySnapshot':return saveSnapshot()
    case 'history':return versions()
-   case 'load':return versionAction(v,true)
-   case 'rollback':return versionAction(v,false)
-   case 'applySync':return install()
-   case 'applyRollback':return install(v)
+   case 'load':return versionAction(v)
    case 'applyLoad':edit((await api('version',{id:v})).data);close();return render(false)
    case 'preview':return preview()
    case 'close':return close()
@@ -558,6 +614,7 @@ function fail(e){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(!b||b.disabled)return
+ if(b.dataset.lab){lab.action(b.dataset.lab).catch(fail);return}
  if(b.dataset.entity){
    ui.entity[ui.tab]=b.dataset.entity;rail();bar();form();return
  }
@@ -574,18 +631,21 @@ document.addEventListener('change',async e=>{
    }catch(err){fail(err)}
    return
  }
+ if(el.matches('[data-rule],[data-balance],[data-entry]')){try{await routes.change(el)}catch(err){fail(err)}return}
  if(el.dataset.point){
    const p=currentObject(),k=el.dataset.point,v=['kind','trigger'].includes(k)?el.value:+el.value
    if(!p||el.value===''&&k!=='trigger'){inspector();return}
    const changes={[k]:v}
+   if(k==='type'&&v!==5)changes.schoolSize=undefined
    if(k==='type'&&v===6)changes.gun=-1
+   if(k==='gun'&&v<0||k==='kind'||k==='type'&&v===6)changes.fixedGun=undefined
    if(k==='kind')changes.gun=v==='tank'?0:1
    changePoint(p,changes)
  }
  if(el.dataset.field||el.dataset.range){
    const b=document.querySelector('.entity.active')
    if(b){
-     const changed=inputs().some(f=>fieldValue(f)!==fieldValue(f,state.live))
+     const changed=inputs().some(f=>fieldValue(f)!==fieldValue(f,state.live))||ui.tab==='武器'&&lab.changed(inputs()[0].typeId)
      if(changed&&!b.querySelector('.dot'))b.insertAdjacentHTML('beforeend','<i class="dot push"></i>')
      if(!changed)b.querySelector('.dot')?.remove()
    }
@@ -617,7 +677,7 @@ document.addEventListener('keydown',e=>{
  if(ui.tab!=='地图')return
  if(ctrl&&key==='d'){e.preventDefault();duplicate();return}
  if(ctrl||e.altKey)return
- const action={escape:put?'cancel':'unselect',v:'tool:select',h:'tool:hand',n:'tool:nodes',delete:'delete',f:'fit'}[key]
+ const action={escape:put||ui.tool==='zone'?'cancel':'unselect',v:'tool:select',h:'tool:hand',n:'tool:nodes',delete:'delete',f:'fit'}[key]
  if(action){e.preventDefault();act(action).catch(fail);return}
  const dir={arrowdown:[0,1],arrowup:[0,-1],arrowleft:[-1,0],arrowright:[1,0]}[key],p=currentObject()
  if(dir&&p&&!p.locked){e.preventDefault();const step=e.shiftKey||ui.snap?10:1
@@ -627,11 +687,25 @@ document.addEventListener('keydown',e=>{
 async function init(){
  state=await api('state')
  draft=state.draft
+ const query=new URLSearchParams(location.search),stage=/^([12])-([1-5])$/.exec(query.get('stage'))
+ if(stage&&/^[1-9]\d{5}$/.test(query.get('seed'))){
+   ui.level=(+stage[1]-1)*5+(+stage[2]-1)
+   ui.seed=+query.get('seed');ui.generated=true;ui.id=null
+ }
+ if(weaponLinks.includes(location.hash)){
+   ui.tab='武器';ui.weaponPage=location.hash.slice(1)
+ }
  $('history').innerHTML=icon('history')+'版本记录'
  $('legend').innerHTML=[['main','主路','#57ded2'],['spur','支路','#9d99fc'],['cut','捷径','#ecb85d']].map(([k,t,color])=>btn('hide:'+k,'','<i style="color:'+color+'"></i>'+t,'显示或隐藏'+t)).join('')+
  btn('hide:enemy','enemy','','显示或隐藏敌人')+btn('hide:item','layer','','显示或隐藏道具与机关')
  $('zoom').innerHTML=btn('out','minus','','缩小')+'<b id="pct">100%</b>'+btn('in','plus','','放大')+'<i class="divider"></i>'+btn('fit','fit','','全图 F')+btn('rotate','rotate','','旋转视图')
  $('coords').textContent='X 0  ·  Y 0'
  await render()
+ window.addEventListener('hashchange',()=>{
+   if(!weaponLinks.includes(location.hash))return
+   ui.weaponPage=location.hash.slice(1)
+   if(ui.tab==='武器')render().catch(fail)
+   else act('tab:武器').catch(fail)
+ })
 }
 init().catch(e=>{console.error(e);$('rail').innerHTML='<div class="pad bad">'+esc(e.message)+'</div>';fail(e)})

@@ -8,14 +8,18 @@ function ease(a,b,t){
  return k*k*(3-2*k)
 }
 const voyageSeconds=2.45,arrivalSeconds=1.55
+// 测潮桩、兜雪篮、冷凝炉、沉星吊舱、翻镜潜钟。可随时跳过，不占用航程氧气。
+const diveSeconds=[2.3,2.5,2.5,2.7,2.7]
 // 与过场绘制共用进度，跳过水闸时直接切场，不补播后续动作。
 const lockTiming={closed:.32,reopen:.61}
+// 救援艇驶入、放索、扣合和冲出水面。画面和音效共用同一组时刻。
+const rescueTiming={arrive:.10,reel:.43,catchAt:.92,dash:1.49,end:2.16}
 module.exports=function createDocking(s,sound){
  function reset(){
    const aboard=s.level===3
    s.dock={photoIntro:s.level===5&&!s.challenge?0:-1,introAge:0,autoIntro:true,remaining:16-(s.level-5)*3,photoAt:-5,radio:0,reply:false,arrival:aboard?0:1,open:0,opening:0,aboard,diver:aboard?0:1,
      close:0,depart:0,queuedDash:false,queuedShot:false}
-   s.resultDelay=0
+   s.resultDelay=0;s.fatalHit=null
  }
  // 对讲可以点按推进，松手阅读时也会依次播完。只在一段结束时交回操作。
  const hold=3.35
@@ -39,7 +43,8 @@ module.exports=function createDocking(s,sound){
  function finish(win){
    s.dock.settled=0
    s.dock.clearPending=win
-   s.resultDelay=win?(s.level===2?2.83:1.12):0
+   // 失败立即冻结战斗，邮局打捞艇提起邮包后再落下结算牌。吞食已播过扑咬，只留短暂收暗。
+   s.resultDelay=win?(s.level===2?2.83:1.12):s.lure?.stage==='caught'?.28:rescueTiming.end
    if(win&&s.cinema?.canEnd())return showFinale(s.resultDelay)
    if(win&&s.route.finale&&!s.challenge){
      openCall('tower',s.resultDelay)
@@ -47,7 +52,6 @@ module.exports=function createDocking(s,sound){
      showFinale(s.resultDelay+s.route.finale.tower.length*hold)
    }
    if(win&&s.level===9&&!s.challenge)showFinale(s.resultDelay)
-   if(!win)sound('chainDrop')
  }
  // 等关舱、离港或回港剧情结束再响起通关旋律。重温回港只重放面板链条声。
  function resultSound(){
@@ -93,7 +97,7 @@ module.exports=function createDocking(s,sound){
  function transit(dt){
    const prev=s.transit,sub=s.level===3
    const deep=s.level>=5
-   s.transit=Math.min(1,prev+dt/(deep?[1.6,1.6,1.9,2.5,2.2][s.level-5]:sub?voyageSeconds:1.2))
+   s.transit=Math.min(1,prev+dt/(deep?diveSeconds[s.level-5]:sub?voyageSeconds:1.2))
    if(deep){
      if(!prev)sound('subEngine')
      if(prev<.77&&s.transit>=.77)sound('hatchOpen')
@@ -120,6 +124,17 @@ module.exports=function createDocking(s,sound){
  function settle(){
    const d=s.dock,sub=s.level===2,t=s.clock-s.screenStart,prev=d.settled
    d.settled=t
+   if(s.mode==='lost'){
+     if(s.resultDelay>1){
+       const {arrive,reel,catchAt,dash}=rescueTiming
+       if(prev<arrive&&t>=arrive)sound('subArrive')
+       if(prev<reel&&t>=reel)sound('reelWind')
+       if(prev<catchAt&&t>=catchAt)sound('anchorSet')
+       if(prev<dash&&t>=dash)sound('dash')
+     }
+     if(t>=s.resultDelay&&prev<s.resultDelay)sound('chainDrop')
+     return
+   }
    tickCall(t-prev)
    if(!s.cinema?.clip&&s.level===9&&t<s.resultDelay&&prev<d.finaleAt+photos.span&&t>=d.finaleAt+photos.span)sound('shutter')
    if(!s.cinema?.clip&&s.route.finale&&t<s.resultDelay)pierSound(prev-d.finaleAt,t-d.finaleAt)
@@ -169,5 +184,7 @@ module.exports=function createDocking(s,sound){
  return {reset,finish,transit,settle,launch,pierSound,openCall,tickCall,advanceCall,showFinale,advancePier,skipFinale}
 }
 module.exports.voyageSeconds=voyageSeconds
+module.exports.diveSeconds=diveSeconds
 module.exports.arrivalSeconds=arrivalSeconds
 module.exports.lockTiming=lockTiming
+module.exports.rescueTiming=rescueTiming

@@ -2,6 +2,7 @@
 // 只存与原始关卡不同的字段。编辑器和游戏共用同一份坐标、枪位与校验逻辑。
 // 所有外部坐标均相对出生点，正方向与画布一致。矩形用中心点，游戏碰撞仍用左上角。
 const config=require('./studio-data')
+const rules=require('./map-rules')
 const {guardGun}=require('./arsenal')
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
 const dict=v=>v!==null&&typeof v==='object'&&!Array.isArray(v)
@@ -22,7 +23,9 @@ function validate(maps){
    const level=+key
    const check=(ok,reason)=>{if(!ok)fail(level,reason)}
    check(dict(m),'关卡内容无效')
+   rules.validate(m,check)
    for(const part of Object.keys(m)){
+     if(part==='zones'||part==='balance')continue
      const node=part==='nodes'
      check(node||part==='objects','关卡存在未识别的字段 '+part)
      const list=m[part]
@@ -32,7 +35,7 @@ function validate(maps){
        check(node?/^(m\d+|[cs]\d+-\d+)$/.test(id):adding||/^[eiwbpz]\d+$/.test(id),'未知的点位编号 '+id)
        if(!node&&!adding&&p===null)continue
        check(dict(p),'点位内容无效 '+id)
-       const allowed=node?['x','y','r']:['x','y','type','gun','kind','w','h','trigger']
+       const allowed=node?['x','y','r']:['x','y','type','gun','kind','w','h','trigger','chance','spread','fixedGun','schoolSize']
        for(const k of Object.keys(p))check(allowed.includes(k),'无法修改 '+id+' 的 '+k)
        if(adding)check(addable.includes(p.kind)&&own(p,'x')&&own(p,'y'),'新物件缺少类型或坐标')
        for(const k of ['x','y'])if(own(p,k))check(Number.isFinite(p[k])&&Math.abs(p[k])<=20000,id+' 坐标超界')
@@ -59,6 +62,11 @@ function geometry(level,source){
    return [q.x??p[0],q.y??p[1],q.r??p[2]]
  }
  const path=source.path.map((p,i)=>node('m'+i,p))
+ // 2-4 的诱灯、横向冲刺和复活都以向下直道为基准，横移拐点时带上另一端。
+ if(level===8){
+   path[1][0]=path[2][0]=changes.m1?.x??changes.m2?.x??source.path[1][0]
+   if(path[2][1]-path[1][1]<560||path[2][2]>134)fail(level,'万响诱灯需要至少 560 长的向下直道，水道半宽最多 134')
+ }
  const cuts=source.cuts.map(([a,b,r,...via],i)=>[a,b,r,...via.map((p,j)=>node('c'+i+'-'+j,p))])
  const branches=source.branches.map(([a,via,b],i)=>[a,via.map((p,j)=>node('s'+i+'-'+j,p)),b])
  for(const id of Object.keys(changes))if(!ids.has(id))fail(level,'节点不存在 '+id)
@@ -121,9 +129,13 @@ function reshape(s,channels,generated){
    for(const z of sea.zones)move(z,0)
  }
  // 剧情机关原先按固定里程摆放，也要跟随所属段移动。
+ // 先改模板再随机时，仍按原设计段号和段内比例定位，避免剧情点跳到邻段。
+ const original=old.designMain||old.main
+ sea.designMain=original
  sea.designAt=d=>{
-   const e=old.section(d)
-   return channels.pos(anchors.get(e),(d-e.a.d)*anchors.get(e).len/e.len)
+   const i=original.findIndex(e=>d<=e.b.d),index=i<0?original.length-1:i
+   const e=original[index],next=sea.main[index]
+   return channels.pos(next,(d-e.a.d)*next.len/e.len)
  }
  s.sea=sea
  s.home=channels.cabin(sea.start.x,sea.start.y,sea.main[0].angle)
@@ -155,6 +167,7 @@ function inventory(s){
 
 function apply(s,channels,units){
  layoutCache.delete(s)
+ s.mapNotices=[]
  const map=config.maps?.[s.level]
  if(!active(map?.nodes)&&!active(map?.objects))return
  reshape(s,channels)
@@ -189,11 +202,12 @@ function apply(s,channels,units){
      }
      if(slot!=null)item.gun=slot===-1?null:guardGun(s,slot)
      if(type===6&&item.gun!=null)fail(s.level,'滤壳蚌必须开壳吐弹，不能装备武器')
+     if(type===5&&edit.schoolSize)item.schoolSize=edit.schoolSize
      const [,hp,r]=units[type]
      Object.assign(item,{x,y,ox:x,oy:y,r,type,hp,max:hp,elite:type===1,
        angle:axis?axis.angle+Math.PI:Math.PI/2,inCut:axis?.kind==='cut'})
    }else if(block){
-     if(!o){group=s.walls;item={k:'cargo'}}
+     if(!o){group=s.walls;item={k:'cargo',placedWall:true}}
      const w=edit.w??item.w??60,h=edit.h??item.h??60
      Object.assign(item,{x:x-w/2,y:y-h/2,w,h})
    }else if(kind==='barrel'){
@@ -233,7 +247,32 @@ function apply(s,channels,units){
  layoutCache.set(s,all.filter(o=>!o.removed))
 }
 
-function describe(s){
+function prepareRandom(s,ch){
+ const all=layoutCache.get(s)||inventory(s)
+ layoutCache.set(s,all)
+ rules.roll(s,config.maps?.[s.level],all,ch)
+}
+
+// 保留模板物件的身份。随机增减的补给和鱼群成员不能占用藏品或守卫的编号。
+function generatedEntries(s){
+ const source=new Map((layoutCache.get(s)||[]).map(v=>[v.o,v]))
+ const all=[]
+ const lead=new Map(s.enemies.filter(e=>e.schoolId!=null&&!e.schoolMate&&source.has(e)).map(e=>[e.schoolId,source.get(e).id]))
+ function add(o,kind){
+   const prior=source.get(o)
+   all.push({id:'auto-'+all.length,kind,o,...prior,templateId:prior?.id??lead.get(o.schoolId),
+     fixedKind:false,locked:true,canDelete:false})
+ }
+ for(const o of s.enemies)add(o,'enemy')
+ for(const o of s.items)if(!o.gateSupply)add(o,o.kind)
+ for(const o of s.barrels)add(o,'barrel')
+ for(const o of s.walls)add(o,o.k==='net'?'net':'wall')
+ for(const o of s.pumps)add(o,'pump')
+ for(const o of s.sea?.zones||[])add(o,o.kind)
+ return all
+}
+
+function describe(s,{generated=false}={}){
  const level=s.level,sea=s.sea,nodes=[],edges=[],warnings=[],objects=[]
  const rel=(o,dx=0,dy=0)=>({x:+(o.x-195+dx).toFixed(3),y:+(o.y-s.startY+dy).toFixed(3)})
  const at=new Map()
@@ -245,7 +284,8 @@ function describe(s){
    const n=sea.main.length
    sea.nodes.forEach((p,i)=>{
      const lock=i===1?sea.main[0]:i>=n-1?sea.main[n-1]:null
-     vertex('m'+i,p,'main',sea.main[Math.max(i-1,0)].r,!i||lock?.ux===0,!i||lock?.uy===0)
+     vertex('m'+i,p,'main',sea.main[Math.max(i-1,0)].r,!i||lock?.ux===0||level===8&&i===2,!i||lock?.uy===0)
+     if(level===8&&i===2)nodes.at(-1).rMax=134
    })
    for(const [kind,list] of [['cut',sea.cuts],['spur',sea.branches]])list.forEach((route,i)=>{
      route.via.forEach((p,j)=>vertex(kind[0]+i+'-'+j,p,kind,route.parts[j].r))
@@ -257,10 +297,19 @@ function describe(s){
    edges.push({a:'m0',b:'m1',r:175,kind:'main'})
  }
  const names={gun:'武器箱',tank:'氧气瓶',barrel:'炸药桶',wall:'货箱',net:'拦网',pump:'逆流风扇',vents:'热泉',currents:'横流',cables:'绷索'}
- const all=layoutCache.get(s)||inventory(s)
- for(const {id,kind,o,locked,canDelete,relic,fixedKind} of all){
+ const all=generated?generatedEntries(s):layoutCache.get(s)||inventory(s)
+ const eligible=rules.canRandomize(s)
+ for(const {id,kind,o,locked,canDelete,relic,fixedKind,templateId} of all){
    const box=kind==='wall'||kind==='net'&&!o.axis
    const pt={id,kind,...rel(o,box?o.w/2:0,box?o.h/2:0),r:o.r||10,locked,canDelete,hidden:!!o.hidden,name:names[kind]}
+   if(generated){
+     if(o.schoolId!=null)pt.schoolId=o.schoolId
+     if(o.areaId)pt.areaId=o.areaId
+     if(templateId)pt.templateId=templateId
+   }else{
+     pt.canRoll=eligible({o,kind,locked,fixedKind})
+     if(o.schoolSize)pt.schoolSize=o.schoolSize
+   }
    if(o.trigger)pt.trigger=o.trigger
    if(fixedKind){
      pt.fixedKind=true
@@ -300,12 +349,17 @@ function describe(s){
      if(right>=162){warnings.push('教学水道被墙体封住，请留出至少 27 宽的通路');break}
    }
  }
- return {level,name:s.route.name,length:s.route.length,start:rel(s.home),goal:rel(s.goal),nodes,edges,objects,warnings,
+ if(generated){
+   warnings.push(...(s.mapNotices||[]))
+   for(const n of nodes){n.locked=true;n.widthEditable=false}
+ }
+ const event=s.lure?{...rel(s.lure),name:level===5?'万响掠影':level===8?'万响诱灯':'万响伏击'}:null
+ return {level,name:s.route.name,event,length:sea?.length??s.route.length,start:rel(s.home),goal:rel(s.goal),nodes,edges,objects,warnings,
    halls:(sea?.halls||[]).map(h=>({...rel(h),r:h.r,kind:h.kind})),
    boss:s.boss?{...rel({x:s.boss.cx,y:s.boss.cy}),w:s.boss.halfX*2,h:s.boss.halfY*2,name:s.boss.name}:null}
 }
 function revision(level){
  const m=config.maps?.[level]
- return active(m?.nodes)||active(m?.objects)?JSON.stringify(m):undefined
+ return active(m?.nodes)||active(m?.objects)||active(m?.zones)||active(m?.balance)?JSON.stringify(m):undefined
 }
-module.exports={validate,geometry,apply,describe,revision,reshape}
+module.exports={validate,geometry,apply,describe,revision,reshape,prepareRandom}

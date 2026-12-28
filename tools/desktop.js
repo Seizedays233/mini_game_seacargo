@@ -98,30 +98,34 @@ function createDesktop(port,surface,refit,illustrations,unlock){
  function refresh(force=false){
    if(!force&&performance.now()-lastUpdate<110)return
    lastUpdate=performance.now()
-   const g=port.inspect(),id=[g.mode,g.frozen,g.level,g.preview,g.phone].join('/')
+   const g=port.inspect(),range=g.chamber,id=[g.mode,g.frozen,g.level,g.preview,g.phone,range?.name,range?.stopped,g.loss].join('/')
    if(id!==prev){
      prev=id
      const lobby=['login','home','routes','garage','profile','times'].includes(g.mode)
      surface.style.cursor=lobby?'pointer':'crosshair'
      for(const cmd of ['retry','pause','step'])action(cmd).disabled=lobby
      for(const cmd of ['prev','next']){
-       routes.querySelector('[data-action="'+cmd+'"]').disabled=cmd==='prev'?g.level===0:g.level===stages.length-1
+       routes.querySelector('[data-action="'+cmd+'"]').disabled=!!range||(cmd==='prev'?g.level===0:g.level===stages.length-1)
      }
      for(const el of routes.querySelectorAll('[data-stage],[data-boss]')){
-       el.setAttribute('aria-pressed',String(Number(g.preview?el.dataset.boss:el.dataset.stage)===g.level+1))
+       el.disabled=!!range
+       el.setAttribute('aria-pressed',String(!range&&Number(g.preview?el.dataset.boss:el.dataset.stage)===g.level+1))
      }
      action('freeze').setAttribute('aria-pressed',String(g.frozen))
      action('freeze').firstChild.data=g.frozen?'解除定格':'定格画面'
      action('phone').firstChild.data=g.phone?'返回键鼠界面':'显示手机界面'
-     action('pause').firstChild.data=g.mode==='pause'?'继续':'暂停'
+     action('pause').firstChild.data=g.mode==='pause'||range?.stopped?'继续':'暂停'
      state.textContent=g.frozen?'已定格':({login:'登录',home:'主界面',routes:'选关',garage:'改装室',profile:'个人资料',times:'航程记录',ready:'待出发',play:'进行中',lost:'氧气耗尽',win:'已送达',transit:'转场',pause:'已暂停',weapon:'武器说明',fan:'风扇教学',intro:'教学'})[g.mode]||''
    }
-   info.textContent=['login','home','routes','garage','profile','times'].includes(g.mode)?'本机试玩 · 左侧为独立审关入口':stages[g.level].chapter.id+'-'+stages[g.level].number+'  '+g.name+'  ·  '+g.elapsed.toFixed(1)+' 秒\n'+
+   if(g.loss&&!g.frozen)state.textContent=g.loss
+   if(range&&!g.frozen)state.textContent=range.stopped?'已定格':'深海靶场'
+   info.textContent=range?range.name+'  ·  秒伤 '+Math.round(range.dps)+'\n无限供氧和备弹  ·  退出后返回原界面':
+     ['login','home','routes','garage','profile','times'].includes(g.mode)?'本机试玩 · 左侧为独立审关入口':stages[g.level].chapter.id+'-'+stages[g.level].number+'  '+g.name+'  ·  '+g.elapsed.toFixed(1)+' 秒\n'+
      '坐标  '+Math.round(g.x)+' , '+Math.round(g.y)+'   ·   余氧 '+Math.ceil(g.air)+'%'
    if(performance.now()>until)status.textContent=g.frozen?'按 F 返回游戏':'截图只保留游戏画面'
  }
  function capture(copy){
-   const g=port.inspect(),name=gameName+'_'+stages[g.level].chapter.id+'-'+stages[g.level].number+'_'+g.name+'_X'+Math.round(g.x)+'_Y'+Math.round(g.y)+'_'+Date.now()+'.png'
+   const g=port.inspect(),name=gameName+'_'+(g.chamber?'深海靶场_'+g.chamber.name:stages[g.level].chapter.id+'-'+stages[g.level].number+'_'+g.name+'_X'+Math.round(g.x)+'_Y'+Math.round(g.y))+'_'+Date.now()+'.png'
    const save=blob=>{
      const a=document.createElement('a')
      a.href=URL.createObjectURL(blob);a.download=name;body.appendChild(a);a.click();a.remove()

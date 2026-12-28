@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>武器试验场 · 深海投递员</title>
+<link rel="icon" href="data:image/jpeg;base64,AVATAR_DATA"><style>/*STYLE*/</style>
+</head>
+<body>
+<header><div class="wrap">
+ <div class="identity"><img src="data:image/jpeg;base64,AVATAR_DATA" alt=""><div>深海投递员</div><span>/</span><h1>武器试验场</h1></div>
+ <div class="space"></div>
+ <button id="local" class="quiet" aria-label="查看草稿改动">本机试验</button>
+ <button id="sound" class="quiet" aria-label="关闭音效" title="关闭音效"></button>
+ <button id="help" class="quiet" data-icon="help" aria-label="操作说明" title="操作说明"></button>
+ <button id="library" data-icon="layer">我的方案</button>
+ <button id="save" class="mint" data-icon="save">保存方案</button>
+</div></header>
+<main class="wrap">
+ <nav id="guns" aria-label="武器选择"></nav>
+ <div id="workspace">
+  <section id="stage">
+   <div id="tools">
+    <div class="group"><button id="shoot" class="on" data-icon="cross">试射</button><button id="edit" data-icon="plusbox">布置靶子</button></div>
+    <span class="divider"></span>
+    <button id="formation" class="quiet" data-icon="grid">预设靶阵</button>
+    <span class="space"></span>
+    <button id="auto" data-icon="play" title="朝准星持续射击">自动开火</button>
+    <button id="speed" class="speed" title="切换试射速度">1×</button>
+    <button id="pause" class="quiet" data-icon="pause" title="暂停模拟 (P)" aria-label="暂停模拟"></button>
+   </div>
+   <div id="tank">
+    <canvas id="field" width="1440" height="864" tabindex="0" aria-label="试射场地，按住射击。布置模式下点击放靶，拖动可移位。"></canvas>
+    <span id="frozen" hidden>模拟已暂停</span>
+    <div id="tooltip" hidden></div>
+   </div>
+   <div id="playTools">
+    <span id="ammo"></span><div id="mag"><b></b></div>
+    <button class="small" id="reload">换弹 <kbd>R</kbd></button>
+    <button class="small" id="dash">冲刺 <kbd>空格</kbd></button>
+    <span class="space"></span>
+    <label class="check"><input type="checkbox" id="guides" checked>射程预览</label>
+    <label class="check" title="靶子按敌人原始血量结算，击倒后 1.5 秒在原地重生"><input type="checkbox" id="mortal">可击倒</label>
+   </div>
+   <div id="editTools" hidden>
+    <div id="types"></div>
+    <div class="editrow"><span id="typeName"></span><span class="space"></span>
+     <button id="brush" data-icon="brush" title="按住拖动连续添加">连放</button>
+     <button id="erase" data-icon="trash" title="拖过靶子删除">擦除</button>
+     <button id="undo" data-icon="undo" title="撤销布置 (Ctrl+Z)">撤销</button>
+     <button id="clear" class="danger">清空</button></div>
+   </div>
+  </section>
+  <aside>
+    <div id="gunTitle"></div>
+    <div id="levels"></div>
+    <div id="tabs"><button data-tab="stats">基础参数</button><button data-tab="perks">升星强化</button><button data-tab="evos">进阶路线</button></div>
+    <div id="config"></div>
+    <div id="effective"></div>
+  </aside>
+  <section id="meter"><div id="metrics"></div><button id="reset" class="quiet" data-icon="restore" title="清空本轮数据、连击和弹道，补满所有弹匣">重测</button></section>
+ </div>
+ <footer><span id="tips"></span><span class="space"></span><button class="quiet small" id="showChanges"><span id="status" role="status">只在本机保存，不影响游戏</span>查看改动 ›</button></footer>
+</main>
+<dialog id="popup"></dialog><div id="toast" role="status" hidden></div>
+<script>/*SCRIPT*/</script>
+</body></html>

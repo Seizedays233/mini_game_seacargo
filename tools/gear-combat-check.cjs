@@ -45,8 +45,8 @@ function trial(gear={},bossPreview=0){
  assert.equal(s.boss.max,2500)
  assert.equal(trial({},5).boss.max,3300)
  assert.deepEqual([0,13,26,39,52,65,78].map(blastDamage),[60,50,40,30,20,10,0])
- assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60,7,14,24])
- assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90,10.5,21,36])
+ assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60,15,14,24])
+ assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90,22.5,21,36])
  assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,100,100,100,100,100,100,100]);assert.equal(swimSpeed(4,true),96)
  const impact=createImpact(s)
  assert.deepEqual([10,20,30,40,50,60,120].map(n=>impact.power({},n,true)),[20,30,50,60,80,90,180])
@@ -96,10 +96,10 @@ for(const boss of [false,true])for(const k of [0,1,2,3]){
 {
  const s=trial({pierce:1.15,mods:['last']},5),b=s.boss
  s.choose(2)
- const fire=()=>{s.aim(b.x-s.p.x,b.y-s.p.y,40);s.off();tick(s,22)}
+ const fire=(n=40)=>{s.aim(b.x-s.p.x,b.y-s.p.y,40);s.off();tick(s,n)}
  fire();assert.equal(s.bossDamage,138)
  s.air=19;fire();assert.equal(s.bossDamage,138+166)
- b.hp=b.max*.6+10;fire()
+ b.hp=b.max*.6+10;fire(22)
  assert.equal(s.bossDamage,138+166+10)
  assert.equal(b.hp,b.max*.6);assert.equal(s.criticals,1)
  assert.equal(s.hitNumbers.at(-1).value,248)

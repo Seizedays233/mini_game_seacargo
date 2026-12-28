@@ -38,7 +38,7 @@ function snapshot(s,e){
 for(const hz of [30,60,120]){
  const {s,e}=stage(),y=e.y
  s.aim(0,1,40)
- for(let n=0;n<10*hz;n++){
+ for(let n=0;n<15*hz&&(s.fired<36||s.shots.length);n++){
    tick(s,1,hz)
    assert(['rest','patrol'].includes(e.state),'连续命中间突然张嘴')
    assert.equal(e.y-y,5*(s.fired-s.shots.length),'每发命中应继续推动合壳的蚌')
@@ -124,7 +124,7 @@ for(const hz of [30,60,120]){
  Object.assign(s.p,{x:e.x,y:e.y-10})
  tick(s,6);assert.equal(s.hits,0)
 }
-// 从背面命中也不能绕过合壳防御。包括声爆范围伤害、九颗霰弹和环刃的回程。
+// 从背面命中也不能绕过合壳防御。包括声爆范围伤害、七颗霰弹和环刃的回程。
 for(let id=1;id<=6;id++){
  const {s,e}=stage()
  if(id<4)arsenal.assign(s,[0,1,2,3])
@@ -132,7 +132,7 @@ for(let id=1;id<=6;id++){
  s.p.y=e.y+95
  shot(s,0,-1);tick(s,17)
  assert.equal(s.fired,1);assert(e.wait>0&&e.y<e.oy,'攻击未压制 '+id)
- if(id===6){tick(s,16);assert(e.y>e.oy-1,'环刃回程应反向推动')}
+ if(id===6){tick(s,26);assert(e.y>e.oy-1,'环刃回程应反向推动')}
  blocked(s,e)
 }
 {

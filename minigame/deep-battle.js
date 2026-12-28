@@ -67,6 +67,19 @@ function impact(e,n,shot){
  }
  return n
 }
+// 接近的两群共用冲锋空档。上一波扑过后还留半秒喘息，首领房内一次只放一条。
+function chargeReady(e,s){
+ if(e.schoolId==null)return true
+ let left=e.reinforcement||e.schoolMate||e.flank?1:2
+ for(const a of s.enemies){
+   if(a===e||a.type!==5||a.hp<=0||a.gun!=null)continue
+   if(a.schoolId!==e.schoolId&&gap(a,s.p)>260)continue
+   if(a.state==='flank'||a.state==='rush'||a.schoolRecover&&a.state==='rest'&&a.wait>foes[5].cool*.55){
+     if(--left<=0)return false
+   }
+ }
+ return true
+}
 function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
  const aim=Math.atan2(dy,dx),p=s.p,unit=foes[e.type]
  function clear(limit){
@@ -83,15 +96,18 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
    if(e.state==='rush'){
      if(drift(e.angle,unit.rush)||powder.strike(e,'enemy')||e.wait<=0)rest(e,unit.cool)
    }else if(e.state==='flank'){
-     if(e.wait<=0){e.state='rush';e.wait=.57;warn()}
+     if(e.wait<=0){e.state='rush';e.wait=.57;e.schoolRecover=true;warn()}
    }else if(e.state!=='rest'||e.wait<=0){
-     const sight=clear(e.reinforcement?420:226)
+     const escort=(e.schoolMate||e.flank)&&!e.reinforcement
+     const sight=clear(e.reinforcement?420:escort?190:226)
      e.angle=aim
-     if(sight&&dist<145){
-       e.state='flank';e.wait=.39
-       e.angle+=e.reinforcement?0:(e.id%2?1:-1)*Math.min(.23,19/Math.max(1,dist))
+     if(sight&&dist<(escort?120:145)){
+       if(chargeReady(e,s)){
+         e.state='flank';e.wait=.39
+         e.angle+=e.reinforcement?0:(e.id%2?1:-1)*Math.min(.23,19/Math.max(1,dist))
+       }else if(dist<66)drift(aim+pi,unit.speed*.65)
      }else if(sight)drift(aim+(e.id%2?.29:-.29),unit.speed)
-     else drift(Math.atan2(e.oy-e.y,e.ox-e.x+Math.cos(e.phase*2.4+e.id)*28),19)
+     else drift(Math.atan2(e.oy-e.y,e.ox-e.x+Math.cos(e.phase*2.4+e.id)*(e.schoolId?6:28)),19)
    }
  }else if(e.type===6){
    // 张嘴时锁定方向，五发共用一个发射点，游出扇面或穿过远处弹隙均可躲避。
@@ -123,7 +139,7 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
    e.angle=(forward?0:pi)+(span?Math.atan(4*e.sag*(1-2*u)/span):0)
    if(pulling){
      if(e.wait<=0){
-       if(p.x>l-p.r&&p.x<r+p.r&&Math.abs(p.y-wireY(e,span?clamp((p.x-l)/span,0,1):0))<p.r+5)hurt(unit.wire)
+       if(p.x>l-p.r&&p.x<r+p.r&&Math.abs(p.y-wireY(e,span?clamp((p.x-l)/span,0,1):0))<p.r+5)hurt(unit.wire,e)
        sound('clawHit');rest(e,1.68)
      }
    }else{
@@ -147,7 +163,10 @@ function enemy(e,s,dt,{blocked,slide,hurt,sound,powder},dx,dy,dist){
      }
    }else turn(e,aim,dt*2.3)
  }
- if(gap(p,e)<p.r+e.r&&hurt(unit.touch)&&(e.type===5||e.type===8)){
+ // 小鱼只在扑击中造成碰撞伤害，排队和收招时可以从鱼群间穿过。
+ const small=e.type===5&&(e.schoolMate||e.flank)
+ if(small&&e.state!=='rush')return
+ if(gap(p,e)<p.r+e.r&&hurt(small?Math.ceil(unit.touch*.55):unit.touch,e)&&(e.type===5||e.type===8)){
    rest(e,1.4);drift(aim,-430)
  }
 }
@@ -317,7 +336,8 @@ function hit(b,n,sound,shot,part){
      sound('lurePing')
    }
  }
- return b.exposed>0?Math.ceil(1.45*n):n
+ // 吃到这招仍有正常输出窗口。完整躲开后反击才增伤，主动破灯则始终给弱点奖励。
+ return b.exposed>0&&(!a?.hitDiver||a.broken!=null)?Math.ceil(1.45*n):n
 }
 function rocks(b){return [-1,1].map(d=>({x:b.cx+d*87,y:b.cy-30}))}
 function cover(b,p){
@@ -333,7 +353,7 @@ function sweep(a,p,x,y,b,pass,hurt){
  const dx=b.x-x,dy=b.y-y
  const u=clamp(((p.x-x)*dx+(p.y-y)*dy)/Math.max(1e-6,dx*dx+dy*dy),0,1)
  if(Math.hypot(x+dx*u-p.x,y+dy*u-p.y)<=43){
-   a.struck=pass;hurt(b.phase===1?10:12)
+   a.struck=pass;hurt(b.phase===1?10:12,{x,y})
  }
 }
 function stagger(b,a,sound,key){
@@ -347,7 +367,7 @@ function sweepNet(a,net,delay,p,old,hurt,sound){
  net.netY=a.fromY+(a.toY-a.fromY)*clamp((t-a.launch)/(a.end-a.launch),0,1)
  if(!net.struck&&Math.abs(p.x-net.gapX)>a.gapR&&
     p.y>=Math.min(prev,net.netY)-11&&p.y<=Math.max(prev,net.netY)+11){
-   net.struck=true;hurt(a.second?13:10)
+   net.struck=true;hurt(a.second?13:10,a.toY>a.fromY?-pi/2:pi/2)
  }
  if(t>=a.end)sound('anchorSet')
 }
@@ -390,7 +410,8 @@ function reel(b,a,p,old,hurt,sound){
    if(cross(a.lock))sound('reelWind')
    if(cross(a.tight)){
      // 双套相交处只结算一次，收绳没有碰撞、卡盘或易伤。
-     if(gap(p,a.center)<=a.radius||a.other&&gap(p,a.other)<=a.radius)hurt(a.other?13:11)
+     const center=gap(p,a.center)<=a.radius?a.center:a.other&&gap(p,a.other)<=a.radius?a.other:null
+     if(center)hurt(a.other?13:11,center)
      sound('reelRush')
    }
  }else if(a.move==='haul'){
@@ -431,7 +452,8 @@ function trio(b,a,p,old,hurt,sound){
  const real=a.fish[a.real]
  b.x=real.x;b.y=real.y;a.lamp.x=b.x;a.lamp.y=b.y-283*a.scale
  if(old<4.37&&t>=4.37){
-   if(a.targets.some(m=>gap(p,m)<=53))hurt(14)
+   const target=a.targets.find(m=>gap(p,m)<=53)
+   if(target)hurt(14,target)
    sound('echoBite')
  }
 }
@@ -449,7 +471,7 @@ function wave(b,w,p,old,t,hurt,sound){
  w.radius=w.reverse?440-414*u:26+414*u
  if(!w.struck&&d>=Math.min(prev,w.radius)-10&&d<=Math.max(prev,w.radius)+10&&
     Math.cos(Math.atan2(p.y-b.y,p.x-b.x)-w.angle)<Math.cos(w.arc)){
-   w.struck=true;hurt(8+2*b.phase)
+   w.struck=true;hurt(8+2*b.phase,w.reverse?Math.atan2(p.y-b.y,p.x-b.x):b)
  }
 }
 function checkShelter(a,p){
@@ -477,7 +499,8 @@ function echo(b,a,p,old,hurt,sound){
    }
    const jet=a.backwash
    if(jet&&cross(jet.at)){
-     if(jet.lanes.some(l=>inJet(l,p,jet.half)))hurt(12)
+     const lane=jet.lanes.find(l=>inJet(l,p,jet.half))
+     if(lane)hurt(12,lane.from)
      b.exposed=a.span-t;sound('gillVent')
    }
  }else if(a.move==='sonar'){
@@ -503,7 +526,8 @@ function echo(b,a,p,old,hurt,sound){
    // 本次亮灯的所有落点同时合咬，即使两口重叠，也只结算一次。
    const latest=a.spots[a.spots.length-1]
    if(latest&&cross(latest.at)){
-     if(a.spots.some(q=>q.at===latest.at&&gap(p,q)<=a.biteR))hurt(10+b.phase)
+     const bite=a.spots.find(q=>q.at===latest.at&&gap(p,q)<=a.biteR)
+     if(bite)hurt(10+b.phase,bite)
      sound('echoBite')
      if(a.spots.length>=count)b.exposed=a.span-t
    }
@@ -517,7 +541,7 @@ function echo(b,a,p,old,hurt,sound){
    if(old<end)checkShelter(a,p)
    if(cross(.6)||cross(1.6))sound('echoMark')
    if(cross(a.hit)||drift&&drift.pulses.some(cross)){
-     if(!a.cover)hurt(drift?10:b.phase===1?11:14)
+     if(!a.cover)hurt(drift?10:b.phase===1?11:14,null)
      sound('gillVent')
      if(cross(end))b.exposed=a.span-t
    }
@@ -533,7 +557,7 @@ function echo(b,a,p,old,hurt,sound){
    if(cross(4.3))sound('echoLunge')
    if(t>=4.3&&old<4.75)glide(b,a.launch,a.target,ease((t-4.3)/.45))
    if(cross(4.75)){
-     if(gap(p,a.target)<=60)hurt(13)
+     if(gap(p,a.target)<=60)hurt(13,a.launch)
      sound('echoBite')
      if(a.echo===null){
        // 真身扑向最后的枪声。紧接着只记录一次当前脚下的水声，玩家仍有 1.3 秒离开。
@@ -542,7 +566,7 @@ function echo(b,a,p,old,hurt,sound){
      }else b.exposed=a.span-t
    }
    if(a.echo&&cross(a.echo.at)){
-     if(gap(p,a.echo)<=a.echo.r)hurt(12)
+     if(gap(p,a.echo)<=a.echo.r)hurt(12,a.echo)
      b.exposed=a.span-t;sound('echoBite')
    }
  }else trio(b,a,p,old,hurt,sound)
@@ -557,10 +581,15 @@ function step(b,s,dt,{hurt,sound,random=Math.random}){
  const old=a.age
  // 无敌或护盾免伤不等于站在判定外。落空对白看接触，命中对白看实际受伤。
  let contact=false,landed=false
- function strike(n){
+ function strike(n,source=b){
    contact=true
-   const hit=hurt(Math.max(1,Math.round(n*tuning[b.deep].damage[b.phase]*(b.attackScale||1))))
-   if(hit)landed=true
+   // 只提高普通航程卷师傅强化招式的命中代价。预警、闪避窗口和撞晕后的输出时间不变。
+   const heavy=b.deep===7&&b.phase===2&&b.attackScale?4/3:1
+   const hit=hurt(Math.max(1,Math.round(n*tuning[b.deep].damage[b.phase]*(b.attackScale||1)*heavy)),source)
+   if(hit){
+     landed=true
+     if(s.rogue)a.hitDiver=true
+   }
    return hit
  }
  a.age+=dt
@@ -570,8 +599,11 @@ function step(b,s,dt,{hurt,sound,random=Math.random}){
  if(b.exposed>0)b.exposed=Math.max(0,a.span-a.age)
  if(a.age>=a.span){
    b.cast=null;b.cover=false;b.skill='';b.cooldown=b.big?.85:.6
-   const side=p.x>b.cx?1:-1
-   s.items.push({kind:'bubble',x:b.cx+side*121,y:b.cy+28,age:0,amount:5})
+   // 普通海沟战完整躲过一招才留小气泡。冲刺免伤也算，增援掉落不受影响。
+   if(!a.hitDiver){
+     const side=p.x>b.cx?1:-1
+     s.items.push({kind:'bubble',x:b.cx+side*121,y:b.cy+28,age:0,amount:5})
+   }
  }
 }
 module.exports={reelRules,enemy,impact,clam,closedClam,repel,wireY,pullTime,bosses,pools,cue,reset,step,hit,rocks,onShot,zone,hidden}

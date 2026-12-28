@@ -1,15 +1,23 @@
 'use strict'
 // node tools/studio-sync-check.cjs。仅在系统临时目录，用真实服务、游戏打包器和文件系统测试。
-// 不启动常驻编辑器，不读取或覆盖本机的 .studio 历史、配置或发布页。
+// 只在临时工程中存草稿和快照，验证所有旧写回入口均不可用。
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
 const {once}=require('node:events')
 const {history}=require('./studio/history.cjs')
 const {start}=require('./studio/server.cjs')
-const {base}=require('./studio/project.cjs')
+const {base,project}=require('./studio/project.cjs')
 const preview=require('./preview-paths.cjs')
 
 async function run(){
+ // 模拟仍在运行时更新模块清单。只替换这次测试的内存读取，不编辑真实清单。
+ const manifest=path.join(__dirname,'game-modules.json'),readFile=fs.readFileSync
+ const ids=JSON.parse(readFile(manifest,'utf8'))
+ try{
+   fs.readFileSync=(f,...args)=>f===manifest?JSON.stringify(ids.filter(id=>id!=='range-saves')):readFile(f,...args)
+   assert.throws(()=>project(),/未注册游戏模块 \.\/range-saves/)
+ }finally{fs.readFileSync=readFile}
+ assert.equal(project().stages.length,10)
  const temp=fs.realpathSync(os.tmpdir())
  const root=fs.mkdtempSync(path.join(temp,'seacargo-studio-test-'))
  assert.equal(path.dirname(fs.realpathSync(root)),temp)
@@ -68,88 +76,90 @@ async function run(){
    assert(!fs.existsSync(desktop)&&!fs.existsSync(cloud))
    console.log('PASS 草稿落盘、真实地形与物件、试跑内嵌配置、发布文件保持原样')
 
-   for(const op of ['save','sync','rollback'])await api(op,{revision:origin.revision,data:second,id:origin.versions[0].id},409)
-   assert.equal(text(book),before)
+   const change={revision:saved.revision,data:second,id:origin.versions[0].id}
+   for(const op of ['sync','rollback']){
+     await api(op,change,403)
+     assert.throws(()=>state.change(op,change),err=>err.status===403)
+   }
+   await api('save',{...change,revision:origin.revision},409)
+   await api('snapshot',{revision:origin.revision,label:'过期请求'},409)
    await api('save',{revision:saved.revision,data:{stats:{'weapon.0.damage':-5}}},400)
-   assert.equal(text(book),before)
    await api('save',{revision:saved.revision,data:{maps:{5:{objects:{e999:{x:0,y:500}}}}}},400)
    assert.equal(text(book),before)
    const invalid={maps:{5:{objects:{'new-lost':{kind:'tank',x:9100,y:-100}}}}}
-   const check=await api('check',{data:invalid})
-   assert.equal(check.warnings[0].level,5)
+   assert.equal((await api('check',{data:invalid})).warnings[0].level,5)
    const out=await api('save',{revision:saved.revision,data:invalid})
-   await api('sync',{revision:out.revision},400)
+   await api('sync',{revision:out.revision},403)
+   assert.deepEqual(read(live),{})
+   assert.equal(text(index),'旧发布页\n')
+   const ready=await api('save',{revision:out.revision,data:draft})
+   console.log('PASS 旧同步与游戏回滚入口拒绝访问，多窗口冲突和参数校验生效')
+
+   // 存快照只取当前已经保存的草稿，忽略请求中夹带的另一份配置。
+   const first=await api('snapshot',{revision:ready.revision,label:'海沟巡检',data:second})
+   assert.deepEqual(first.draft,draft)
+   assert.deepEqual(first.live,{})
+   assert.equal(first.versions.length,2)
+   const version=first.versions[0]
+   assert.equal(version.draftOnly,true)
+   assert.equal(version.label,'海沟巡检')
+   assert.deepEqual((await api('version',{id:version.id})).data,draft)
+   assert.deepEqual((await api('version',{id:origin.versions[0].id})).data,{})
+   assert.equal(history(root).view().revision,first.revision)
+   await api('snapshot',{revision:ready.revision,label:'旧窗口'},409)
+   const more=await api('save',{revision:first.revision,data:second})
+   const next=await api('snapshot',{revision:more.revision,label:'改进方案'})
+   assert.deepEqual(next.live,{})
+   assert.deepEqual(next.draft,second)
+   assert.deepEqual(next.versions.slice(1),first.versions)
+   assert.deepEqual(state.get(version.id).data,draft)
+   const loaded=await api('save',{revision:next.revision,data:state.get(version.id).data})
+   assert.equal(state.view().revision,loaded.revision)
+   assert.deepEqual(state.view().draft,draft)
+   assert.deepEqual(state.view().versions,next.versions)
+   await api('rollback',{revision:loaded.revision,id:version.id},403)
+   assert.deepEqual(read(live),{})
+   assert(!fs.existsSync(desktop)&&!fs.existsSync(cloud))
+   console.log('PASS 多份具名快照可读可载入草稿，游戏配置、网页及云端文件未改变')
+
+   // 写盘失败时，仅清理这次未完成的草稿临时文件，保留旧历史。
+   const rename=fs.renameSync,previous=text(book)
+   fs.renameSync=function(from,to){
+     if(to===book)throw Error('模拟草稿写盘失败')
+     return rename.call(this,from,to)
+   }
+   try{
+     const error=await api('snapshot',{revision:loaded.revision,label:'故障演练'},400)
+     assert.match(error.error,/模拟草稿写盘失败/)
+   }finally{fs.renameSync=rename}
+   assert.equal(text(book),previous)
+   assert(!fs.readdirSync(file('.studio')).some(name=>name.endsWith('.tmp')))
+
+   // 构造旧版未完成的发布事务。启动、查看和存草稿都不能重放、改写或删除它。
+   write(journal,{files:[{relative:'index.html',present:true},{relative:'minigame/studio-data.json',present:false}]})
+   const backup=file('.studio','previous0')
+   fs.writeFileSync(backup,'待人工检查的旧版备份')
+   const restart=history(root)
+   assert.equal(restart.view().revision,loaded.revision)
+   assert.equal(text(book),previous)
    assert.equal(text(index),'旧发布页\n')
    assert.deepEqual(read(live),{})
-   const ready=await api('save',{revision:out.revision,data:draft})
-   console.log('PASS 多窗口过期写入冲突、无效参数拒绝、越界草稿可暂存但不可同步')
-
-   // 在游戏配置原子替换时模拟写盘失败，此前已有多份页面和云端文件写出。
-   // 第二种故障同时打断首次恢复，验证下次打开项目能按事务记录继续恢复。
-   async function fault(revision,interrupt){
-     const rename=fs.renameSync
-     let blocked=false,interrupted=false
-     fs.renameSync=function(from,to){
-       if(!blocked&&to===live){blocked=true;throw Error('模拟写盘失败')}
-       if(blocked&&interrupt&&!interrupted&&to===index){interrupted=true;throw Error('模拟恢复被中断')}
-       return rename.call(this,from,to)
-     }
-     try{
-       const r=await api('sync',{revision},400)
-       assert.match(r.error,/模拟/)
-     }finally{fs.renameSync=rename}
-     assert(blocked)
-     assert.equal(interrupted,interrupt)
-     assert.equal(fs.existsSync(journal),interrupt)
-     assert.equal(history(root).view().revision,revision)
-     assert(!fs.existsSync(journal))
-     assert(!fs.readdirSync(file('.studio')).some(name=>/^previous\d+$|\.tmp$/.test(name)))
-   }
-   await fault(ready.revision,false)
+   write(live,second)
+   await api('save',{revision:loaded.revision,data:{}},409)
+   const external=restart.view()
+   assert.deepEqual(external.live,second)
+   assert.deepEqual(external.draft,draft)
+   assert.equal(text(book),previous)
+   const final=await api('snapshot',{revision:external.revision,label:'本机分析'})
+   assert.deepEqual(final.draft,draft)
+   assert.equal(final.versions[1].label,'工程外部更新')
+   assert.deepEqual(final.versions.slice(2),next.versions)
+   assert.deepEqual(read(live),second)
+   assert.equal(text(backup),'待人工检查的旧版备份')
+   assert(fs.existsSync(journal))
    assert.equal(text(index),'旧发布页\n')
    assert(!fs.existsSync(desktop)&&!fs.existsSync(cloud))
-   assert.deepEqual(read(live),{})
-   const synced=await api('sync',{revision:ready.revision,label:'海沟巡检'})
-   assert.equal(synced.versions[0].label,'海沟巡检')
-   assert.equal(synced.versions.length,2)
-   assert.deepEqual(synced.live,draft)
-   assert.deepEqual(read(live),draft)
-   assert.deepEqual(read(cloud),{stats:draft.stats})
-   const runtime=file('minigame','studio-data.js')
-   assert.deepEqual(require(runtime),draft)
-   assert.deepEqual(require(file('cloudfunctions','harbor','studio-data')),{stats:draft.stats})
-   for(const page of [index,desktop])assert(text(page).includes(message)&&text(page).includes('new-test'))
-   assert(!text(index).includes('playerOptions.studioStart'))
-   await api('sync',{revision:synced.revision},400)
-   const more=await api('save',{revision:synced.revision,data:second})
-   const published=[index,desktop,cloud,live,book].map(f=>fs.readFileSync(f))
-   await fault(more.revision,true)
-   for(const [i,f] of [index,desktop,cloud,live,book].entries())assert(published[i].equals(fs.readFileSync(f)),f+' 内容被改写')
-   console.log('PASS 同步生成网页、试玩页、游戏与云端配置，写盘失败及恢复中断后逐字节复原')
-
-   const rolled=await api('rollback',{revision:more.revision,id:origin.versions[0].id})
-   assert.deepEqual(rolled.live,{})
-   assert.deepEqual(rolled.draft,{})
-   assert.deepEqual(read(live),{})
-   assert.deepEqual(read(cloud),{})
-   delete require.cache[require.resolve(runtime)]
-   assert.deepEqual(require(runtime),{})
-   assert(!text(index).includes(message)&&!text(desktop).includes(message))
-   const backup=rolled.versions.find(v=>v.draftOnly)
-   assert(backup)
-   assert.deepEqual((await api('version',{id:backup.id})).data,second)
-   assert.deepEqual(state.get(synced.versions[0].id).data,draft)
-   await api('rollback',{revision:rolled.revision,id:'missing'},400)
-   assert.equal(state.view().revision,rolled.revision)
-   const pending=await api('save',{revision:rolled.revision,data:second})
-   write(live,draft)
-   await api('sync',{revision:pending.revision},409)
-   const changed=state.view()
-   assert.deepEqual(changed.draft,second)
-   assert.deepEqual(changed.live,draft)
-   assert.deepEqual(read(live),draft)
-   assert.equal(changed.versions[0].label,'工程外部更新')
-   console.log('PASS 回滚保留未同步草稿，外部修改防覆盖，旧版本可重新取回')
+   console.log('PASS 草稿写入失败后旧版本保持原样，不重放旧事务，不覆盖外部游戏改动')
  }finally{
    if(server){
      server.closeAllConnections()

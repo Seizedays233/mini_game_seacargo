@@ -1,6 +1,6 @@
 'use strict'
 // 选择与配装总览共用同一张邮局工单。面板缩放后回写屏幕命中框，避免小屏点偏。
-const {evolutions,counts,perks}=require('./rogue-catalog')
+const {evolutions,counts,perks,farPerk,discRank,gated,unlocked}=require('./rogue-catalog')
 const {capacity,recycleHits}=require('./arsenal')
 const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
 const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
@@ -127,7 +127,8 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  }
  function card(item,index,y,evo,time,keyboard){
    const id=item.id??s.rogue.cards.id,weapon=s.rogue.guns[id],current=weapon.stars%3
-   const k=evo?branch[item.branch]:s.colors[id],upgrade=!evo&&current===2
+   const linked=item.partner!=null,derived=!!item.requires
+   const k=evo?linked?s.colors[item.partner]:derived?gold:branch[item.branch]||mint:s.colors[id],upgrade=!evo&&current===2
    const tone=item.rare||upgrade?gold:k
    box(31,y+4,328,108,16,'#031a2d')
    box(31,y,328,108,16,gradient(y,108,item.rare?'#67421d':evo?'#343552':'#184961',item.rare?'#36253b':evo?'#182344':'#0a3149'),tone,1.6)
@@ -135,10 +136,15 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    box(32,y+15,3,78,2,tone)
    const center=79
    badge(center,y+44,30,k)
-   if(evo){
+   if(linked){
+     gun(id,center-6,y+33,1)
+     gun(item.partner,center+6,y+55,1)
+     shine(center+17,y+27,4+Math.sin(time*5),gold)
+   }else if(evo){
      const shape={'连锁电':5,加速:6,蓄力:5,追射:0,往返:4,拾取:3,反弹:4,范围:1}
-     roundArt(id,center,y+44,shape[item.tag]??item.branch,k,time)
+     roundArt(id,center,y+44,derived?[0,1,4,1,0,5,4][id]:shape[item.tag]??item.branch,k,time)
    }
+   else if(item.perks?.includes(farPerk))roundArt(id,center,y+44,6,k,time)
    else gun(id,center,y+44,1.64)
    if(item.rare){
      shine(102,y+24,6+2*Math.cos(time*5),gold)
@@ -150,7 +156,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    }
    if(evo){
      box(54,y+81,50,18,7,k)
-     label(item.branch<3?'专属':'通用',center,y+90,11,ink,true)
+     label(linked?'联动':derived?'衍生':item.branch<3?'专属':'通用',center,y+90,11,ink,true)
    }else stars(center,y+89,7.7,current,true)
    for(let i=0;i<8;i++)line(119,y+14+11*i,119,y+18+11*i,'#487188',1)
    textFit(evo?item.name:s.weapons[id],131,y+23,18,128,tone)
@@ -162,8 +168,15 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    effectRows(item,y,evo,k)
    if(evo){
      const prev=weapon.evos.lastIndexOf(item.branch)
-     const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev))[item.branch]:null
-     textFit(prior?'强化「'+prior.name+'」至 '+item.rank+' 级':'解锁新分支',131,y+90,12.4,196,k)
+     const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev),weapon.perks)[item.branch]:null
+     let hint=prior?'强化「'+prior.name+'」至 '+item.rank+' 级':'解锁新分支'
+     if(linked)hint='联动不消耗'+s.weapons[item.partner]+'弹药'
+     else if(derived)hint='源自'+item.condition
+     else if(weapon.stars<9){
+       const next=evolutions(id,[...weapon.evos,item.branch],weapon.perks)[gated]
+       if(next.eligible&&next.requires.includes(item.branch)&&next.requires.length===item.rank)hint='后续可抽「'+next.name+'」'
+     }
+     textFit(hint,131,y+90,12.4,196,k)
    }else{
      const next=upgrade?'立即进阶':'还差 '+(2-current)+' 星进阶'
      const step=item.grant?item.grant+' · '+next:next
@@ -173,7 +186,10 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  }
  function summaryLine(slot,y){
    const id=s.guns[slot],r=s.rogue.guns[id],k=s.colors[id],n=r.stars
-   const list=r.evos.map((branch,i)=>evolutions(id,r.evos.slice(0,i))[branch].name)
+   const list=r.evos.map((branch,i)=>{
+     const o=evolutions(id,r.evos.slice(0,i),r.perks)[branch]
+     return o.partner==null?o.name:o.name+(unlocked(s.rogue.weaponLevels,id,o.partner)?'':'（改装不足）')
+   })
    box(31,y,328,87,15,gradient(y,87,'#15415b','#0a2c43'),s.weapon===slot?k:'#356780',1.3)
    badge(73,y+34,23,k)
    gun(id,73,y+34,1.37)
@@ -182,11 +198,13 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    textFit(s.weapons[id]+(r.evos.length?'  ·  '+r.evos.length+' 阶':''),116,y+20,16.5,157,k)
    const equipped=!!s.owned[slot]
    textFit(equipped?s.ammo[slot]+' / '+(slot?s.reserveAmmo[slot]:'∞'):'待拾取',344,y+20,12.5,78,muted,true,'right')
-   const names=['伤害','射速','弹匣','换弹','首发','尾段','换枪','冲刺']
-   const stats=counts(r).map((v,i)=>!v?'':names[i]+'+'+(i===2?s.capacity[slot]-capacity[id]:perks[i][2]*v+'%')).filter(Boolean)
+   const names=['伤害','射速','弹匣','换弹','首发','尾段','换枪','冲刺','远投']
+   const levels=counts(r)
+   if(id===6)levels[farPerk]=discRank(r)
+   const stats=levels.map((v,i)=>!v?'':names[i]+'+'+(i===2?s.capacity[slot]-capacity[id]:perks[i][2]*v+'%')).filter(Boolean)
    if(!stats.length)stats.push('尚未升星')
    const rows=stats.length>4?[stats.slice(0,4),stats.slice(4)]:[stats]
-   rows.forEach((line,i)=>textFit(line.join('   '),116,y+(rows.length>1?38+i*15:44),12.5,230,paper))
+   rows.forEach((line,i)=>textFit(line.join(line.length>4?' ':'   '),116,y+(rows.length>1?38+i*15:44),12.5,230,paper))
    textFit(list.length?list.join('  ·  '):'尚未进阶',116,y+71,12.6,230,list.length?gold:muted)
  }
  function video(H,top,bottom,keyboard){
@@ -269,7 +287,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      label('返回',195,y+21,15,ink,true)
      hit(43,y-1,304,44,-1)
    }else{
-     let tip=p.error||(p.refreshed?'本级刷新已用完':s.rewardType==='none'?'选择一项强化':evo?'刷新将换出另三条分支':'每级可刷新一次，升星与进阶共用')
+     let tip=p.error||(p.refreshed?'本级刷新已用完':s.rewardType==='none'?'选择一项强化':evo?'刷新优先出现其他分支':'每级可刷新一次，升星与进阶共用')
      if(keyboard)tip='1–3 选择   ·   '+tip
      textFit(tip,195,content+11,12.5,314,p.error?gold:muted,true,'center')
      if(free){
@@ -311,13 +329,12 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  }
  function pause(y){
    const r=s.rogue
-   box(53,y+277,284,36,11,'#114354','#4cadad')
-   star(72,y+295,8,gold)
-   label('本章配装',91,y+295,14,mint,true,'left')
-   if(r.seed>0)textFit('航线 #'+r.seed,194,y+295,11.5,80,muted,false,'center')
-   label('Lv.'+r.level+' / 21',303,y+295,13,gold,true,'right')
-   chev(320,y+295,4,mint)
-   touch(53,y+276,284,38,-1)
+   box(53,y+277,169,36,11,'#114354','#4cadad')
+   star(69,y+295,8,gold)
+   label('本章配装',83,y+295,13,mint,true,'left')
+   label('Lv.'+r.level+' / 21',201,y+295,12,gold,true,'right')
+   chev(211,y+295,3,mint)
+   touch(53,y+276,169,38,-1)
  }
  // 用邮戳显示当前枪已集中的次数。信封颜色沿用盖章枪的配色，换枪后亮起。
  function marks(e){

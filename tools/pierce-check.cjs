@@ -51,36 +51,37 @@ port.motion(3,311,750)
 shots(0)
 push(3)
 shots(1)
-tick(21);shots(1)
+tick(39);shots(1)
 port.motion(3,337,719)
 shots(1) // 改变瞄准方向不能提前开火。
 tick();shots(2)
-tick(22);shots(3) // 保持摇杆，不需要新的移动事件。
+tick(40);shots(3) // 保持摇杆，不需要新的移动事件。
 assert(!labels.some(t=>t.includes('推到外圈持续连射')))
 release(3)
 press(4);push(4)
 shots(3)
 release(4)
 
-// 0.36 秒冷却期间重新滑动并保持，直到第 22 帧才出下一发。
+// 每秒 1.5 发，冷却期间重新滑动并保持，直到第 40 帧才出下一发。
 press(5);push(5)
-tick(21);shots(3)
+tick(39);shots(3)
 tick();shots(4)
 release(5,true)
 press(6);push(6)
 tick(6);release(6,true)
 push(6) // 已取消的手指即使再收到移动事件也不应触发射击。
-tick(30);shots(4)
+tick(40);shots(4)
 press(7);push(7)
 shots(5)
 // 同一手指不离开屏幕，回中再推到外圈也能打出下一发。
 tick(10);port.motion(7,311,765);tick(30);shots(5)
 push(7);shots(6)
-tick(30);shots(7)
+tick(40);shots(7)
 assert(!labels.some(t=>t.includes('推到外圈持续连射')))
 release(7)
 tick(30);shots(7)
 // 桌面端把声爆炮放到同一个箱子，验证按住鼠标、频繁点击、切枪与松开。
+state['harbor-v1-arsenalBits']=7 // 进入第二章后才允许第一章自选配装。
 state['harbor-v1-workshop']=JSON.stringify({picks:[[1,3,2],null]})
 port=start(true)
 frame=0;port.resize(390,844,1);port.frame(10)
@@ -93,9 +94,9 @@ assert(labels.includes('声爆炮')&&labels.some(t=>t.includes('按住左键连�
 port.key('Space',true);port.key('Space',false);tick()
 const mouse=op=>port.point(op,1,100,120,0)
 mouse('move');tick();assert.equal(port.inspect().fired,0)
-mouse('down');tick(52);assert.equal(port.inspect().fired,1)
+mouse('down');tick(39);assert.equal(port.inspect().fired,1)
 tick();assert.equal(port.inspect().fired,2)
-for(let i=0;i<52;i++){mouse('up');mouse('down');tick()}
+for(let i=0;i<39;i++){mouse('up');mouse('down');tick()}
 assert.equal(port.inspect().fired,2)
 tick();assert.equal(port.inspect().fired,3)
 mouse('up');tick(60);assert.equal(port.inspect().fired,3)

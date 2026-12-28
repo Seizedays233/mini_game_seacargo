@@ -41,21 +41,6 @@ module.exports=function equipmentArt(c,art,ui){
    const k=[1.34,1.2,1.23,1.32,1.2,1.21,1.28][i]
    c.translate(1.5,0);c.rotate(-.35);c.scale(k,k)
    art.gun(0,0,i)
-   if(i>=4)return
-   c.rotate(-.23)
-   if(!i){
-     line(-10,2,6,2,'#d56618',1.5);line(-10,5,-7,5,gold,1.3)
-     line(8,-3,12,-3,white,1.4);line(15,-4,15,.6,'#0e5774',1.5);bolt(-12,-2,1.2)
-   }else if(i===1){
-     line(-15,-2,-12,-2,white,1.4);line(-7,.6,7,-.2,'#12887d',1.1)
-     line(1.6,4,5,4,ink,1.25);line(15,-3,17,-3,white,1.2)
-   }else if(i===2){
-     line(-7,-6.5,1,-6.5,white,1.2);line(-15,.2,-10,.2,'#2382b1',1.4)
-     line(3,-8,3,-4,mint,1.5);line(13,-1,17,-1,white,1.1)
-   }else{
-     line(-14,-3,-9,-3,'#ffe8ff',1.4);line(-14,1,-4,1,'#8e48ba',1)
-     arc(2,0,5,-.46,.46,white,1.1)
-   }
  }
  function tank(){
    c.rotate(.32)

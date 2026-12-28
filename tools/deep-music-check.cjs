@@ -2,8 +2,8 @@
 // node tools/deep-music-check.cjs。用关卡事件和微信播放器回调核对第二章的选曲与停播。
 const assert=require('node:assert/strict'),fs=require('node:fs')
 const create=require('../minigame/core')
-const {drive,seeded}=require('./balance.cjs')
-const {huntLamp}=require('./deep-battle-check.cjs')
+const {seeded}=require('./balance.cjs')
+const drive=require('./rogue-boss-stress.cjs').createDeepDriver(79)
 const {capture,restore}=require('../minigame/rescue-snapshot')
 function start(level,options={}){
  const store={'harbor-v1-open':9,'harbor-v1-last':level,'harbor-v1-guide':'off','harbor-v1-intros':127}
@@ -47,8 +47,7 @@ for(const level of [7,9]){
  for(let frame=0;frame<12000&&s.mode==='play';frame++){
    const b=s.boss
    expect(['waiting','ambush','dead'].includes(b.state)?'trench':'predator')
-   if(b.phase===3&&b.active&&s.canFight())huntLamp(s)
-   else drive(s,s.goal)
+   drive(s,s.goal)
  }
  assert.equal(s.mode,'win');expect(null)
  assert.deepEqual(tracks.filter(Boolean),['trench','predator','trench'])

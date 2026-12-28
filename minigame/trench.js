@@ -107,8 +107,8 @@ function hazards(s,dt,hurt,slide,sound){
      const speed=(s.gear.mods.includes('current')?currentScale:1)*(42+7*Math.sin(s.elapsed*3))*side*dt
      slide(p,-e.uy*speed,e.ux*speed)
    }else if(zone.phase(s.elapsed)>=3&&Math.abs(along)<(kind==='vents'?33:18)){
-     if(kind==='vents'&&across>=-e.r*.4)hurt(9)
-     if(kind==='cables'&&zone.taut())hurt(7)
+     if(kind==='vents'&&across>=-e.r*.4)hurt(9,{x:x-e.uy*side*e.r,y:y+e.ux*side*e.r},null,'被热泉灼伤')
+     if(kind==='cables'&&zone.taut())hurt(7,zone,null,'被缆绳击中')
    }
  }
 }

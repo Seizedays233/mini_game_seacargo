@@ -128,6 +128,12 @@ for(const win of [true,false]){
  if(win){leftward('离港',120);draw(50)}
  const label=win?'驶向沉船船坞':'从补给站重试'
  const click=()=>{const [x,y]=labels.get(label);port.down(7,x,y);port.up(7,x,y)}
+ if(!win){
+   // 失氧后等打捞艇离场再验证吊牌。上面的 draw(8) 可能跨过失败帧。
+   draw(118);assert(!labels.has(label));assert.equal(anchors.length,0)
+   for(let j=0;j<16&&!labels.has(label);j++)draw(1)
+   assert(labels.has(label),'失氧镜头结束后显示重试面板')
+ }
  draw(9);const first=labels.get(label)[1]
  draw(7);assert(labels.get(label)[1]>first)
  click();assert.equal(port.inspect().mode,win?'win':'lost')

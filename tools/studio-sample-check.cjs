@@ -1,0 +1,83 @@
+'use strict'
+// 通过与创作台相同的模块加载器组装一次性试算环境，无磁盘写入。
+const assert=require('node:assert/strict')
+const {project}=require('./studio/project.cjs')
+const {catalog,compare}=require('./studio/lab-data.cjs')
+const {sample}=require('./studio/sample.cjs')
+const {use}=project()
+const decks=catalog(use),base=decks[0].perks.map(p=>p.value)
+const layers=(i,n=1,size=8)=>Array.from({length:size},(_,j)=>i===j?n:0)
+const branch=(i,n=1)=>layers(i,n,6)
+const run=(id,opts={},load=use)=>sample(load,{id,perks:layers(-1,1,id===6?9:8),ranks:branch(-1),
+ values:id===6?decks[6].perks.map(p=>p.value):base,...opts})
+const before=JSON.stringify(use('./rogue-catalog').perks)
+const baseline=run(0)
+assert.equal(baseline.first,10)
+assert.equal(baseline.total,120)
+assert.equal(baseline.magazine,12)
+assert.equal(baseline.seconds,4.87)
+assert.equal(baseline.dps,24.66)
+assert.equal(baseline.rate,3)
+assert.equal(baseline.reload,1.2)
+const modified=project({stats:{'weapon.0.damage':20,'weapon.0.ammo':20}}).use
+assert.equal(run(0,{},modified).total,400)
+assert.equal(run(0,{perks:layers(0,2),values:[50,...base.slice(1)]},modified).total,800)
+assert.equal(run(0,{perks:layers(1,2)}).rate,3.72)
+assert.equal(run(1).reload,.9)
+assert.equal(run(2).reload,1.05)
+assert.equal(run(0,{perks:layers(2),values:base.map((n,i)=>i===2?4:n)}).magazine,16)
+assert.equal(run(0,{perks:layers(3)}).reload,.92)
+assert.equal(run(0,{perks:layers(4)}).first,16)
+assert.equal(run(0,{perks:layers(5)}).total,134)
+for(const [condition,first] of Object.entries({normal:10,dash:19,swap:17,both:26})){
+ const r=run(0,{perks:[0,0,0,0,0,0,1,1],condition})
+ assert.equal(r.first,first)
+ assert.equal(r.total,first+110)
+}
+assert(run(1,{ranks:branch(2,2)}).seconds<run(1).seconds)
+assert.equal(run(2,{ranks:branch(1)}).total,run(2).total)
+assert(run(3,{ranks:branch(1)}).total>run(3).total)
+assert(run(4,{distance:60}).total>run(4,{distance:180}).total)
+assert.equal(run(5).first,98)
+assert.equal(run(5).total,98+23*14)
+assert.equal(run(6,{distance:180}).total,run(6).total)
+assert.equal(run(6,{ranks:branch(1)}).total,2*run(6).total)
+assert.deepEqual(decks.map(d=>d.perks.length),[8,8,8,8,8,8,9])
+assert.equal(decks[6].perks[8].value,25)
+assert(!decks[6].routes[6])
+assert.equal(decks[6].derived.requirePerk,8)
+assert.equal(decks[6].derived.name,'顺路再送')
+const trial=(lab,distance=220,comparison='bare')=>compare(project,{},{id:6,condition:'normal',comparison,distance,lab})
+for(let rank=0;rank<=3;rank++){
+ for(const [i,distance] of [220,270,310].entries()){
+   const {baseline,current}=trial({'6.level.8':rank},distance)
+   assert.equal(baseline.outbound,184)
+   assert.equal(baseline.first,0)
+   assert.equal(current.outbound,[184,230,276,322][rank])
+   assert.equal(current.first,rank>i?60:0)
+ }
+}
+const tuned=trial({'6.level.8':1,'6.value.8':50},270,'equal')
+assert.equal(tuned.baseline.outbound,230)
+assert.equal(tuned.baseline.first,0)
+assert.equal(tuned.current.outbound,276)
+assert.equal(tuned.current.first,60)
+// 已满九星的旧稿仍可读取、继续编辑文案和试射，不会额外扣星。
+const old={'6.level.0':3,'6.level.1':3,'6.level.2':3,'6.rank.6':2,'6.name.6.0':'旧稿名称','6.desc.6.2':'旧稿说明'}
+assert.equal(trial(old,270).current.outbound,276)
+assert.equal(run(6,{ranks:layers(6,1,7),perks:layers(-1),values:base}).outbound,230)
+assert.equal(trial({'6.rank.6':2,'6.level.8':1},310).current.first,60)
+for(const lab of [{'0.level.8':1},{'1.value.8':50},{'6.level.8':4},{'6.rank.6':2,'6.level.8':2}])
+ assert.throws(()=>trial(lab))
+assert.throws(()=>run(1,{distance:220}))
+assert.equal(run(6).outbound,184)
+for(let id=0;id<7;id++)for(let i=0;i<6;i++)for(let n=1;n<=3;n++){
+ const r=run(id,{ranks:branch(i,n)})
+ for(const k of ['first','total','seconds','dps','magazine','rate','reload'])assert(Number.isFinite(r[k])&&r[k]>0)
+ assert(r.total>=r.first)
+}
+for(const bad of [{id:7},{distance:42},{condition:'a'},{perks:layers(0,4)},{ranks:[2]},
+ {values:layers(2,101)},{values:layers(2,.5)},{values:layers(7,301)}])assert.throws(()=>run(0,bad))
+assert.deepEqual(run(0),baseline)
+assert.equal(JSON.stringify(use('./rogue-catalog').perks),before)
+console.log('PASS 七枪单靶、八项通用属性、环刃远投与旧稿、四种起手、距离衰减、126 项进阶、参数校验和隔离')

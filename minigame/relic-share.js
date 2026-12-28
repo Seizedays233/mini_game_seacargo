@@ -21,7 +21,8 @@ function postcard(c,entry,existing){
    c.beginPath();c.moveTo(x+r,y);c.lineTo(x+b-r,y);c.quadraticCurveTo(x+b,y,x+b,y+r)
    c.lineTo(x+b,y+d-r);c.quadraticCurveTo(x+b,y+d,x+b-r,y+d)
    c.lineTo(x+r,y+d);c.quadraticCurveTo(x,y+d,x,y+d-r);c.lineTo(x,y+r)
-   c.quadraticCurveTo(x,y,x+r,y);c.closePath();c.fillStyle=fill;c.fill()
+   c.quadraticCurveTo(x,y,x+r,y);c.closePath()
+   if(fill){c.fillStyle=fill;c.fill()}
    if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
  }
  function text(str,x,y,size,color,align='center',max=298){
@@ -73,7 +74,7 @@ function postcard(c,entry,existing){
  for(const [x,y,r] of [[121,86,4],[201,121,3],[185,72,3.6],[130,135,2.5]]){
    line(x-r,y,x+r,y,ice,1.3);line(x,y-r,x,y+r,ice,1.3)
  }
- const art=existing||createCollectionView(c,null,{ring,box,line})
+ const art=existing||createCollectionView(c,null,{ring,box,line,shot5:()=>entry.shot5})
  art.badge(160,107,item.icon,2.48)
  c.restore()
  box(132,132-lift,56,21,9,ink,tone,1.4)
@@ -103,6 +104,15 @@ function prepare(entry,env){
 
 module.exports=function createRelicShare(c,s,ui,env){
  let current=null
+ // 直接从分享链接冷启动时，等底片解码完成再导出，避免把占位图写入明信片。
+ function prepareWhenReady(e){
+   if(e.item.icon==='photo5'&&ui.shot5){
+     e.shot5=ui.shot5()
+     e.loading=e.shot5===undefined
+     if(e.loading)return
+   }
+   prepare(e,env)
+ }
  function start(level,item,incoming){
    const route=s.routes[level]
    const query='relic='+encodeURIComponent(item.key)
@@ -113,7 +123,7 @@ module.exports=function createRelicShare(c,s,ui,env){
      e.url=location.origin+location.pathname+'?'+query
      e.local=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)
    }
-   current=e;prepare(e,env)
+   current=e;prepareWhenReady(e)
    return true
  }
  function open(level,id){
@@ -144,6 +154,12 @@ module.exports=function createRelicShare(c,s,ui,env){
    }
    box(12,y,366,490,23,'#082e44','#689eac',1.5)
    label(e.incoming?'好友的藏品卡':'分享藏品',195,y+31,21,mint,true)
+   if(e.loading)prepareWhenReady(e)
+   if(e.loading){
+     label('正在冲洗照片…',195,y+190,16,pale,true)
+     button('relicBack',e.incoming?'回到游戏':'返回藏品柜',35,425,320,false)
+     return
+   }
    if(e.canvas)c.drawImage(e.canvas,35,y+60,w,h)
    else{c.save();c.translate(35,y+60);postcard(c,e,ui.collection);c.restore()}
    if(e.incoming){
@@ -167,7 +183,7 @@ module.exports=function createRelicShare(c,s,ui,env){
  async function act(id){
    if(id==='relicBack'){close();return}
    const e=current
-   if(!e||e.incoming||e.busy||!(s.album[e.level]&e.item.bit))return
+   if(!e||e.incoming||e.busy||e.loading||!(s.album[e.level]&e.item.bit))return
    e.busy=true
    try{
      if(id==='relicSend'&&env.wx&&env.wx.shareAppMessage){

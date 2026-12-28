@@ -27,7 +27,7 @@ function fire(e,s,gun,sound,blocked){
    const a=fan?e.angle+i*gun.spread*Math.PI/180:e.angle
    const range=i?clearLane(e,a,gun.r,gun.range,blocked):e.lane
    if(!range)continue
-   const b={x:e.x,y:e.y,a,gun:e.gun,r:gun.r,life:range/gun.v,v:gun.v,
+   const b={x:e.x,y:e.y,a,gun:e.gun,shooter:e.type,r:gun.r,life:range/gun.v,v:gun.v,
      damage:e.reinforcement?gun.light:gun.damage,inCut:e.inCut,range,
      muzzleRange:Math.max(0,range-muzzle(e))}
    if(e.gun===5)b.charge=chargeTime

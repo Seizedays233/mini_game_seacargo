@@ -4,7 +4,7 @@
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const {caps,quotas}=require('../minigame/rogue')
-assert.deepEqual(quotas,[2,3,4,5,7]);assert.deepEqual(caps,[2,5,9,14,21])
+assert.deepEqual(quotas,[2,3,5,6,5]);assert.deepEqual(caps,[2,5,10,16,21])
 function spawn(level,mode='stage',m={}){
  return create({rogueStart:{level,mode},read:k=>m[k],write:(k,v)=>{m[k]=v},random:()=>.22})
 }

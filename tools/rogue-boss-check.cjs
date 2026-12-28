@@ -3,6 +3,7 @@
 // 交战中按 60Hz 运行原游戏的弹道、冷却、增援、耗氧和伤害判定，不改血量或时钟。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core'),encounter=require('../minigame/boss')
+const deep=require('../minigame/deep-battle')
 const {gear,parts}=require('../minigame/workshop')
 const {bosses}=require('../minigame/studio-stats')
 const {seeded}=require('./balance.cjs')
@@ -67,6 +68,44 @@ function rules(level){
  b.time=b.guardSpan+.05
  assert.equal(battle.hit(300,{k:2}),300,'阶段起手后恢复全部伤害')
 }
+// 对比同一记下砸的三种结果，验证真实扣氧才失去这招的奖励，下一招会恢复。
+function counterTest(){
+ const sound=()=>{}
+ for(const mode of ['hit','dash','challenge']){
+   const {s,b}=setup(7,false,false,3)
+   if(mode==='challenge'){s.rogue=null;s.challenge=true;delete b.attackScale}
+   const drop=()=>s.items.filter(t=>t.kind==='bubble'&&t.amount===5).length
+   const start=drop(),target={x:s.p.x,y:s.p.y}
+   let hits=0
+   const impact={sound,hurt:()=>{hits++;return mode!=='dash'}}
+   b.cast={move:'slam',age:1.99,land:2,span:3,target,lock:1.1}
+   deep.step(b,s,.02,impact)
+   assert.equal(hits,1)
+   assert.equal(deep.hit(b,100,sound,{k:0},'body'),mode==='hit'?100:145)
+   deep.step(b,s,1,impact)
+   assert.equal(drop()-start,mode==='hit'?0:1)
+   assert.equal(b.cast,null)
+   b.cast={move:'slam',age:1.99,land:2,span:3,target:{...target,x:target.x+100},lock:1.1}
+   deep.step(b,s,.02,impact)
+   assert.equal(deep.hit(b,100,sound,{k:0},'body'),145)
+ }
+ const {b}=setup(9,false,false,2)
+ b.cast={move:'trio',age:2,hits:2,hitDiver:true}
+ assert.equal(deep.hit(b,100,sound,{k:0},'lamp'),145,'主动破灯始终奖励反击')
+ for(const challenge of [false,true]){
+   const {s,b}=setup(2,false,false,2)
+   if(challenge){s.rogue=null;s.challenge=true}
+   b.time=b.guardSpan+1
+   const battle=encounter(s,{sound}),start=s.items.length
+   battle.hit(b.max,{k:2})
+   assert.equal(b.phase,2)
+   battle.hit(10,{k:2})
+   const drops=s.items.slice(start)
+   assert.deepEqual(drops.map(t=>t.amount),challenge?[]:[12,12])
+   if(!challenge)assert(drops[0].x<b.cx&&drops[1].x>b.cx)
+ }
+}
+counterTest()
 function fight(level,focus,legacy,seed){
  const {s,b,order}=setup(level,focus,legacy,seed)
  const p=s.p,range=o=>distance(o,p),casts=[0,0,0]

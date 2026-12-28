@@ -21,6 +21,10 @@ module.exports=function createScatterArt(c){
    c.quadraticCurveTo(head+width*1.5,0,x,width)
    c.closePath();c.fillStyle=k;c.fill()
  }
+ // 进阶连发会同时留下多个退壳效果，后坐和护木只跟随最新一次。
+ function latest(effects){
+   for(let i=effects.length-1;i>=0;i--)if(effects[i].type==='scatterBurst')return effects[i]
+ }
  function kick(f){
    const t=f.max-f.life
    if(t<.033)return Math.sin(t/.033*Math.PI/2)*4.6
@@ -32,13 +36,13 @@ module.exports=function createScatterArt(c){
    c.save();c.translate(f.x,f.y);c.rotate(f.a)
    // 橙色双管同时喷出高亮短焰，外缘是被推开的冷色水花。
    if(hot){
-     const x=34-kick(f),r=36+11*q
-     const halo=c.createRadialGradient(x+8,3,2,x+8,3,r)
+     const x=38-kick(f),r=36+11*q
+     const halo=c.createRadialGradient(x+8,0,2,x+8,0,r)
      halo.addColorStop(0,'#fff6be');halo.addColorStop(.32,'rgba(255,181,54,.86)')
      halo.addColorStop(1,'rgba(255,91,34,0)')
-     c.globalAlpha=hot;drop(x+8,3,r,halo)
+     c.globalAlpha=hot;drop(x+8,0,r,halo)
      for(let d=-1;d<=1;d+=2){
-       c.save();c.translate(x,3+5*d);c.rotate(.17*d)
+       c.save();c.translate(x,3.4*d);c.rotate(.17*d)
        const z=(.55+.45*hot)*(d<0?1:.83)
        c.scale(z,z)
        c.beginPath();c.moveTo(-2,-3);c.lineTo(9,-6);c.lineTo(4,-15)
@@ -132,5 +136,5 @@ module.exports=function createScatterArt(c){
    }
    c.restore()
  }
- return {burst,pellet,kick}
+ return {burst,pellet,kick,latest}
 }

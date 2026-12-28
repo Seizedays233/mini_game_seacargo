@@ -2,7 +2,7 @@
 // 用真实发牌和选择流程核对卡面，避免烫金第二行、扩容后的末段发数或备弹数量写错。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
-const {evolutions,counts,perks}=require('../minigame/rogue-catalog')
+const {evolutions,counts,perks,discRank,discRange,farPerk}=require('../minigame/rogue-catalog')
 const {partialAmmo,capacity}=require('../minigame/arsenal')
 const {seeded}=require('./balance.cjs')
 const seen=new Set()
@@ -39,7 +39,12 @@ for(const level of [4,9])for(let seed=1;seed<=24;seed++){
      o.rows.forEach((row,j)=>{
        const i=o.perks[j],n=counts(g)[i]
        seen.add(o.id+'-'+i)
-       if(i===2)assert.equal(row.after,cap+' 发')
+       if(i===farPerk){
+         assert.equal(o.id,6)
+         assert.equal(row.label,'去程长度')
+         assert.equal(row.before,discRange(discRank(g)))
+         assert.equal(row.after,discRange(discRank(g)+1)+' 像素')
+       }else if(i===2)assert.equal(row.after,cap+' 发')
        else if(i===1||i===3)assert((parseFloat(row.after)-row.before)*(i===1?1:-1)>0)
        else{
          if(i===5)assert(row.label.includes(' '+Math.floor(cap/3)+' '))
@@ -61,6 +66,6 @@ for(const level of [4,9])for(let seed=1;seed<=24;seed++){
    }else assert.equal(opt.grant,'')
  }
 }
-assert.equal(seen.size,56)
+assert.equal(seen.size,57)
 assert(rare&&paid&&first&&stacked&&advanced)
-console.log('PASS 7 把枪 × 8 项属性、126 项进阶、烫金双效、叠加、领枪和补弹提示',{rare,first,paid,advanced,stacked})
+console.log('PASS 7 把枪 × 8 项通用属性、环刃远投、126 项进阶、烫金双效、叠加、领枪和补弹提示',{rare,first,paid,advanced,stacked})

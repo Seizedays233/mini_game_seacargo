@@ -4,9 +4,9 @@ const assert=require('node:assert/strict')
 const path=require('node:path')
 const config=require.resolve('../minigame/studio-data')
 const game=path.dirname(config)+path.sep
-function load(copy){
+function load(copy,stats={}){
  for(const key of Object.keys(require.cache))if(key.startsWith(game))delete require.cache[key]
- require.cache[config]={id:config,filename:config,loaded:true,exports:{copy}}
+ require.cache[config]={id:config,filename:config,loaded:true,exports:{copy,stats}}
  require('../minigame/port')
  const names=['crab','queen','trench-dialogue','photo-story','voice','voyage','collection','crab-file','enemy-file','studio-notes']
  const modules=Object.fromEntries(names.map(name=>[name,require('../minigame/'+name)]))
@@ -89,8 +89,10 @@ const relic=draft.collection.albums[9].find(a=>a.key==='echo-record')
 assert.deepEqual(relic.rows,['请认真听。','老师请假了。'])
 assert.equal(relic.story,'请认真听。老师请假了。')
 assert.equal(notes.keyboard[1],'按住左键。')
-assert.equal(notes.keyboard[4],'一次发射九颗。')
+const pellets=require('../minigame/studio-stats').weapons[4].pellets
+assert.equal(notes.keyboard[4],'一次发射'+(pellets===9?'九':pellets)+'颗。')
 assert.equal(notes.touch[4],notes.keyboard[4])
+assert.equal(load(copy,{'weapon.4.pellets':9})['studio-notes'].keyboard[4],'一次发射九颗。')
 assert.equal(notes.items[2],'请尽快拾取。')
 const restored=load({})
 assert.deepEqual(restored['crab-file'].files,base['crab-file'].files)

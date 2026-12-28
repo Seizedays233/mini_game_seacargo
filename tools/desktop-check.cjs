@@ -168,7 +168,7 @@ async function main(){
    await p.keyboard.up('KeyW')
    const inside=await state()
    assert(inside.air>95&&inside.y<gate.y-160&&inside.mode==='play')
-   assert.deepEqual(inside.ammo,[12,100,10,8])
+   assert.deepEqual(inside.ammo,[12,150,10,12])
    await press('KeyT')
    const again=await state()
    assert(again.gatePreview&&!again.boss&&again.y===gate.y&&again.air===60)

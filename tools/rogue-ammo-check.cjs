@@ -81,9 +81,9 @@ for(const level of [0,5])for(const k of [1,2,3]){
  loot(s,2,3);assert.equal(s.ammo[2],3)
  loot(s,2,5);s.choose(2)
  s.rogue.reloadSpeed=[1,1,1.5,1]
- assert(s.reloadGun());assert(Math.abs(s.reload-.8)<1e-8)
+ assert(s.reloadGun());assert(Math.abs(s.reload-.7)<1e-8)
  s.pause();tick(s,100);assert.equal(s.ammo[2],3);s.resume()
- tick(s,48);assert.equal(s.ammo[2],8);assert.equal(s.reserveAmmo[2],0)
+ tick(s,41);assert.equal(s.ammo[2],3);tick(s);assert.equal(s.ammo[2],8);assert.equal(s.reserveAmmo[2],0)
  tap(s);loot(s,0,12);assert.equal(s.weapon,2);assert.equal(s.reserveAmmo[0],0)
  s.choose(0);tap(s);loot(s,0)
  assert.equal(s.ammo[0],s.capacity[0]-1);assert(s.reloadGun());tick(s,72);assert.equal(s.ammo[0],s.capacity[0])
@@ -92,7 +92,8 @@ for(const level of [0,5])for(const k of [1,2,3]){
  const marks={},s=dive(0,'fresh',marks)
  loot(s,1);loot(s,1,42)
  Object.assign(s.p,{x:s.goal.x,y:s.goal.y})
- for(let i=0;i<30&&s.mode!=='win';i++)if(s.mode==='rogue')s.rogueInput(0);else tick(s)
+ // 不选步枪强化，以免随机给这把枪发备用弹，干扰跨关存档断言。
+ for(let i=0;i<30&&s.mode!=='win';i++)if(s.mode==='rogue')s.rogueInput(s.rogue.cards.options.findIndex(o=>o.id!==1));else tick(s)
  assert.equal(s.mode,'win')
  const saved=JSON.parse(marks['rogue-checkpoint-1'])
  assert(valid(saved,1));assert.equal(saved.reserveAmmo[1],42)

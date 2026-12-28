@@ -53,8 +53,8 @@ for(let i=0;i<5;i++){
 console.log('PASS first-run opt-in/out, no repeated steps, one intro per gun, cabin walls and 5 entry saves')
 const z=harness({'harbor-v1-guide':'on','harbor-v1-intros':14}),u=z.g
 u.move(0,-1);z.run(170);assert.equal(u.lesson,'aim');u.move(0,0)
-u.aim(1,0,40);z.run(108);u.off();assert.equal(u.ammo[0],2)
-z.run(12);u.aim(0,-1,40);z.run(12);u.off();z.run(91)
+u.aim(1,0,40);z.run(180);u.off();assert.equal(u.ammo[0],2)
+z.run(20);u.aim(0,-1,40);z.run(20);u.off();z.run(91)
 assert.equal(u.ammo[0],12);assert.equal(u.lesson,'practice')
 u.aim(0,-1,40);u.off();assert.equal(u.lesson,'reload')
 assert(u.reloadGun());assert(!u.reloadGun());assert.equal(u.lesson,'loading')

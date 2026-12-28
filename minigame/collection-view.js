@@ -1,196 +1,16 @@
 'use strict'
 const {photo}=require('./photo-art')
+const createRelicArt=require('./relic-art')
 const {dropHint,bossDrops}=require('./collection')
 // 场景、入手提示和图鉴共用同一套藏品小图。未发现的物件只显示剪影占位。
 module.exports=function createCollectionView(c,s,ui){
  const {box,ring,line,label,register,gradient,measure}=ui
- const dark='#092335',gold='#ffd16a',cream='#fff2cc',ochre='#ba6d27',mint='#67f1d2',white='#f3ffff',pale='#b5d9e1'
+ const dark='#092335',gold='#ffd16a',cream='#fff2cc',mint='#67f1d2',white='#f3ffff',pale='#b5d9e1'
  const tau=Math.PI*2
- function poly(points,fill,stroke=dark,w=1.6){
-   c.beginPath()
-   points.forEach(([x,y],i)=>{if(i)c.lineTo(x,y);else c.moveTo(x,y)})
-   c.closePath()
-   if(fill){c.fillStyle=fill;c.fill()}
-   if(stroke){c.lineWidth=w;c.strokeStyle=stroke;c.stroke()}
- }
- // 星灯鳞片的珠光边缘、同心生长纹和四芒星共用一幅矢量图。
- function starScale(){
-   const sheen=c.createLinearGradient(-6,-16,7,16)
-   for(const [p,k] of [[0,'#cbfcff'],[.16,'#54daff'],[.37,'#3384f4'],[.62,'#5743cd'],[.82,'#974fe8'],[1,'#efa5ff']])sheen.addColorStop(p,k)
-   c.beginPath();c.moveTo(-14,-6)
-   c.bezierCurveTo(-14,-12,-6,-15,0,-15)
-   c.bezierCurveTo(6,-15,14,-12,14,-6)
-   c.bezierCurveTo(14,2,7,12,0,16)
-   c.bezierCurveTo(-7,12,-14,2,-14,-6);c.closePath()
-   c.lineWidth=3;c.strokeStyle='#051934';c.stroke();c.fillStyle=sheen;c.fill()
-   c.lineWidth=1.1;c.strokeStyle='#b6f9ff';c.stroke()
-   c.save();c.clip()
-   // 外圈的折光随弧面转色，内圈留出星纹的暗底。
-   for(const side of [-1,1]){
-     c.save();c.scale(side,1)
-     poly([[0,-14],[10,-12],[13,-8],[12,0],[0,13]],side<0?'#e4faff30':'#19339a44',null)
-     for(let n=0;n<4;n++){
-       c.beginPath();c.moveTo(0,14-3*n)
-       c.quadraticCurveTo(10-n,8-3*n,13-n*.5,-5-2*n)
-       c.strokeStyle=n?'#d4eaff74':'#fff4ff';c.lineWidth=n?.55:1;c.stroke()
-     }
-     c.restore()
-   }
-   c.beginPath();c.moveTo(-11,-6)
-   c.quadraticCurveTo(-10,-11,-4,-12);c.strokeStyle='#f0ffff';c.lineWidth=1.6;c.stroke()
-   c.restore()
-   ring(8,-9,1,'#f6ffff');ring(10,-7,.55,white)
-   c.translate(0,-1)
-   const star=[[0,-11],[2.35,-2.7],[10,0],[2.35,2.6],[0,11],[-2.35,2.6],[-10,0],[-2.35,-2.7]]
-   poly(star,'#ffbe2d','#452659',2)
-   for(let i=0;i<8;i++)poly([[0,0],star[i],star[(i+1)%8]],['#ffd95a','#fff7a7','#ffa628','#ffda5d','#ee8a1d','#ffc031','#ffe26d','#fffcc7'][i],null)
-   poly(star,null,'#ffdd69',.67)
-   poly([[0,-5],[1,-1],[4,0],[1,1],[0,5],[-1,1],[-4,0],[-1,-1]],'#fffce4',null)
- }
- // 线盘铜扣、斜贴的工具签和折短的梳齿，在小格位上也能辨认。
- function reelComb(){
-   c.rotate(-.37);c.lineJoin=c.lineCap='round'
-   const enamel=c.createLinearGradient(0,-10,0,-1)
-   for(const [at,color] of [[0,'#aefff0'],[.28,'#42dfcb'],[.7,'#0da298'],[1,'#0a6580']])enamel.addColorStop(at,color)
-   const bone=c.createLinearGradient(0,-2,0,11)
-   for(const [at,color] of [[0,'#bd5e25'],[.24,'#ffb536'],[.55,'#ffe775'],[1,'#fff6c2']])bone.addColorStop(at,color)
-   for(let i=-3;i<=3;i++){
-     const x=i*4,y=11-Math.abs(i)*.6
-     if(i===1){
-       poly([[x-1.6,-3],[x+1.6,-3],[x+1.3,2.6],[x+.3,1.6],[x-.7,3.5],[x-1.3,3]],bone,dark,1.25)
-       continue
-     }
-     box(x-1.57,-4,3.14,y+4,1.55,bone,dark,1.25)
-     line(x-.42,2,x-.42,y-2,'#fffad7',.72)
-   }
-   box(-15,-9.6,30,9.5,4.4,'#ffb02d',dark,1.85)
-   box(-14,-8.5,28,6.9,3.4,enamel,'#804a29',.8)
-   line(-8.9,-7.5,9,-7.5,'#adfff0',.74)
-   for(const x of [-10.8,10.8]){
-     ring(x,-5,2.1,gold,'#294051',.78);ring(x,-5,.87,'#bc6324')
-     ring(x-.45,-5.92,.55,cream)
-   }
-   c.rotate(.14)
-   box(-6,-10,12,9,1.1,'#fff1bc','#833e22',.9)
-   line(-4.3,-7.4,3.8,-7.4,'#b3673e',.9);line(-4.3,-5,.7,-5,'#b3673e',.8)
-   ring(3.5,-3.7,2.2,'#ff6140','#a73227',.7);ring(3,-4.5,.6,'#ffcc78')
- }
- // 黑胶唱片以蓝紫反光区分沟槽，橙色月牙标签呼应“晚安”。
- function echoRecord(){
-   c.lineJoin=c.lineCap='round'
-   ring(0,.8,15.1,'#425ca7',dark,1.8)
-   ring(0,0,14.6,'#162b5c','#93ecff',1.2)
-   const arc=(r,a,b,col,w)=>{
-     c.beginPath();c.arc(0,0,r,a,b);c.strokeStyle=col;c.lineWidth=w;c.stroke()
-   }
-   for(const a of [2.1,2.1+Math.PI]){
-     arc(10.1,a-.4,a+.4,'#5146ae',7)
-     arc(10.1,a-.22,a-.08,'#9fa0ff',7)
-     arc(10.1,a+.1,a+.16,'#dccfff',7)
-   }
-   for(const r of [8,9.8,11.6,13.3])arc(r,0,tau,'#090e3780',.69)
-   arc(12.8,3.47,4.35,'#56effa',1.2);arc(11,3.58,3.96,'#cefaff',.81)
-   arc(13.1,.2,.8,'#dc99ff',1)
-   ring(0,0,6.9,'#ff7843','#091831',1.05)
-   ring(0,0,6.1,null,'#ffda74',.76)
-   ring(-.7,0,4.75,'#fff0a0');ring(1,-1,4.1,'#ff7843')
-   ring(0,0,1.42,dark,'#ffda74',.6)
-   c.translate(9,-9);c.rotate(.14)
-   for(const [size,k] of [[2.9,dark],[1.35,'#ffda67']]){
-     line(-3,-2,3.8,-4,k,size+.9)
-     for(const x of [-3,3.8]){
-       const y=x<0?4.5:2.5
-       line(x,y-6,x,y,k,size)
-       ring(x-1.58,y,size*.5+1.4,k)
-     }
-   }
-   ring(-5,3.7,.55,cream);ring(1.7,1.7,.55,cream)
- }
+ const drawRelic=createRelicArt(c,ui)
  function badge(x,y,type,z=1){
-   if(type.startsWith('photo'))return photo(c,+type.slice(5),x,y,28*z,-.09)
-   c.save();c.translate(x,y);c.scale(z,z)
-   switch(type){
-     case 'starScale':starScale();break
-     case 'reelComb':reelComb();break
-     case 'echoRecord':echoRecord();break
-     case 'stamp':
-       c.rotate(-.18)
-       box(-11,-14,22,28,1,cream,dark,2)
-       for(let i=-1;i<=1;i+=2){
-         for(let j=-2;j<=2;j++)ring(i*11,j*5,1.25,dark)
-         for(let j=-1;j<=1;j++)ring(j*6,i*14,1.25,dark)
-       }
-       box(-8,-10,16,19,1,'#16788b')
-       ring(4,-6,2.6,gold)
-       for(const j of [-1,1]){line(0,2,j*4,-2,white,1.9);line(j*4,-2,j*6,-2,white,1.9)}
-       line(-6,6,5,6,'#6ee9db',1.5);break
-     case 'letter':
-       c.rotate(-.14);box(-14,-10,28,20,3,cream,dark,2)
-       for(const j of [-1,1]){
-         line(13*j,8,j*4,0,'#d29c68',1.3)
-         line(13*j,-8,0,2,'#995028',1.8)
-       }
-       ring(0,2,3.5,'#ee5744','#95341f');ring(-1,1,1,'#ffbf7e');break
-     case 'crabMail':
-       c.rotate(.14)
-       box(-15,-11,30,22,2.5,'#d9efff',dark,1.8)
-       for(const j of [-1,1]){
-         for(let i=-2;i<=2;i++)line(i*5-1,j*9+1,i*5+1,j*9-1,i%2?'#2789b2':'#e45e40',1.9)
-         line(14*j,7,4*j,-.5,'#7eaccb',1)
-       }
-       poly([[-14,-7],[14,-7],[0,3]],cream,'#537e99',1.2)
-       ring(0,2,5.5,'#e14a32','#9d281d',1)
-       ring(0,2,4,null,'#ff956a',.8)
-       for(const j of [-1,1])line(j*2,1,0,3,cream,1.4)
-       poly([[11,-16],[12,-12],[16,-11],[12,-10],[11,-6],[10,-10],[6,-11],[10,-12]],white,'#64d6ff',1)
-       break
-     case 'seal':
-       box(-13,5,26,7,2,'#d84544',dark,2)
-       box(-11,2,22,6,2,gold,ochre)
-       poly([[-4,-9],[4,-9],[3,-2],[9,2],[-9,2],[-3,-2]],'#e69335')
-       ring(0,-9,6,gold,ochre,2);ring(-2,-11,2,cream);break
-     case 'book':
-       c.rotate(.18);box(-10,-12,21,26,3,cream,dark,2)
-       box(-11,-14,22,24,3,'#429ea8',dark,1.8)
-       line(-6,-12,-6,9,'#14485f',2);line(5,9,5,14,'#fc695d',3)
-       for(let j=-1;j<=1;j++)line(-2,j*4,6-(j===1?3:0),j*4,j===-1?gold:cream,1.8)
-       break
-     case 'coral':
-       for(const [x,y,a,b] of [[0,11,0,-12],[-1,5,-10,-1],[-10,-1,-10,-8],[1,3,10,-4],[10,-4,10,-10],[0,-6,5,-11],[-10,0,-14,-1]]){
-         line(x,y,a,b,'#fa7562',4);ring(a,b,1.6,'#ffb994')
-       }
-       box(-9,9,18,5,2,'#81cbbc',dark);break
-     case 'pearl':
-       poly([[-14,0],[-11,-7],[-4,-12],[4,-12],[11,-7],[14,0],[6,10],[-6,10]],'#a477bd')
-       for(let j=-2;j<=2;j++)line(j*5,-5,0,10,'#efc4f7',1.6)
-       ring(0,2,8,'#6bdae8','#dcffff',1.6);ring(-2,-1,3,white)
-       poly([[-14,5],[0,9],[14,5],[7,13],[-7,13]],'#df9bd6');break
-     case 'compass':
-       ring(0,-14,3,null,gold,2);ring(0,1,13,gold,dark,2)
-       ring(0,1,10,'#0f5664',ochre,1.4)
-       c.rotate(.46);poly([[-3,1],[0,-9],[3,1]],'#ff7152',null);poly([[-3,1],[0,11],[3,1]],cream,null)
-       ring(0,1,2,gold,dark);break
-     case 'key':
-       c.rotate(.65);line(0,-4,0,15,ochre,6);line(0,-4,0,15,gold,3)
-       for(const y of [7,13])line(0,y,6,y,gold,4)
-       ring(0,-8,6.3,null,ochre,5);ring(0,-8,6.3,null,gold,3.3);break
-     case 'bell':
-       ring(0,-11,3,null,gold,2.6);ring(0,10,4,ochre,dark)
-       poly([[-12,9],[-8,3],[-7,-5],[-4,-9],[4,-9],[7,-5],[8,3],[12,9]],'#ef9d37')
-       line(-11,8,11,8,gold,4);line(-4,1,-3,-5,cream,2.3);break
-     case 'star':
-       ring(0,0,13,'#1c778c',gold,1.5)
-       poly(Array.from({length:10},(_,j)=>[Math.sin(tau*j/10)*(j%2?6:15),-Math.cos(tau*j/10)*(j%2?6:15)]),gold,ochre,1.4)
-       ring(0,0,4,cream);break
-     case 'lens':
-       ring(0,0,13,'#65d8e5',gold,3)
-       for(let j=-2;j<=2;j++)line(-9+Math.abs(j),j*4,9-Math.abs(j),j*4,'#287f9c',1.5)
-       line(-6,1,0,-8,white,2.2);ring(5,5,2.3,white);break
-     case 'gear':
-       for(let j=0;j<8;j++){c.rotate(tau/8);box(-2.5,8,5,7,1,gold,ochre,1)}
-       ring(0,0,10.8,ochre,gold,2);ring(0,0,4.8,dark,cream,1.6);break
-   }
-   c.restore()
+   if(type.startsWith('photo'))return photo(c,+type.slice(5),x,y,28*z,-.09,type==='photo5'?ui.shot5?.():undefined)
+   drawRelic(x,y,type,z)
  }
  function pickup(a,t){
    const x=a.x,y=a.y+Math.sin(t*3+a.id)*2.8
@@ -279,7 +99,7 @@ module.exports=function createCollectionView(c,s,ui){
    }
    const type=known?a.name:locked?'尚未解锁':'尚未发现'
    const titleX=big?155:51,mid=y+(big?69:39)
-   if(big&&known&&a.icon.startsWith('photo'))photo(c,+a.icon.slice(5),94,mid,93,-.08)
+   if(big&&known&&a.icon.startsWith('photo'))photo(c,+a.icon.slice(5),94,mid,93,-.08,a.icon==='photo5'?ui.shot5?.():undefined)
    else if(big)porthole(94,mid,46,a,known)
    label(type,titleX,mid, big?20:18,ink,true,'left')
    if(known){

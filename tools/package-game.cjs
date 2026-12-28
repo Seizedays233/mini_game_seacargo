@@ -3,8 +3,10 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const base=path.resolve(__dirname,'..'),game=path.join(base,'minigame')
 const preview=require('./preview-paths.cjs'),{dir}=preview
-const modules=['studio-stats','studio-copy','arsenal','studio-map','photo-story','voice','trench-dialogue','deep-battle','trench-actors','trench-fx','deep-art','photo-art','dive-memory','commission','trench','abyss-art','deep-dock','brand','crab','queen','channels','voyage','collection','lure','lure-art','sonic','exploration','armed','boss','docking','product','archive','workshop','identity','clear-record','clear-log','profile','powder','explosives','powder-art','oxygen','rescue-snapshot','rescue','impact','rogue-map','rogue-catalog','rogue-fire','rogue','core','reef','sprites','guidance','seascape','cabin','submarine','pilot','transit','boss-art','crab-file','enemy-file','crab-mail','boss-view','collection-view','controls','cabinet','relic-share','equipment-art','handbook','settings','hit-view','harbor-ui','lobby','scatter-art','studio-notes',
-  'cinema/files','cinema/drawing','cinema/queen','cinema/octopus','cinema/script','cinema/scene','cinema/intro','cinema/home','cinema/ending','cinema/player','cinema/sound','cinema/show','rogue-view','port']
+// 创作台可能连续运行多天。每次组装都从磁盘读取同一份有序清单，不缓存旧版模块名。
+function readModules(){
+ return JSON.parse(fs.readFileSync(path.join(__dirname,'game-modules.json'),'utf8'))
+}
 function packageGame(data,tones,previewOnly=false){
  const brand=require('../minigame/brand')
  if(!tones){
@@ -19,7 +21,7 @@ for(const file of new Set([...Object.values(brand.files),...Object.values(requir
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'
 // JSON 只作为字符串解析，避免台词中包含脚本结束标记时打断网页。
 js+="localModules['./studio-data']=JSON.parse("+JSON.stringify(JSON.stringify(data)).replaceAll('<','\\u003c')+");\n"
-for(const id of modules){
+for(const id of readModules()){
  const code=fs.readFileSync(path.join(game,id+'.js'),'utf8')
  if(!/module\.exports\s*=/.test(code))throw new Error('Missing export in '+id)
  // 将子目录依赖解析到同一模块表，保持浏览器和小游戏加载顺序一致。
@@ -40,7 +42,7 @@ function bundle(local){
  return html
 }
 const web=previewOnly?'':bundle(false),html=bundle(true)
-if(!previewOnly&&/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:boss|preview|upgrades|gallery|practice|tutorial)['"]\)/.test(web))throw Error('Local test mode included in Pages')
+if(!previewOnly&&/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:boss|preview|upgrades|gallery|practice|tutorial|range)['"]\)/.test(web))throw Error('Local test mode included in Pages')
 let desktop=html.replace('false/*OFFLINE_DESKTOP*/','true')
 // 本机可选的升级测试工具只修改离线电脑版，不参与 Pages 打包。
 if(fs.existsSync(path.join(__dirname,'upgrade-lab.cjs'))){
@@ -67,4 +69,4 @@ function outputs(data,tones){
    [path.join(dir,'深海急送_Demo.html'),html],[path.join(dir,'一口气送到_电脑版.html'),desktop]
  ])
 }
-module.exports={outputs,packageGame,modules}
+module.exports={outputs,packageGame,readModules}

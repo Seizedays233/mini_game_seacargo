@@ -252,7 +252,8 @@ for(const [level,phase,ratio] of [[2,1,.4],[4,1,.6],[4,2,.2]]){
    const {s}=dive(level,true,()=>0),b=s.boss,p=s.p,threshold=b.max*ratio
    s.begin()
    Object.assign(b,{phase,hp:threshold+1,spawn:100,cooldown:b.big?5:1/60})
-   p.y=b.cy-b.dir*(b.big?60:25)
+   // 8 发/秒的步枪拉开约半个射击间隔的距离，保证首发触发转阶段时第二发已在途中。
+   p.y=b.cy-b.dir*((b.big?60:25)+(dashFirst?0:55))
    if(dashFirst)s.choose(0)
    s.move(1,0);s.aim(0,b.dir,40)
    if(dashFirst){s.off();assert(s.reloadGun());s.dash()}

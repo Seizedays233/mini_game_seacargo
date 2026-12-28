@@ -1,6 +1,6 @@
 'use strict'
 // 战场、图鉴和结算共用首领遗落的信件与夜灯。只在屏幕坐标绘制，落点与拾取判定始终使用世界坐标。
-module.exports=function createCrabMail(c,{box,ring,line,label,gradient,register}){
+module.exports=function createCrabMail(c,{box,ring,line,label,gradient,register,collection}){
  const clamp=x=>Math.min(1,Math.max(0,x))
  function spark(x,y,r){
    c.beginPath()
@@ -31,17 +31,7 @@ module.exports=function createCrabMail(c,{box,ring,line,label,gradient,register}
  }
  function envelope(x,y,k,angle){
    c.save();c.translate(x,y);c.rotate(angle);c.scale(k,k)
-   box(-24,-15,48,34,5,'#9e4a18','#552309',3)
-   box(-24,-16,48,32,4,gradient(-16,32,'#fffef6','#ffc668'),'#fff0a1',1.8)
-   for(const sign of [-1,1]){
-     line(22*sign,14,sign*4,0,'#db8e39',1.8)
-     for(let j=0;j<4;j++)line(sign*21,-10+6*j,sign*21,-8+6*j,j%2?'#46a6b4':'#e35537',1.9)
-   }
-   c.beginPath();c.moveTo(-22,-14);c.lineTo(22,-14);c.lineTo(0,3);c.closePath()
-   c.fillStyle='#fffdea';c.fill()
-   line(-22,-13,0,3,'#d87c32',2);line(22,-13,0,3,'#d87c32',2)
-   ring(0,4,7.2,'#922514','#872414',1);ring(0,3,6.7,gradient(-4,12,'#ff7749','#c11d17'),'#ffa65b',1)
-   ring(0,3,4.4,null,'#ff9c59',.8);spark(0,2.8,2.7)
+   collection.badge(0,0,'crabMail',1.6)
    c.restore()
  }
  function lamp(x,y,k,angle=0){

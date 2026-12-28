@@ -15,41 +15,83 @@ function device(extra={},options={}){
 const tick=(s,n=1)=>{while(n-->0)s.tick(1/60)}
 const armed={'harbor-v1-arsenalBits':7,'harbor-v1-workshop':JSON.stringify({picks:[[4,5,6],[5,6,4]]})}
 {
- // 通关第一章只开放 2-1 入口。老档中提前调过的枪序不得覆盖第二章的首次发枪。
+ // 通关第一章立即开放配装。老档中提前调过的枪序不得覆盖第二章的首次发枪。
  const old={levels:[1],mods:['reserve'],picks:[[3,1,2],[3,2,1]]}
  const data={'harbor-v1-open':5,'harbor-v1-stamps4':1,'harbor-v1-pluginBits':1,'harbor-v1-workshop':JSON.stringify(old)}
  const {s,restart}=device(data)
+ assert(s.arsenalNotice)
+ assert.equal(s.account.load('arsenalBits'),7)
+ assert.deepEqual(shop.read(s).picks,[null,null])
+ assert.equal(shop.read(s).levels[0],1)
+ assert.deepEqual(shop.read(s).mods,['reserve'])
+ assert(!arsenal.claim(s))
  s.account.user='test'
  const buttons=[],words=[],noop=()=>{},register=id=>buttons.push(id)
- const page=lobby({},s,{board:(y,i,title,sub)=>sub?.(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,label:t=>words.push(t)}, {})
+ const page=lobby({},s,{board:(y,i,title,sub)=>typeof sub==='function'&&sub(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,label:t=>words.push(t)}, {})
  const draw=()=>{buttons.length=0;words.length=0;page.drawBoard(0)}
  for(const standard of [false,true]){
    s.reset(4,false,standard)
    assert.deepEqual(s.guns,[0,1,2,3])
-   assert(!arsenal.canSelect(s))
-   assert(shop.select(s,4,standard,[3,2,1]))
+   assert(arsenal.canSelect(s))
    page.open('routes',true)
-   for(const id of [standard?'standard':'ordinary','chapterSwitch','loadGuns']){
-     page.act(id);draw()
-     assert(!buttons.includes('loadGuns')&&!buttons.includes('setGun-1'))
-     assert(words.includes('进入 2-1 后可自选武器'))
-   }
+   draw();assert(buttons.includes('loadGuns'))
+   page.act('loadGuns');draw()
+   assert(buttons.includes('setSlot-1')&&buttons.includes('setGun-4'))
+   assert.equal(words.includes('本章挑战禁用'),standard)
  }
+ assert(s.arsenalNotice)
+ s.arsenalNotice=false
  s.reset(5)
  assert.deepEqual(s.guns,[0,4,5,6])
  assert.deepEqual(s.owned,[true,false,false,false])
- assert.deepEqual(shop.read(s).picks,[null,null])
- assert.equal(shop.read(s).levels[0],1)
- assert.deepEqual(shop.read(s).mods,['reserve'])
+ assert(!s.arsenalNotice)
  page.open('routes');draw();assert(buttons.includes('loadGuns'))
  assert.deepEqual(restart().guns,[0,4,5,6])
  // 旧记录能证明进过第二章时，即使仍偏好第一章的三把枪也保留原选择。
  for(const proof of [{'harbor-v1-arsenalBits':1},{'harbor-v1-arsenalBits':7},{'harbor-v1-open':6},{'harbor-v1-stamps5':1}]){
    const existing=device({...data,...proof}).s
+   assert(!existing.arsenalNotice)
    existing.reset(5)
    assert.deepEqual(existing.guns,[0,...old.picks[0]])
    assert.deepEqual(shop.read(existing).picks,old.picks)
  }
+}
+{
+ // 先完成实际的到站结算，再在首次启程到 2-1 以前自选。不能重复清掉玩家刚换的枪。
+ const clear=s=>{
+   s.begin()
+   s.boss.state='dead'
+   Object.assign(s.p,{x:s.goal.x,y:s.goal.y})
+   tick(s)
+   assert.equal(s.mode,'win')
+ }
+ const data={'harbor-v1-open':4,'harbor-v1-last':4}
+ const {s,restart}=device(data)
+ assert(!s.arsenalNotice&&!arsenal.canSelect(s))
+ assert.equal(shop.change(s,'up',13),'通关 1-5 解锁')
+ assert.equal(shop.select(s,4,false,[1,4,5]),'通关 1-5 后可自选武器')
+ clear(s)
+ assert(s.arsenalNotice)
+ assert.equal(s.unlocked,5)
+ assert.equal(s.account.load('arsenalBits'),7)
+ assert([4,5,6].every(k=>arsenal.unlocked(s,k)))
+ assert.equal(shop.select(s,5,false,[1,4,5]),'')
+ s.arsenalNotice=false
+ s.next()
+ assert.equal(s.level,5)
+ assert.deepEqual(s.guns,[0,1,4,5])
+ assert(!s.arsenalNotice)
+ const cold=restart()
+ assert.deepEqual(cold.guns,[0,1,4,5])
+ for(const challenge of [true,false]){
+   cold.reset(4,false,challenge)
+   clear(cold)
+   assert(!cold.arsenalNotice)
+ }
+ const preview=device(data,{previewRun:true}).s
+ clear(preview)
+ assert(!preview.arsenalNotice&&!arsenal.canSelect(preview))
+ assert.equal(preview.account.load('arsenalBits'),0)
 }
 {
  // 1-2 的箱子随种子与跨章配装变化，教学提示跟随当前实际武器。
@@ -74,9 +116,11 @@ function travel(s,level,standard=false){
  for(const key of ['stamps4','bestBoss4']){
    const {s}=device({'harbor-v1-open':4,['harbor-v1-'+key]:1})
    assert.equal(s.unlocked,5)
+   assert(s.arsenalNotice&&arsenal.canSelect(s))
    assert.equal(s.reset(5),true)
  }
- const {s,restart}=device({'harbor-v1-open':5,'harbor-v1-intros':14,'harbor-v1-stamps4':1})
+ // 只有开放上限、没有通关凭据时，实际进入 2-1 仍能按旧版兜底解锁。
+ const {s,restart}=device({'harbor-v1-open':5,'harbor-v1-intros':14,'harbor-v1-stamps0':1})
  for(const id of [4,5,6]){
    assert(!arsenal.unlocked(s,id))
    assert(shop.change(s,'up',id+9))
@@ -128,7 +172,7 @@ function travel(s,level,standard=false){
  assert.equal(shop.select(cold,9,true,[3,1,2]),'')
  travel(cold,5,true);assert.deepEqual(cold.guns,[0,3,1,2])
  Object.assign(cold.p,cold.sea.at(184));tick(cold)
- assert.equal(cold.ammo[1],8)
+ assert.equal(cold.ammo[1],12)
  assert.deepEqual(shop.read(cold).picks,[[4,5,6],[3,1,2]])
 }
 {
@@ -167,15 +211,61 @@ function travel(s,level,standard=false){
  const draw=()=>{buttons.clear();words.length=0;page.drawBoard(0)}
  const click=id=>{assert(buttons.has(id),id);page.act(id);draw()}
  page.open('routes');draw();click('loadGuns')
- click('setSlot-2');click('setGun-6')
+ click('setSlot-2');click('setSlot-3')
  assert.deepEqual(shop.read(s).picks,[[4,6,5],[5,6,4]])
+ assert(words.some(w=>String(w).includes('回潮环刃搭档 · 铆钉、蓄能')))
  click('harborBack');click('standard');click('chapterSwitch');click('loadGuns')
  assert(words.includes('本章挑战禁用'))
+ assert(!words.some(w=>String(w).includes('搭档 · ')))
  click('setGun-5');assert.deepEqual(shop.read(s).picks[1],[5,6,4])
+ assert(!buttons.has('cancelGuns'),'禁用的武器不能发起换装')
  click('resetGuns');assert.deepEqual(shop.read(s).picks,[[4,6,5],null])
 }
+{
+ // 改装室的分母、入口和说明都只认当前主枪的搭档。单搭档可以预览反向联动。
+ const {links}=require('../minigame/rogue-catalog')
+ const {s}=device(armed)
+ s.account.user='test';s.stamps.fill(1)
+ const slots=shop.groups[0].slots,buttons=new Map(),words=[],noop=()=>{}
+ const register=(id,x,y,w,h)=>{if(id)buttons.set(id,{x,y,w,h})}
+ const page=lobby({},s,{register,equipment:noop,box:noop,line:noop,ring:noop,
+   board:(y,i,title,sub)=>words.push(sub),label:t=>words.push(t),measure:(t,n)=>t.length*n,
+   plateButton:(id,x,y,w,h,text)=>{register(id,x,y,w,h);words.push(text)}}, {})
+ const draw=()=>{buttons.clear();words.length=0;page.drawBoard(0)}
+ const click=id=>{assert(buttons.has(id),id);page.act(id);draw()}
+ page.open('garage');draw()
+ for(let id=0;id<slots.length;id++){
+   const rows=links(id)
+   assert(rows.length===1||rows.length===2)
+   click('part-'+slots[id])
+   assert(words.includes('武器联动   0 / '+rows.length+'   ›'))
+   click('weaponLinks')
+   assert(words.includes('改装解锁  0 / '+rows.length))
+   assert.equal(buttons.has('linkSwap'),rows.length===1)
+   for(const {name,lead,detail,partner} of rows){
+     assert(words.includes(name)&&words.includes(lead)&&words.includes(detail))
+     const b=buttons.get('linkGun-'+partner)
+     assert(b.h>=42&&b.y+b.h<buttons.get('harborBack').y)
+   }
+   assert.equal([...buttons.keys()].filter(k=>k.startsWith('linkGun-')).length,rows.length+1)
+   if(rows.length===1){
+     const p=rows[0].partner
+     assert(words.includes(links(p).find(o=>o.partner===id).lead))
+     click('linkSwap')
+     assert(words.includes('主枪  ·  '+s.weapons[p]))
+   }
+   click('harborBack')
+ }
+ click('part-'+slots[1]);click('up');click('up')
+ const partner=links(1)[0].partner
+ click('weaponLinks');click('linkGun-'+partner);click('up');click('up')
+ assert.equal(shop.read(s).levels[slots[partner]],2)
+ click('part-'+slots[1])
+ assert(words.includes('武器联动   1 / '+links(1).length+'   ›'))
+ click('weaponLinks');assert(words.includes('已解锁  ›'))
+}
 // 第一章武器跨章、换槽仍按武器本身的射速连射。每次只扣一发，耗尽不能误射铆钉。
-for(const level of [0,5])for(const [id,frames] of [[0,12],[1,5],[2,22],[3,53]]){
+for(const level of [0,5])for(const [id,frames] of [[0,20],[1,7.5],[2,40],[3,40]]){
  const {s}=device()
  if(level===5)assert.equal(shop.select(s,level,false,[3,1,2]),'')
  travel(s,level)
@@ -184,7 +274,8 @@ for(const level of [0,5])for(const [id,frames] of [[0,12],[1,5],[2,22],[3,53]]){
  s.owned[slot]=true;s.ammo[slot]=3;s.choose(slot)
  s.aim(0,-1,40);assert.equal(s.fired,1)
  for(let n=1;n<=2;n++){
-   tick(s,frames-1);assert.equal(s.fired,n)
+   const gap=Math.ceil(n*frames)-Math.ceil((n-1)*frames)
+   tick(s,gap-1);assert.equal(s.fired,n)
    tick(s);assert.equal(s.fired,n+1)
  }
  assert.equal(s.ammo[slot],0)
@@ -209,22 +300,22 @@ function range(slot,d=78){
  s.ammo=s.capacity.slice();s.owned.fill(true);s.choose(slot)
  return {s,e,sounds}
 }
-// 9 颗弹丸覆盖 32°，近、中、远距离分别命中 9、5、3 颗。
-for(const [d,damage] of [[26,63],[78,35],[156,21]]){
+// 7 颗弹丸覆盖 21°，不同距离分别命中 7、5、3、1 颗。
+for(const [d,damage] of [[26,105],[78,75],[156,45],[270,15]]){
  const {s,e,sounds}=range(1,d)
  s.aim(0,-1,40);s.off();tick(s)
  assert.equal(e.max-e.hp,damage);assert.equal(e.chain,1)
- assert.equal(s.fired,1);assert.equal(s.ammo[1],17);assert.equal(s.shotCounts[1],1)
+ assert.equal(s.fired,1);assert.equal(s.ammo[1],19);assert.equal(s.shotCounts[1],1)
  const pellets=s.effects.filter(f=>f.type==='pellet')
- assert.equal(pellets.length,9)
- assert(Math.abs(pellets[8].a-pellets[0].a-32*Math.PI/180)<1e-6)
+ assert.equal(pellets.length,7)
+ assert(Math.abs(pellets[6].a-pellets[0].a-21*Math.PI/180)<1e-6)
  assert(sounds.includes('scatter'))
 }
 {
  const {s,e}=range(1,26)
- s.aim(0,-1,40);tick(s,69);s.off()
+ s.aim(0,-1,40);tick(s,75);s.off()
  assert.equal(s.fired,3);assert.equal(s.criticals,1)
- assert.equal(e.max-e.hp,63*2+95)
+ assert.equal(e.max-e.hp,105*2+158)
 }
 {
  const {s,e,sounds}=range(2)
@@ -234,7 +325,7 @@ for(const [d,damage] of [[26,63],[78,35],[156,21]]){
  assert.equal(s.charge,frozen)
  s.choose(2);s.pause();tick(s,30);s.resume()
  assert.equal(s.charge,frozen)
- s.aim(0,-1,40);tick(s,24)
+ s.aim(0,-1,40);tick(s,44)
  assert.equal(s.fired,2);assert.equal(e.max-e.hp,56+14)
  assert.equal(s.charge,0);assert(sounds.includes('charged'))
 }
@@ -246,7 +337,7 @@ for(const [d,damage] of [[26,63],[78,35],[156,21]]){
 }
 {
  const {s,e,sounds}=range(3)
- s.aim(0,-1,40);s.off();tick(s,23)
+ s.aim(0,-1,40);s.off();tick(s,27)
  assert.equal(e.max-e.hp,24);assert(!s.shots[0].back)
  tick(s);assert(s.shots[0].back)
  tick(s,30);assert.equal(e.max-e.hp,60);assert.equal(e.chain,2)
@@ -278,4 +369,49 @@ for(const [d,damage] of [[26,63],[78,35],[156,21]]){
    assert(!rescue.valid(device({'harbor-v1-open':5}).s,snap))
  }
 }
-console.log('PASS 三枪解锁、配装与挑战、升级、散射连击、蓄力冻结、环刃折返、预览隔离与重进恢复')
+async function notices(){
+ const {merge}=require('../minigame/archive')
+ const old={open:5,stages:[{},{},{},{},{stamps:1}],workshop:{at:5,picks:[[3,2,1],null]}}
+ const remote={A:old,B:{},C:{}}
+ let uid='A'
+ const cloud=async({action,data})=>{
+   if(action==='sync')remote[uid]=merge(remote[uid],data)
+   return {ok:true,user:uid,data:merge(remote[uid])}
+ }
+ const {s,restart}=device({'harbor-v1-open':0,'harbor-account-auto':'A','harbor-account-A-last':5},{lobby:true,cloud})
+ assert(await s.account.start()&&await s.account.flush())
+ assert.equal(s.level,5)
+ assert(s.arsenalNotice)
+ assert.equal(+s.account.get('newArsenal-A'),1)
+ assert.equal(remote.A.arsenalBits,7)
+ assert.deepEqual(shop.read(s).picks,[null,null])
+ assert.equal(shop.select(s,5,false,[6,4,1]),'')
+ assert(await s.account.flush())
+ const cold=restart()
+ assert(await cold.account.start()&&await cold.account.flush())
+ assert(cold.arsenalNotice,'重启后恢复尚未读过的解锁提示')
+ assert.deepEqual(cold.guns,[0,6,4,1])
+ cold.account.logout();uid='B'
+ assert(!cold.arsenalNotice)
+ assert(await cold.account.login()&&await cold.account.flush())
+ assert(!cold.arsenalNotice&&!arsenal.canSelect(cold),'未读不能串号')
+ cold.account.logout();uid='A'
+ assert(await cold.account.login()&&await cold.account.flush())
+ assert(cold.arsenalNotice)
+ cold.arsenalNotice=false;cold.account.put('newArsenal-A',0)
+ cold.account.logout()
+ assert(await cold.account.login()&&await cold.account.flush())
+ assert(!cold.arsenalNotice)
+ assert.deepEqual(shop.read(cold).picks[0],[6,4,1])
+ // 登录后才从另一端合入旧版首通记录，本轮同步完成后还需要上传补发的武器资格。
+ cold.account.logout();uid='C'
+ assert(await cold.account.login()&&await cold.account.flush())
+ assert(!cold.arsenalNotice)
+ remote.C=old
+ await cold.account.flush(true)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert(cold.arsenalNotice)
+ assert.equal(remote.C.arsenalBits,7)
+ console.log('PASS 首通解锁、旧档补发、配装与挑战、自动登录、未读跨重启、跨账号与审关隔离、云同步')
+}
+notices().catch(e=>{console.error(e);process.exitCode=1})

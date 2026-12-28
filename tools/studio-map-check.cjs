@@ -11,18 +11,18 @@ function instance(maps){
  editor.validate(maps)
  const create=require('../minigame/core')
  const rescue=require('../minigame/rescue-snapshot')
- function level(i,picks){
+ function level(i,picks,studioTemplate=false){
    const local={'harbor-v1-open':9,'harbor-v1-last':i,'harbor-v1-guide':'off','harbor-v1-arsenalBits':7,
      'harbor-v1-intros':127,'harbor-v1-workshop':JSON.stringify({picks:[picks,picks]})}
-   const s=create({read:key=>local[key],write:(k,v)=>local[k]=v,random:()=>.4})
+   const s=create({read:key=>local[key],write:(k,v)=>local[k]=v,random:()=>.4,studioTemplate})
    assert.equal(s.level,i)
    return s
  }
- return {level,rescue,...editor}
+ return {level,template:i=>level(i,undefined,true),rescue,...editor}
 }
 const find=(a,id)=>a.find(o=>o.id===id)
 const base=instance({})
-const models=Array.from({length:10},(_,i)=>base.describe(base.level(i)))
+const models=Array.from({length:10},(_,i)=>base.describe(base.template(i)))
 const maps={}
 for(const m of models){
  assert.deepEqual(m.start,{x:0,y:0})
@@ -52,7 +52,11 @@ maps[0].objects.i1={x:18,y:-1924}
 maps[5].objects.e2={type:8,gun:2,x:17,y:512}
 const edited=instance(maps)
 for(const [i,m] of models.entries()){
- const s=edited.level(i),d=edited.describe(s),o=d.objects
+ const template=edited.template(i),d=edited.describe(template),o=d.objects
+ const s=edited.level(i),guards=s.enemies.filter(e=>!e.schoolMate)
+ assert(!template.enemies.some(e=>e.schoolMate))
+ assert(s.enemies.some(e=>e.schoolMate))
+ assert.equal(guards.length,template.enemies.length)
  assert.deepEqual(d.warnings,[])
  if(i){
    assert.equal(s.sea.main[0].r,123)
@@ -67,8 +71,8 @@ for(const [i,m] of models.entries()){
    assert.equal(s.walls[0].x,22)
    assert.equal(s.items[0].y,s.startY-990)
  }
- assert.equal(s.enemies.length,m.objects.filter(t=>t.kind==='enemy').length)
- assert.equal(s.enemies.at(-1).gun,s.guns[3])
+ assert.equal(guards.length,m.objects.filter(t=>t.kind==='enemy').length)
+ assert.equal(guards.at(-1).gun,s.guns[3])
  assert.equal(find(o,'new-guard').gun,3)
  assert.equal(find(o,'new-crate').gun,2)
  assert.equal(find(o,'new-tank').kind,'tank')
@@ -76,13 +80,16 @@ for(const [i,m] of models.entries()){
  const relic=s.relics[0]
  assert.equal(Math.hypot(relic.x-195,relic.y-s.startY),224)
  assert(s.items.includes(relic))
+ const actual=edited.describe(s,{generated:true})
  s.begin()
  const snap=edited.rescue.capture({...s,mode:'lost'})
  assert(edited.rescue.valid(s,snap),'存档 '+i)
  assert(edited.rescue.restore(edited.level(i),snap),'恢复 '+i)
  assert(!base.rescue.valid(base.level(i),snap),'地图改版后不可套用旧现场')
  s.reset(i)
- assert.deepEqual(edited.describe(s),d,'重新出发 '+i)
+ assert.deepEqual(edited.describe(s,{generated:true}),actual,'重新出发 '+i)
+ template.reset(i)
+ assert.deepEqual(edited.describe(template),d,'底图重置 '+i)
  s.begin()
  for(let t=0;t<80;t++)s.tick(1/60)
 }
@@ -93,7 +100,7 @@ for(const [i,m] of models.entries()){
   'new-target':{kind:'enemy',type:0,gun:-1,x:0,y:450}
  }}})
  const s=local.level(5)
- const e=s.enemies.at(-1),crate=s.items.find(t=>t.trigger)
+ const e=s.enemies.filter(t=>!t.schoolMate).at(-1),crate=s.items.find(t=>t.trigger)
  assert(crate.hidden&&crate.guardId===e.id)
  assert.equal(find(local.describe(s).objects,'new-case').trigger,'new-target')
  s.begin();s.enemies=[e]
@@ -111,7 +118,7 @@ for(const [i,m] of models.entries()){
 const mixed=edited.level(5,[1,6,5])
 assert.equal(mixed.enemies.find(e=>e.id===2).gun,6)
 assert.equal(mixed.enemies.find(e=>e.id===2).hp,mixed.units[8][1])
-assert.equal(mixed.enemies.at(-1).gun,5)
+assert.equal(mixed.enemies.filter(e=>!e.schoolMate).at(-1).gun,5)
 assert.equal(edited.describe(mixed).objects.find(o=>o.id==='e2').gun,2)
 console.log('PASS 十关地形、支路、捷径、墙体、敌人增删、持枪换槽、藏品、补给、炸桶、重开与救援快照')
 for(const invalid of [
@@ -132,3 +139,52 @@ for(const c of [
  assert(e.describe(e.level(0)).warnings.length)
 }
 console.log('PASS 教学目标保护、无效节点与属性拦截、越界及封路提示')
+{
+ const {project,checkJSON}=require('./studio/project.cjs')
+ const zone={x:0,y:-840,w:3100,h:3100,entries:[
+   {kind:'enemy',type:5,schoolSize:8,min:1,max:1},{kind:'gun',gun:2,min:1,max:1}
+ ]}
+ const p=project({maps:{6:{zones:{'zone-test':zone}}}})
+ const base=p.inspect(6),a=p.inspect(6,123456)
+ assert(!base.seed&&!base.objects.some(t=>t.areaId||t.schoolId))
+ assert.equal(a.seed,123456)
+ assert.deepEqual(a,p.inspect(6,'123456'))
+ assert.notDeepEqual(a.nodes,p.inspect(6,654321).nodes)
+ const added=a.objects.filter(t=>t.areaId==='zone-test')
+ const fish=added.filter(t=>t.kind==='enemy'&&t.type===5)
+ assert.equal(fish.length,8)
+ assert(fish.every(t=>t.schoolId&&t.schoolId===fish[0].schoolId))
+ assert(added.some(t=>t.kind==='gun'&&t.gun===2))
+ assert(a.objects.every(t=>t.locked)&&a.nodes.every(n=>n.locked))
+ assert.throws(()=>p.inspect(6,99999))
+ assert.throws(()=>p.inspect(6,1000000))
+ assert.throws(()=>checkJSON({maps:{6:{objects:[]}}}))
+ assert.throws(()=>checkJSON({maps:{6:{zones:{'zone-test':{entries:[[]]}}}}}))
+ console.log('PASS 创作台底图与实景隔离、同种子重放、布防区鱼群和固定武器箱、配置校验')
+}
+
+{
+ const {project}=require('./studio/project.cjs')
+ const {audit}=require('./studio/route-audit.cjs')
+ const custom=project({maps:{
+   0:{objects:{'new-crate':{kind:'wall',x:0,y:-1225,w:63,h:32}}},
+   1:{objects:{e14:{chance:0},e13:{chance:0},'new-loot':{kind:'tank',x:0,y:-400,trigger:'e13'}}},
+   8:{nodes:{m1:{x:-1220}}}
+ }})
+ const regular=project()
+ for(const seed of [100000,123456,999999]){
+   assert(custom.inspect(0,seed).objects.some(o=>o.id==='new-crate'&&o.w===63))
+   const m=custom.inspect(1,seed)
+   assert.deepEqual(m.nodes,regular.inspect(1,seed).nodes)
+   assert(!m.objects.some(o=>o.id==='e14'))
+   assert(m.objects.some(o=>o.id==='e13'))
+   const world=custom.spawn(8,seed)
+   assert.equal(world.sea.main[1].uy,1)
+   assert.equal(world.sea.locate(world.lure).edge,world.sea.main[1])
+ }
+ assert.equal(audit(custom,8,123456,10).errors,0)
+ assert.throws(()=>project({maps:{6:{objects:{e0:{chance:101}}}}}))
+ assert.throws(()=>project({maps:{6:{objects:{e1:{schoolSize:4}}}}}))
+ assert.throws(()=>project({maps:{6:{balance:{oxygen:'yes'}}}}))
+ console.log('PASS 教学货箱投影、概率与绑定守卫、改模板后万响伏击仍在必经水道')
+}

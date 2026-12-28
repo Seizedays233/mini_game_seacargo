@@ -43,7 +43,7 @@ function target(s,d,offset=0,hp=5000,props={}){
 function tap(s,n=1){
  s.aim(s.home.ux,s.home.uy,40);s.off();tick(s,n)
 }
-// 实际按住扳机四秒。加速后长时平均射速应按卡面逐档提升，重复取整会卡在 48 发。
+// 实际按住扳机四秒。基础射速与加速后长时平均射速都应按卡面计算。
 for(const stars of [0,2,5,8,9]){
  const s=arena(1,stars,Array(Math.floor(stars/3)).fill(0))
  s.aim(0,-1,40);tick(s,239);s.off()
@@ -53,7 +53,7 @@ for(const stars of [0,2,5,8,9]){
 {
  const s=arena(1,9,[2,2,2])
  s.aim(0,-1,40);tick(s,239);s.off()
- assert(s.fired>=113&&s.fired<=118)
+ assert(s.fired>=75&&s.fired<=77)
  tick(s,90);tap(s)
  assert.equal(s.rogue.rifleStreak,1)
 }
@@ -70,7 +70,7 @@ for(const mods of [[0],[1],[2,2,2],[1,1,2]]){
 }
 // 密集命中取决于实际弹丸数。即使翻倍增伤，两颗擦边命中也不能触发爆裂。
 for(const mods of [[1],[1,1,1]]){
- for(const [d,x,expected] of [[34,24,1],[34,21,2],[34,19,3],[58,9,6]]){
+ for(const [d,x,expected] of [[34,21,1],[34,19,2],[34,17,3],[58,7,6]]){
    const s=arena(4,mods.length*3,mods)
    target(s,d,x);tap(s)
    assert.equal(s.effects.filter(f=>f.type==='pellet'&&f.stop==='hit').length,expected)
@@ -85,7 +85,8 @@ function branch(id,mods){
  const e=target(s,95);target(s,145)
  if(id)s.ammo[k]=1
  if(id===5)tick(s,92)
- tap(s,215)
+ // 184 像素的环刃最多往返四趟，等最后一次回收完成。
+ tap(s,id===6?240:215)
  assert.equal(s.fired,1);assert.equal(s.weapon,0)
  assert(e.hp<e.max&&Number.isFinite(s.damageDealt),spec[id].name+' '+mods)
  assert.equal(s.shots.length,0)
@@ -105,7 +106,7 @@ assert.equal(count,280)
    assert.deepEqual(s.ammo.slice(1),[0,0,0])
    if(j<8)assert.deepEqual(s.reserveAmmo.slice(1),[0,0,0])
  }
- assert.deepEqual(s.reserveAmmo.slice(1),[34,4,3])
+ assert.deepEqual(s.reserveAmmo.slice(1),[50,4,4])
  for(let j=0;j<24;j++)tap(s,30)
  assert.deepEqual(s.ammo.slice(1),[0,0,0])
  for(let k=1;k<4;k++)assert(s.reserveAmmo[k]<=Math.floor(s.capacity[k]/2))
@@ -131,7 +132,7 @@ assert.equal(count,280)
 for(const boss of [3,5,8,10]){
  for(const id of boss>5?[0,4,5,6]:[0,1,2,3]){
    const s=arena(id,3,[0],boss),b=s.boss,before=b.hp
-   // 回潮环刃的射程只有 156，首领出生时相距 184–203，先向前游进射程。
+   // 回潮环刃的基础射程为 184，首领出生时相距 184–203，先向前游进射程。
    if(id===6){
      s.move(0,Math.sign(b.y-s.p.y));tick(s,55);s.move(0,0)
      assert(Math.hypot(b.x-s.p.x,b.y-s.p.y)-b.r<spec[id].range)

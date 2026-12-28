@@ -13,17 +13,19 @@ function stick(x,y,n){
  const a=Math.round(Math.atan2(y,x)*n/(2*Math.PI))*2*Math.PI/n
  return [Math.cos(a),Math.sin(a)]
 }
-function play(s,j,seed,from){
+function play(s,j,seed,from,policy){
  const rng=seeded(413+seed),p=s.p,l=s.level,b=s.boss,r=s.rogue
- const route=path(s,j===1||j===3&&l%2===1,j===2)
+ const route=s.atBossGate?[s.goal]:path(s,j===1||j===3&&l%2===1,j===2)
  const d=o=>dist(p,o),first=list=>list.sort((a,b)=>d(a)-d(b))[0]
  const log={map:r.seed,stage:(1+Math.floor(l/5))+'-'+(l%5+1),profile:styles[j],seed,from,events:[],lateHits:0,pauses:0,recovered:0,swaps:0,empty:0,shiftDamage:0,totalDamage:0,switchedByPickup:0,firstBoss:null,finishBoss:null,shots:[],missed:0}
- const focus=[[0,1,3,2],[1,0,3,2],[2,1,0,3],[3,2,0,1],[0,3,2,1]][j]
+ const focus=policy?.order||[[0,1,3,2],[1,0,3,2],[2,1,0,3],[3,2,0,1],[0,3,2,1]][j]
+ policy?.init(log)
  let still=0,longest=0,ref={x:p.x,y:p.y}
  let t=0,next=0,k=0,side=1,choice=0,lastDash=-20,lastCard=-10,latest=-1,ready=0,patience=0
  const tick=(n=1)=>{for(let a=0;a<n;a++){
    const hits=s.hits,recovery=r.recovery,ammo=s.reserveAmmo.slice(),shifting=b?.state==='shift',hp=b?.hp,gun=s.weapon
    s.tick(1/60);t++
+   policy?.frame(log,hits,hp)
    if(s.weapon!==gun&&s.pickupTime>3.2)log.switchedByPickup++
    if(b&&hp>b.hp){
      log.totalDamage+=hp-b.hp
@@ -40,7 +42,10 @@ function play(s,j,seed,from){
    assert.equal(JSON.stringify([s.elapsed,s.air,p.x,p.y,s.fired]),at)
    const kind=card.kind
    let pick=0
-   if(free&&j===3)pick=-2
+   if(policy){
+     pick=policy.choose(card,log)
+     if(pick===-3){assert(s.rogueInput(-3));return}
+   }else if(free&&j===3)pick=-2
    else if(kind==='evo')pick=j===4?choice++%3:[0,1,2,0][j]
    else if(j===3)pick=Math.floor(rng()*els.length)
    else{
@@ -79,7 +84,7 @@ function play(s,j,seed,from){
      const side=rng()>.5?1:-1
      move=stick(move[0]+move[1]*side,move[1]-move[0]*side,16)
    }
-   return {move,dash,e}
+   return policy?policy.cruise({move,dash,e},d):{move,dash,e}
  }
  function fight(){
    const {cx,cy,dir,halfX}=b
@@ -96,7 +101,7 @@ function play(s,j,seed,from){
    const e=mob&&(d(mob)<100||s.air<55)?mob:b
    const dash=!s.immunity()&&!p.boost&&s.air>12&&Math.abs(p.x-cx+move[0]*100)<halfX-12&&
      (b.bolts.some(o=>d(o)<57)||d(b)<88&&j!==3)
-   return {move,dash,e}
+   return policy?policy.fight({move,dash,e},d):{move,dash,e}
  }
  function control({move,dash,e}){
    s.move(...move)
@@ -108,16 +113,23 @@ function play(s,j,seed,from){
    }
    const ready=k=>s.owned[k]&&(s.ammo[k]||s.reserveAmmo[k]||!k)
    let gun=focus.find(ready)??0
-   if(j===3&&ready(s.weapon)&&s.weapon)gun=s.weapon
-   if(j===4&&ready(1)&&d(e)<135)gun=1
-   if(j===0&&ready(2)&&e===b&&s.guns[2]===2)gun=2
+   if(policy)gun=policy.selectGun(e,d(e),ready,gun)
+   else{
+     if(j===3&&ready(s.weapon)&&s.weapon)gun=s.weapon
+     if(j===4&&ready(1)&&d(e)<135)gun=1
+     if(j===0&&ready(2)&&e===b&&s.guns[2]===2)gun=2
+   }
    if(gun!==s.weapon){s.off();s.choose(gun);log.swaps++;return}
    if(s.aimLock)s.off()
-   if(s.guns[gun]===5&&j===2&&s.charge<.53&&d(e)>90)return s.off()
+   if(s.guns[gun]===5&&(policy?policy.charge(d(e)):j===2&&s.charge<.53&&d(e)>90))return s.off()
    const a=Math.atan2(e.y-p.y,e.x-p.x)+(rng()-.5)*[.16,.19,.12,.29,.09][j]
    s.aim(...stick(Math.cos(a),Math.sin(a),64),42)
  }
- while(t<60*310&&!['win','lost'].includes(s.mode)){
+ while(t<60*(policy?430:310)&&s.mode!=='win'){
+   if(s.mode==='lost'){
+     if(!policy||!policy.revive(log))break
+     continue
+   }
    if(s.mode==='rogue'){select();continue}
    if(s.mode==='weapon'){tick(40);s.understood();continue}
    if(s.mode==='transit'){tick(40);s.skipTransit();continue}
@@ -130,7 +142,7 @@ function play(s,j,seed,from){
      s.pause();assert.equal(s.mode,'pause');tick(30);assert(s.rogueInput(-1));tick(75)
      assert(s.rogueInput(-1));s.resume();log.pauses++;continue
    }
-   if(s.lure?.stage==='strike'&&s.lure.dodgeAt==null&&s.lure.age>(j===3?.97:.38))s.dash()
+   if(s.lure?.stage==='strike'&&s.lure.dodgeAt==null&&s.lure.age>(policy?.reaction??(j===3?.97:.38)))s.dash()
    if(b?.active&&log.firstBoss===null)log.firstBoss=round(s.elapsed)
    if(b?.state==='dead'&&log.finishBoss===null)log.finishBoss=round(s.elapsed)
    if(t>=next&&!p.dash&&!s.dock.call&&!['strike','caught','leave'].includes(s.lure?.stage)){
@@ -158,7 +170,8 @@ function chapter(j,ch){
  }
  return rows
 }
-if(parentPort)parentPort.postMessage(chapter(...workerData))
+if(require.main!==module)module.exports={play,stick}
+else if(parentPort)parentPort.postMessage(chapter(...workerData))
 else Promise.all(styles.flatMap((_,j)=>[0,1].map(ch=>new Promise((resolve,reject)=>{
  const worker=new Worker(__filename,{workerData:[j,ch]})
  worker.on('message',rows=>{console.log(rows.map(r=>r.stage+' '+r.outcome+' '+r.level+'/'+r.cap+' '+r.kills+'K '+r.hits+'H '+r.seconds+'s '+(r.boss||'')).join(' | '));resolve(rows)})

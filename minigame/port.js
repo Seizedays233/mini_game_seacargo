@@ -1,6 +1,7 @@
 'use strict'
 const createDive=require('./core')
 const upgradedShot=require('./rogue-fire')
+const {discRange,discRank}=require('./rogue-catalog')
 const picture=require('./photo-art')
 const drawLure=require('./lure-art')
 const lure=require('./lure')
@@ -37,22 +38,28 @@ const equipmentArt=require('./equipment-art')
 const createShare=require('./relic-share')
 const createCollectionView=require('./collection-view')
 const {createBrand,name:gameName}=require('./brand')
-function createPort(canvas,env){
- const c=canvas.getContext('2d'),s=createDive(env),art=createSprites(c),map=createReef(c)
+const presets=require('./range-saves')
+const createChamber=require('./range-engine')
+const createRangeView=require('./range-view')
+function createPort(canvas,env,session){
+ const c=canvas.getContext('2d'),s=session?createChamber(env,session.loadout,session.mode):createDive(env),art=createSprites(c),map=createReef(c)
+ if(session){s.readLayout=session.readLayout;s.keyboard=!!env.desktop&&!session.phone}
+ else if(env.previewRun)env.studioStart?.(s)
  const brand=createBrand(c,s,art,{box,ring,line,label,register,gradient},env)
  const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register},env.layer)
- const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient})
+ const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
+ const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,shot5:cinema.shot5})
  const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient}),transit=createTransit(c)
  const teach=createGuide(c,{box,ring,line,label:playLabel,measure})
  const controls=createControls(c,s,art,{box,ring,line,label,gradient,clear})
- const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer}
- const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
+ const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer,shot5:cinema.shot5}
  const {suspension,board,plateButton}=Object.assign(tools,harborUI(c,tools))
  const rogueView=createRogueView(c,s,art,tools)
  const equipment=tools.equipment=equipmentArt(c,art,tools)
  const share=createShare(c,s,tools,env)
  const powderArt=createPowderArt(c,tools)
  const hits=createHitView(c,s,tools)
+ const range=session&&createRangeView(c,s,art,{...tools,clear,battle},session)
  const scatter=createScatterArt(c)
  const mail=createCrabMail(c,tools),bossFile=createFile(c,s,{...tools,lamp:mail.lamp})
  const enemyFile=createEnemyFile(c,s,art,tools)
@@ -61,7 +68,7 @@ function createPort(canvas,env){
  const cabinet=createCabinet(c,s,{...tools,shareRelic:share.open})
  const settings=createSettings(s,{...tools,art,brand,barrel:powderArt.barrel,seal:hits.seal,openControls:controls.open,atHome:()=>lobby.active(),logout:()=>s.account.logout()},env)
  const trialHome=!!(env.previewRun&&env.exitReview)
- let launchOptions=null,parked=false,routeChoice=null
+ let launchOptions=null,parked=false,routeChoice=null,unlockAt=null
  function activeRun(){
    if(!env.lobby||trialHome)return null
    if(s.mode==='pause'&&s.rogue&&!s.challenge&&!s.replay)return {live:true,level:s.level,seed:s.rogue.seed}
@@ -102,7 +109,8 @@ function createPort(canvas,env){
      register(id,47,yy,296,45)
    }
  }
- const lobby=createLobby(c,s,{...tools,brand,privacy:settings.privacy,home:toHome,lift,
+ const lobby=createLobby(c,s,{...tools,brand,newStamp,privacy:settings.privacy,home:toHome,lift,
+   nextChapter:()=>act('next'),
    currentLevel:()=>parked||trialHome?s.level:(s.recentRoute()?.level??s.unlocked),
    rect:(x,y,w,h)=>({left:margin*scale/ratio+x*scale,top:y*scale,width:w*scale,height:h*scale}),
    entered:async()=>{const options=launchOptions;launchOptions=null;await enter(options||{},true)},
@@ -143,7 +151,7 @@ function createPort(canvas,env){
    s.account.onChange=kind=>{
      change(kind)
      if(kind==='logout'){
-       parked=false;routeChoice=null;settings.close();share.close();controls.cancel();cabinetOpen=false
+       parked=false;routeChoice=null;unlockAt=null;settings.close();share.close();controls.cancel();cabinetOpen=false
        survey='';book=-1;readingLamp=false;menu=false;clear();launchOptions=null
        lobby.open('login')
      }else if(kind==='sync'&&lobby.active())lobby.refresh()
@@ -172,7 +180,7 @@ function createPort(canvas,env){
  const W=390,tau=2*Math.PI,clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
  const desktop=!!env.desktop
  let margin=0
- let starting=false,frozen=false,phone=false,mouse=null,playerX=195,playerY=330
+ let starting=false,frozen=false,phone=!!session?.phone,mouse=null,playerX=195,playerY=330
  const navy='#06253b',mint='#69f2d2',gold='#ffc15c',white='#f5ffff',pale='#b3d6df'
  let survey='',book=-1,albumPage=0,albumItem=-1,menu=false,guide=null,H=844,scale=1,ratio=1,top=0,bottom=0,cam=0,row,cy,R,midx,playBottom,slotW,slotX,cardY,buttons=[],pending={},keys={},space=false
  function box(x,y,w,h,r,fill,stroke,lw=1){
@@ -193,7 +201,10 @@ function createPort(canvas,env){
    label(str,...args)
  }
  function gradient(y,h,a,b){const k=c.createLinearGradient(0,y,0,y+h);k.addColorStop(0,a);k.addColorStop(1,b);return k}
+ let child=null,dimensions
  function resize(w,h,dpr,safeTop=0,safeBottom=0,windowWidth=w){
+   dimensions=[w,h,dpr,safeTop,safeBottom,windowWidth]
+   if(child)return child.resize(...dimensions)
    lobby.cancel();scale=w/W;H=h/scale
    const density=Math.min(2.25,dpr||1,4096/Math.max(windowWidth,h))
    ratio=desktop&&!env.wx?Math.max(2,Math.min(3,dpr*scale)):density*scale
@@ -221,9 +232,52 @@ function createPort(canvas,env){
    keyMove()
    for(const p of [s.left,s.right])if(p&&p.lastX!==undefined)motion(p.id,p.lastX,p.lastY)
  }
- function pause(quiet=true){if(frozen||starting||lobby.active())return;s.pause(quiet);readingLamp=false;book=-1;menu=false;survey='';clear()}
+ // 靶场有独立的输入、镜头、战斗内核和时钟。原航程保留在父端，退出时不需要还原存档。
+ function enterChamber(sample){
+   if(session||child||!dimensions||s.adBusy||s.rescue.phase)return
+   const home=lobby.active()&&!parked
+   const original=sample||(home?presets.base(s):presets.capture(s))
+   if(!original)return
+   const bank=presets.create(s,env)
+   const room={
+     bank,original,readLayout:s.readLayout,phone,home:home&&!sample,
+     copyText:env.copyText,input:env.rangeInput,
+     load(loadout,mode=0){
+       child?.clear()
+       room.phone=phone
+       const next=createPort(canvas,{desktop,layer:env.layer,read:()=>null,write:()=>true,
+         sound:key=>{if(s.sound)env.sound?.(key)}},{...room,loadout,mode})
+       child=next
+       child.resize(...dimensions)
+     },
+     leave(){
+       child?.clear();child=null;last=acc=0
+       if(sample&&env.exitReview){env.exitReview();return}
+       resize(...dimensions)
+       s.refreshMusic()
+     }
+   }
+   clear();buttons=[];s.click()
+   room.load(original)
+ }
+ function pause(quiet=true){
+   if(range){range.pause();clear();return}
+   if(frozen||starting||lobby.active())return
+   s.pause(quiet);readingLamp=false;book=-1;menu=false;survey='';clear()
+ }
  function act(id){
+   if(range&&id.startsWith('range')){range.act(id);return}
+   if(id==='chamber'){enterChamber();return}
    if(routeChoice){routeDecision(id);return}
+   if(unlockAt!=null){
+     if(s.clock-unlockAt<.4||!['equipNew','readUnlock'].includes(id))return
+     const fromWin=!lobby.active()
+     clear();buttons=[];s.click()
+     unlockAt=null;s.arsenalNotice=false
+     if(s.account.user)s.account.put('newArsenal-'+s.account.user,0)
+     if(id==='equipNew')lobby.equipNew(fromWin)
+     return
+   }
    if(lobby.page()==='login'){
      if(settings.active())settings.act(id)
      else lobby.act(id)
@@ -363,6 +417,7 @@ function createPort(canvas,env){
  function inside(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h}
  function register(id,x,y,w,h){buttons.push({id,x,y,w,h})}
  function upgradeButton(x,y){
+   if(range)return null
    if(!s.rogue||routeChoice||panel()||controls.active()||menu||book>=0||survey||s.rescue.phase)return
    return s.rogue.buttons.find(b=>(!s.adBusy||b.index===-4)&&inside(b,x,y))
  }
@@ -373,10 +428,17 @@ function createPort(canvas,env){
    if(s.mode==='rogue')held=previous
    else resumeHeld(previous)
  }
+ function showingDefeat(){
+   return s.mode==='lost'&&s.clock-s.screenStart<s.resultDelay
+ }
  function down(id,X,Y){
-   if(starting||lifting)return
+   if(starting||lifting||showingDefeat())return
    if(controls.active())return controls.down(id,X/scale,Y/scale)
    const x=X/scale,y=Y/scale,b=buttons.find(b=>inside(b,x,y))
+   if(range&&(range.blocked()||range.clean())){
+     if(b)pending[id]=b
+     return
+   }
    const upgradeHit=upgradeButton(x,y)
    if(upgradeHit){pending[id]={...upgradeHit,id:'chooseUpgrade',cards:s.rogue.cards};return}
    if(s.mode==='rogue'&&!panel())return
@@ -449,6 +511,12 @@ function createPort(canvas,env){
    return bossFile.scrollBy(delta/scale)
  }
  function key(code,on){
+   if(range&&range.key(code,on))return
+   if(showingDefeat())return
+   if(unlockAt!=null){
+     if(on&&['Escape','Enter','Space'].includes(code))act(code==='Escape'?'readUnlock':'equipNew')
+     return
+   }
    if(routeChoice){
      if(on&&['Escape','Enter','Space'].includes(code))routeDecision(code==='Escape'?'routeCancel':'routeResume')
      return
@@ -584,9 +652,13 @@ function createPort(canvas,env){
      focus=k*k*(3-2*k)
    }
    const scaleTo=Math.min(1,(playBottom-top-141)/426)
-   const zoom=1+focus*(scaleTo-1)
+   const zoom=range?range.zoom(top,playBottom):1+focus*(scaleTo-1)
    playerX=focus?streetX+focus*(195+(p.x-boss.cx)*scaleTo-streetX):streetX
    playerY=focus?streetY+focus*(center+(p.y-boss.cy)*scaleTo-streetY):streetY
+   if(range){
+     playerX=195+(p.x-s.chamber.cx)*zoom
+     playerY=range.center(top,playBottom)+(p.y-s.chamber.cy)*zoom
+   }
    const left=p.x-playerX/zoom
    cam=p.y-playerY/zoom
    // 以实际镜头判断阀门是否露出。短屏等它游出氧气栏、小地图和拾取提示下方再打开教学。
@@ -598,16 +670,17 @@ function createPort(canvas,env){
    // 标签只跟随已经完整游入可玩区的箱子。横向航道里，屏外的箱子不能提前把名称贴到屏边。
    const cacheInView=a=>(a.x-26-left)*zoom>=0&&(a.x+26-left)*zoom<=W&&
      (a.y-cam)*zoom>=top+84&&(a.y+46-cam)*zoom<=playBottom
-   guide=s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint(cacheInView)
+   guide=range||s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint(cacheInView)
    c.save()
    c.scale(zoom,zoom);c.translate(-left,-cam)
-   pilot.terrain(left,cam,H/zoom,t,row/zoom,W/zoom)
+   if(range)range.floor(left,cam,W/zoom,H/zoom)
+   else pilot.terrain(left,cam,H/zoom,t,row/zoom,W/zoom)
    if(boss&&(active||Math.abs(boss.cx-p.x)<420&&Math.abs(boss.cy-p.y)<playBottom+225)){
-     battle.floor(boss,boss.clock)
+     if(!range)battle.floor(boss,boss.clock)
      if(boss.state!=='ambush'&&(active||boss.state==='waiting'&&boss.deep!==9))battle.paint(s)
-     if(s.rogue&&active&&boss.state==='fight'&&!bossHidden(boss)&&boss.cast?.move!=='trio')rogueView.marks(boss)
+     if(!range?.clean()&&s.rogue&&active&&boss.state==='fight'&&!bossHidden(boss)&&boss.cast?.move!=='trio')rogueView.marks(boss)
    }
-   const show=y=>active||y>cam-160&&y<cam+playBottom+165
+   const show=y=>active||!!range||y>cam-160&&y<cam+playBottom+165
    if(!active)for(const w of s.walls)if(!w.gone&&show(w.y)&&w.x<left+W+100&&w.x+(w.w||100)>left-100){
      if(w.k==='net'){
        if(!visibleGate(s,w))continue
@@ -650,7 +723,7 @@ function createPort(canvas,env){
        c.save();c.translate(x,y)
        if(a.reinforcement&&a.age>13)c.globalAlpha=.6+.35*Math.cos(t*12)
        box(-22,-13,44,26,9,'#062436',s.colors[id],1.6)
-       art.gun(0,0,id)
+       c.save();c.translate(-1,-.9);c.scale(.88,.88);art.gun(0,0,id);c.restore()
        const gain=s.rogue?a.amount:Math.min(a.amount,s.capacity[k]-s.ammo[k])
        box(10,4,23,15,5,s.colors[id]);label(gain?'+'+gain:'满',21,12,10,navy,true)
        c.restore();continue
@@ -683,9 +756,9 @@ function createPort(canvas,env){
      }
    }
    for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
-     art.enemy(e,t)
-     if(s.rogue)rogueView.marks(e)
-     if(scanEnemies)enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
+     art.enemy(e,t,range?.clean())
+     if(s.rogue&&!range?.clean())rogueView.marks(e)
+     if(scanEnemies&&!range)enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
    }
    if(guide&&guide.target&&show(guide.target.y)){
      const a=guide.target,k=guide.key==='fire'?gold:mint
@@ -699,15 +772,16 @@ function createPort(canvas,env){
      const y=cam+((i*193-t*(8+i%5)*1.6)%H+H)%H
      ring(left+27+(i*109)%328+5*Math.sin(t+i),y,i%4+1,null,'rgba(205,253,255,.34)',.7)
    }
-   const burst=s.effects.find(f=>f.type==='scatterBurst')
-   const recoil=burst&&scatter.kick(burst)
-   if((s.aiming||s.shooting||s.mode==='ready'&&!s.dockPreview)&&s.canFight()&&!s.dock.aboard){
+   const burst=scatter.latest(s.effects)
+   const recoil=s.guns[s.weapon]===4&&burst&&scatter.kick(burst)
+   if(!range?.clean()&&(s.aiming||s.shooting||s.mode==='ready'&&!s.dockPreview)&&s.canFight()&&!s.dock.aboard){
      const a=p.angle,id=s.guns[s.weapon],color=s.colors[id],dx=Math.cos(a),dy=Math.sin(a)
-     const reach=id===6?156:desktop&&!phone&&mouse&&!space?Math.hypot(mouse.x-playerX,mouse.y-playerY)/zoom:157
+     const reach=id===6?discRange(s.rogue?discRank(s.rogue.guns[id]):0):
+       id===4?wp[4].range:desktop&&!phone&&mouse&&!space?Math.hypot(mouse.x-playerX,mouse.y-playerY)/zoom:157
      if(id===4&&burst)c.globalAlpha=1-.78*Math.min(1,burst.life/.22)
      if(id===4)for(const dir of [-1,1]){
-       const u=Math.cos(a+dir*Math.PI*2/15),v=Math.sin(a+dir*Math.PI*2/15)
-       for(let d=29;d<Math.min(260,reach)-3;d+=13)line(p.x+u*d,p.y+v*d,p.x+u*(d+4),p.y+v*(d+4),color,1.4)
+       const ang=a+dir*wp[4].spread*(wp[4].pellets-1)*Math.PI/360,u=Math.cos(ang),v=Math.sin(ang)
+       for(let d=29;d<reach-3;d+=13)line(p.x+u*d,p.y+v*d,p.x+u*(d+4),p.y+v*(d+4),color,1.4)
      }
      for(let d=28;d<reach-3;d+=12)line(p.x+dx*d,p.y+dy*d,p.x+dx*(d+4),p.y+dy*(d+4),'rgba(245,255,236,.86)',1.55)
      c.globalAlpha=1
@@ -718,7 +792,7 @@ function createPort(canvas,env){
    }
    for(const b of s.shots){
      if(b.k===4||b.echo||b.delay>0)continue
-     if(b.tint)upgradedShot.trail(c,b)
+     if(b.tint&&upgradedShot.trail(c,b))continue
      const k=s.colors[b.k],m=[11,16,30,10,6,20,16][b.k],dx=Math.cos(b.a)*m,dy=Math.sin(b.a)*m
      if(b.k===6){
        const q=b.back?mint:k
@@ -783,6 +857,13 @@ function createPort(canvas,env){
      picture.friend(c,s.goal.x,s.goal.y-145,.43,s.clock)
    }
    if(scene==='bait'||scene==='strike'||scene==='leave'||scene==='caught')drawLure(c,s)
+   // 失败后仍使用当前战场。角色、气泡和暗角在屏幕上绘制，不改变复活位置。
+   if(s.mode==='lost'&&s.resultDelay>0){
+     c.restore()
+     // 用两次逻辑帧之间的余量绘制打捞，避免高刷新率或帧间隔有波动时重复同一姿势。
+     hits.defeat(art,playerX,playerY,W,H,zoom,acc)
+     return
+   }
    const size=scene==='caught'?Math.max(0,1-s.lure.age/.145):s.dock.diver
    if(size>0){
      const boarding=s.mode==='win'&&s.level===2
@@ -800,24 +881,20 @@ function createPort(canvas,env){
        c.scale(.48+.52*size,.48+.52*size)
      }
      const angle=boarding?-Math.PI/2:s.dock.aboard?s.home.angle:p.angle
-     art.diver(0,0,angle,t,!!(s.mx||s.my||boarding||s.dock.aboard),s.guns[s.weapon],p.inv>0,p.dash>0,p.shield,p.deflect)
-     if(s.guns[s.weapon]===5&&s.charge>0){
-       const z=s.charge/arsenal.chargeTime
-       ring(33*Math.cos(angle),33*Math.sin(angle),2+z*4,white,z>=1?gold:s.colors[5],1+z*2)
-     }
+     art.diver(0,0,angle,t,!!(s.mx||s.my||boarding||s.dock.aboard),s.guns[s.weapon],p.inv>0,p.dash>0,p.shield,p.deflect,
+       s.charge/arsenal.chargeTime,s.flash,burst)
      c.restore()
    }
    if(scene==='shadow')drawLure(c,s)
-   if(s.flash>0)ring(p.x+Math.cos(p.angle)*31,p.y+Math.sin(p.angle)*31,4+42*s.flash,'#fffcc2','#ffb745',2)
-   if(s.reload&&(s.rogue||!s.weapon)&&!lure.busy(s.lure)){
+   if(s.flash>0&&s.guns[s.weapon]!==5)ring(p.x+Math.cos(p.angle)*31,p.y+Math.sin(p.angle)*31,4+42*s.flash,'#fffcc2','#ffb745',2)
+   if(s.reload&&!range?.clean()&&(s.rogue||!s.weapon)&&!lure.busy(s.lure)){
      arc(p.x,p.y,28,1-s.reload/s.reloadDuration(),gold,3);box(p.x-34,p.y+30,68,20,6,navy);label('换弹 '+s.reload.toFixed(1),p.x,p.y+40,12,gold,true)
    }
-   hits.numbers(left,W/zoom,cam+(top+(active?112:76))/zoom)
-   for(const f of s.effects)if(f.type==='leak'){
-     c.globalAlpha=Math.min(1,f.life*5);hits.leak(f,1-f.life/f.max)
-   }
+   if(!range?.clean())hits.numbers(left,W/zoom,cam+(top+(active?112:76))/zoom)
+   const injury=hits.recent()
+   if(injury)hits.leak(injury)
    c.globalAlpha=1
-   for(const f of s.effects)if(f.type==='text'){
+   if(!range?.clean())for(const f of s.effects)if(f.type==='text'){
      const q=1-f.life/f.max,x=clamp(f.x,left+64,left+326),y=Math.min(f.y-40-42*q,p.y-42)
      c.globalAlpha=Math.min(1,3*(1-q));box(x-58,y-12,116,24,10,'rgba(3,42,52,.9)')
      label(f.text,x,y+1,f.size,f.color,true)
@@ -827,9 +904,8 @@ function createPort(canvas,env){
      const bx=(boss.x-left)*zoom,by=(boss.y-cam)*zoom
      const point=boss.big?!s.queenDrop&&boss.lampDrop:!s.crabMail&&boss.mailDrop
      if(point)mail.drop(boss,bx,by,(point.x-left)*zoom,(point.y-cam)*zoom,t,top,playBottom)
-     if(active)battle.speech(s,bx,by,zoom,top,playBottom,playerX,playerY)
+     if(active&&!range)battle.speech(s,bx,by,zoom,top,playBottom,playerX,playerY)
    }
-   if(s.knock>0){c.strokeStyle='rgba(255,91,62,'+s.knock*2.5+')';c.lineWidth=18;c.strokeRect(0,0,W,H)}
  }
  function stroke(k,w){c.strokeStyle=k;c.lineWidth=w;c.stroke()}
  let stream
@@ -997,14 +1073,14 @@ function createPort(canvas,env){
  function hud(){
    const t=top+9,nav=s.nav(),progress=clamp(nav.d/s.route.length,0,1),low=s.air<=20,shade=s.air<=10?'#ff765a':low?'#ffbc53':mint
    c.fillStyle=gradient(0,top+118,'rgba(2,22,36,.90)','rgba(2,30,43,0)');c.fillRect(0,0,W,top+118)
+   const injury=hits.recent()
+   if(injury)hits.edge(injury,W,top+(s.boss?.active?119:78),playBottom,playerX,playerY)
    box(13,t+1,44,44,15,'rgba(3,31,47,.89)','#76b5be')
    line(31,t+17,31,t+29,white,3.8);line(39,t+17,39,t+29,white,3.8);register('pause',9,t-3,52,51)
    box(59,t+1,57,44,10,'rgba(3,28,44,.82)')
    label(s.challenge?'标准挑战':s.route.chapter.id+' - '+s.route.number,87,t+11,s.challenge?11:13,s.challenge?gold:mint,true)
    label(s.route.name,87,t+30,s.level===0?12:10,white,true)
-   box(118,t-2,154,53,17,'#052438','#75adba',1.6)
-   label('O₂',147,t+19,17,shade,true);label(Math.ceil(s.air)+'%',207,t+19,25,low?shade:white,true)
-   box(133,t+36,124,6,3,'#254c5d');box(133,t+36,124*s.air/100,6,3,shade)
+   hits.oxygenHUD(t,injury,shade,low)
    const a=s.lure,urgent=lure.ready(a)&&!a.final,report=a?.stage==='report'
    const dodging=lure.busy(a)
    if(s.boss?.state==='ambush'){
@@ -1061,9 +1137,12 @@ function createPort(canvas,env){
    }
    if(a&&!a.final&&(dodging||report))telegram(a,urgent)
    hits.seal(294,t+24)
+   weaponHud(nav,a,urgent,report,dodging)
+ }
+ function weaponHud(nav={},a=null,urgent=false,report=false,dodging=false){
    const guided=guide&&guide.step
-   const launchHint=s.mode==='play'&&s.elapsed<2&&nav.d<14&&!s.boss?.active&&!s.retriedBoss&&!s.previewBoss&&!s.dockPreview
-   if(s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
+   const launchHint=!range&&s.mode==='play'&&s.elapsed<2&&nav.d<14&&!s.boss?.active&&!s.retriedBoss&&!s.previewBoss&&!s.dockPreview
+   if(!range&&s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
      rogueView.hud(row,desktop&&!phone)
    }
    for(let i=0;i<4;i++){
@@ -1076,7 +1155,7 @@ function createPort(canvas,env){
        const a=x+14,b=v+49;c.beginPath();c.arc(a,b-1,3.2,Math.PI,0);c.strokeStyle=pale;c.lineWidth=1.4;c.stroke()
        box(a-4.6,b-1,9.2,7.3,1.5,pale);label('待拾取',x+38,v+51,11,pale,true)
      }else if(s.rogue){
-       const rounds=s.ammo[i]+'/'+(i?s.reserveAmmo[i]:'∞')
+       const rounds=s.ammo[i]+'/'+(i&&!range?s.reserveAmmo[i]:'∞')
        const tint=empty?pale:sel?gold:white
        label(rounds,x+32,v+50,Math.min(15,92/rounds.length),tint,true)
      }else label(i?(empty?'用尽':s.ammo[i]):s.reload?s.reload.toFixed(1)+'s':s.ammo[i]+'/∞',x+32,v+51,empty?12:15,sel?gold:empty?pale:white,true)
@@ -1102,7 +1181,7 @@ function createPort(canvas,env){
        line(x+5,y+17,x,y+22,disabled?pale:navy,2.4)
      }
      const caption=lure.ready(a)?'空格 / Shift  冲刺':cd?'冲刺冷却  '+(Math.ceil(cd*10)/10).toFixed(1)+' 秒':s.air<=s.dashRules.cost?'氧气不足':'空格 / Shift  '+(gate?'冲刺破网':'无敌冲刺')+' −'+Number(s.dashRules.cost.toFixed(1))+'%'
-     label(caption,137,y+17,13,disabled?pale:navy,true)
+     label(range&&!cd?'空格 / Shift  冲刺':caption,137,y+17,13,disabled?pale:navy,true)
      if(cd)box(20,y+30,210*(1-cd/s.dashRules.cooldown),3,1.5,gold)
      if(urgent)box(8,y-2,234,39,12,null,'#fff8cf',3+Math.sin(a.age*14))
      register('dash',10,y,230,35)
@@ -1131,7 +1210,7 @@ function createPort(canvas,env){
    if(d){arc(dx,dy,29,1-d/s.dashRules.cooldown,mint,3);label(d.toFixed(1),dx,dy,15,white,true)}
    else for(let j=-1;j<=1;j+=2){const x=dx+j*6;line(x-5,dy-9,x+3,dy,white,3.6);line(x-5,dy+9,x+3,dy,white,3.6)}
    register('dash',dx-35,dy-35,70,70)
-   label(lure.ready(a)?'冲刺':'无敌冲刺 −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
+   label(range||lure.ready(a)?'冲刺':'无敌冲刺 −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
    if(s.mode==='ready'||s.elapsed<9||s.lesson){
      label(s.mode==='ready'?'拖动出发':'移动',moveX,moveY+R+11,12,white,true)
      label('轻瞄 · 推远开火',aimX,aimY+R+11,12,white,true)
@@ -1212,7 +1291,7 @@ function createPort(canvas,env){
      if(locked){
        ring(68,v-4,5,null,'#829ba7',2);box(60,v-4,16,13,3,'#829ba7')
        label(s.weapons[i]+'   /   未解锁',99,v-9,13,'#8da5b1',true,'left')
-       label('进入普通航程 '+arsenal.source(i)+' 解锁',99,v+9,12,'#9eb4be',false,'left')
+        label(arsenal.lockHint(i),99,v+9,12,'#9eb4be',false,'left')
        return
      }
      if(gun)art.gun(68,v,i)
@@ -1291,11 +1370,17 @@ function createPort(canvas,env){
      }
      return
    }
-   if((paused||win)&&s.exploration){
+   if(!paused){
+     label(s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,45,y+30,13,mint,true,'left')
+     if(win&&s.exploration)button('survey',10,'地图 '+s.exploration.percent()+'%',false,156,83,39)
+     button('chamber',10,'靶场 ›',false,246,98,39)
+   }else if(s.exploration){
      label(s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,48,y+30,14,mint,true,'left')
      button('survey',10,'地图  '+s.exploration.percent()+'%  ›',false,225,119,39)
    }else label((s.level<5?'第一章 · ':'第二章 · ')+s.route.chapter.name+'    /    '+s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,195,y+31,13,mint,true)
-   label(paused?(s.challenge?'标准挑战暂停':'航程暂停'):win?(s.challenge?'标准挑战完成':s.level===4?'第一章 · 已送达':last?'第二章 · 已送达':'抵达'+s.goal.name):s.lure?.stage==='caught'?'被万响吞下':'氧气耗尽',195,y+(win?64:paused?68:76),win?26:29,win?gold:white,true)
+   const lossTitle=s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'
+   const heading=paused?(s.challenge?'标准挑战暂停':'航程暂停'):win?(s.challenge?'标准挑战完成':s.level===4?'第一章 · 已送达':last?'第二章 · 已送达':'抵达'+s.goal.name):lossTitle
+   label(heading,195,y+(win?64:paused?68:76),win?26:Math.min(29,Math.floor(295/heading.length)),win?gold:white,true)
    if(paused){
      const challenge=s.cleanRun()?'本次无伤':'本次无伤已中断'
      const target=s.route.parAtBoss?'塔前':'送达'
@@ -1312,8 +1397,9 @@ function createPort(canvas,env){
      button('map',221,'关卡',false,144,83,48)
      button('library',221,'图鉴',false,235,102,48)
      const group=['music','sound','coach']
-     const sy=s.rogue?321:306
+     const sy=321
      if(s.rogue&&!boardKey&&!panel())rogueView.pause(y)
+     button('chamber',276,'靶场 ›',false,s.rogue?230:53,s.rogue?107:284,38)
      group.forEach((k,i)=>{
        const w=288/group.length,x=51+w*i
        if(k==='coach'){
@@ -1345,11 +1431,16 @@ function createPort(canvas,env){
          return
        }
        const left=2-s.revives,video=s.rewardType!=='none',group=s.rescue.eligible()
+       const recoveryRow=(action,dy,text,h)=>{
+         const home=env.lobby||env.exitReview
+         button(action,dy,text,false,53,home?118:182,h)
+         button('map',dy,'关卡',false,home?178:245,home?60:92,h)
+         if(home)button('harborHome',dy,env.rogueStart&&!env.lobby?'返回入口':'返回主页',false,245,92,h)
+       }
        if(s.canRetryBoss()){
          button('retryBoss',169,'从首领门口重试',true)
          label('免费重试，保留沿途藏品，首领恢复满血',195,y+234,12.5,pale)
-         button('stage'+s.level,251,'从头探索',false,53,182,44)
-         button('map',251,'关卡',false,245,92,44)
+         recoveryRow('stage'+s.level,251,'从头探索',44)
          if(left&&(group||video)){
            label(s.adStatus||(s.lure?.stage==='caught'?'复活后从星灯前继续':'原地复活保留首领血量')+'  ·  剩余 '+left+' 次',195,y+317,12.5,s.adStatus?gold:mint,true)
            if(group)button('rescue',334,s.rescue.demo?'群卡复活 · 模拟':'分享群卡复活',false,53,video?137:284,46)
@@ -1357,13 +1448,11 @@ function createPort(canvas,env){
          }else label(left?'当前暂无可用的复活方式':'本关原地复活次数已用完',195,y+347,14,pale)
          return
        }
-       if(group)button('rescue',182,s.rescue.demo?'群卡片复活 · 试玩模拟':'分享到群，点卡片复活',!video,53,284,43)
+       if(group)button('rescue',182,(s.rescue.demo?'群卡复活模拟':'分享群卡复活')+' · 剩余 '+left+' 次',!video,53,284,43)
        else label(left?'本关可复活 '+left+' / 2 次':'本关复活次数已用完',195,y+201,15,mint,true)
        if(left&&video)button('ad',236,s.lure?.stage==='caught'?'视频复活 · 返回星灯前':s.rewardType==='demo'?'模拟激励视频 · 原地复活':'看视频原地复活',true)
        else if(left&&!group)label('当前暂无可用的复活方式',195,y+252,14,pale)
-       if(group)label('剩余 '+left+' 次',300,y+77,12,mint,true)
-       button('reset',301,s.previewBoss?'重新挑战':'从补给站重试',false,53,182)
-       button('map',301,'关卡',false,245,92)
+       recoveryRow('reset',301,s.previewBoss?'重新挑战':'从补给站重试',49)
        label(s.adStatus||(s.previewBoss?'试玩不会改变正式存档':s.rogue?'恢复本关出发时的武器与强化':'免费重新出发，只携带铆钉枪'),195,y+376,12,s.adStatus?gold:pale)
        return
      }
@@ -1385,9 +1474,107 @@ function createPort(canvas,env){
      actions.forEach(([id,text],i)=>button(id,334,text,false,53+i*(w+gap),w))
    }
  }
+ // 回港短片、战后电台先播完。若玩家中途离开，下次回到主页也能签收。
+ function unlockReady(){
+   if(starting||!env.lobby||!s.account.user||!s.arsenalNotice||s.previewRun||routeChoice||
+      boardKey||share.active()||settings.active()||controls.active()||s.rescue.phase)return false
+   if(lobby.active())return lobby.page()==='home'
+   return s.mode==='win'&&s.level===4&&!s.challenge&&!s.replay&&!cinema.clip&&
+     !s.awaitingRadio()&&s.clock-s.screenStart>=s.resultDelay
+ }
+ function twinkle(x,y,r,k){
+   c.beginPath();c.moveTo(x,y-r)
+   for(const [a,b] of [[.7,0],[0,1],[-.7,0],[0,-1]])c.quadraticCurveTo(x,y,x+a*r,y+b*r)
+   c.fillStyle=k;c.fill()
+ }
+ // 和顶上的飞信徽章呼应。三枚贴标依次弹起、摇两下停稳，给下方说明留出阅读时间。
+ function newStamp(x,y,age,scale=1){
+   if(age<0)return
+   const pop=clamp(age/.18,0,1),phase=Math.min(1,(age%2.7)/.78)
+   const lift=Math.sin(Math.PI*phase)**2
+   const rock=Math.sin(phase*tau*2)*lift
+   const size=scale*(1-(1-pop)**3+.09*Math.sin(Math.PI*pop)+.065*lift)
+   c.save()
+   c.translate(x+1.6*rock,y-2.3*lift)
+   c.rotate(-.075+.15*rock);c.scale(size,size)
+   for(let j=0;j<3;j++){
+     const dy=j*5-5
+     line(-39+4*j-3*lift,dy,-24,dy,j===1?'#ffac36':'#ffe476',2.6)
+   }
+   box(-28,-10,56,23,8,'#8d291d','#041d33',2.5)
+   box(-28,-11,56,22,8,gradient(-11,22,'#ff6735','#cf163c'),'#ffdf71',2)
+   line(-19,-8.5,17,-8.5,'#ffb17c',1.2)
+   label('NEW',0,1.6,15,'#a11a26',true)
+   label('NEW',0,.2,15,'#fffef5',true)
+   twinkle(28,-7,4+3*lift,'#ffdf71')
+   twinkle(28,-7,2+2*lift,white)
+   c.restore()
+ }
+ function drawUnlock(){
+   if(unlockAt==null){
+     clear();unlockAt=s.clock
+     if(s.sound)env.sound?.('pickup')
+   }
+   buttons=[]
+   const t=s.clock-unlockAt,u=clamp(t/.32,0,1),h=488
+   const z=Math.min(1,(H-top-bottom)/(h+58)),cx=195,cy=top+(H-top-bottom-h*z)/2+10*z
+   c.save();c.setTransform(ratio,0,0,ratio,margin,0);c.globalAlpha=1
+   box(0,0,W,H,0,'rgba(0,13,30,.81)')
+   c.translate(cx,cy+z*(26*(1-u)**3-4*Math.sin(Math.PI*u)));c.scale(z,z);c.translate(-cx,0)
+   c.globalAlpha=Math.min(1,u*2)
+   box(18,6,354,h,25,'#020f20')
+   box(18,0,354,h,25,gradient(0,h,'#ffe996','#c17a2a'),'#351e1b',2)
+   box(22,4,346,h-8,21,gradient(4,h,'#174f67','#061e33'),'#fff5bf',1)
+   box(27,9,336,h-18,18,null,'#5295a3',1)
+   for(const x of [39,351])for(const y of [22,h-22]){
+     ring(x,y,4,'#995322','#392822',1);ring(x,y-1,3.2,gold);line(x-1,y-2,x+1,y,'#a55017',1.2)
+   }
+   for(const d of [-1,1]){
+     for(let j=0;j<3;j++)line(cx+26*d,3+7*j,cx+(64-10*j)*d,-3+9*j,'#ffdb70',4)
+     twinkle(cx+d*82,10,6+1.8*Math.sin(t*4),gold)
+   }
+   ring(cx,4,32,'#062438','#ffdf78',3)
+   ring(cx,4,27,'#14506a','#42869a',1)
+   equipment('last',cx,4,51)
+   label('第一章  ·  首通奖励',cx,55,14,mint,true)
+   label('解锁 3 把新武器',cx,84,25,'#ffe19c',true)
+   const rows=[
+     ['scatter','近身齐射，贴得越近越疼'],
+     ['charged','停火自动蓄力，蓄满再打更强'],
+     ['disc','去回各打一次，横移可改变回程']
+   ]
+   rows.forEach(([key,tip],i)=>{
+     const id=i+4,k=s.colors[id],v=114+78*i,f=clamp((t-.055*i)/.26,0,1)
+     c.save();c.globalAlpha=f;c.translate(15*(1-f)**2,v)
+     box(40,3,310,69,14,'#05172c')
+     box(40,0,310,69,14,gradient(0,69,'#14435a','#0a2c42'),'#387088',1.1)
+     ring(82,34.5,29,'#041d33',k,1.5)
+     ring(82,34.5,24,k+'20',k+'55',1)
+     equipment(key,82,34,54)
+     twinkle(104,15,4+1.4*Math.sin(t*4+i),white)
+     label(s.weapons[id],125,23,17,k,true,'left')
+     label(tip,125,47,13.1,'#dcf2f6',false,'left')
+     newStamp(297,21,t-.17-i*.19)
+     c.restore()
+   })
+   label('主页 › 选择关卡 › 武器配装',cx,364,13.5,pale,true)
+   box(46,389,298,51,14,'#ad5d15')
+   box(46,385,298,51,14,gradient(385,51,'#fff0a4','#ffb32d'),'#fff4ba',1.5)
+   label('立即配装   ›',cx,411,19,navy,true)
+   label(lobby.active()?'稍后再说':'先看通关结算',cx,462,14,'#c7e7ee',true)
+   c.restore()
+   if(t>=.4){
+     register('equipNew',cx-149*z,cy+385*z,298*z,52*z)
+     register('readUnlock',cx-120*z,cy+442*z,240*z,42*z)
+   }
+ }
  function drawScene(){
    drawGame()
-   if(routeChoice)drawChoice()
+   if(unlockReady())drawUnlock()
+   else{
+     unlockAt=null
+     if(routeChoice)drawChoice()
+   }
  }
  function draw(){
    if(!margin)return drawScene()
@@ -1463,7 +1650,7 @@ function createPort(canvas,env){
  function drawBoard(){
    if(lobby.active()&&!lobby.fromGame())lobby.backdrop(H,top,bottom,boardShade)
    else{
-     drawField();hud()
+     drawField();if(s.mode!=='lost')hud()
      if(boardShade<1&&!readingLamp){
        c.save();c.globalAlpha=1-boardShade;overlay();c.restore()
      }
@@ -1481,14 +1668,14 @@ function createPort(canvas,env){
  function drawGame(){
    if(s.rogue)s.rogue.buttons=[]
    // 过场即使跳过整个场景绘制，也要及时撤掉未读的初遇提示。
-   const scanEnemies=enemyFile.beginFrame()
+   const scanEnemies=!range&&enemyFile.beginFrame()
    // 战斗中按住的鼠标和方向键不能在电台收线后继续触发。
    if(activeCall!==s.dock.call){activeCall=s.dock.call;clear()}
    placeBoard()
    const custom=desktop&&!phone?null:controls.layout()
    pads=custom&&custom.points
    row=desktop&&!phone?H-bottom-111:custom?custom.row:cy-R-74
-   playBottom=row-(s.rogue?40:10)
+   playBottom=range?(range.clean()?H-bottom:row-50):row-(s.rogue?40:10)
    c.setTransform(ratio,0,0,ratio,margin,0);c.lineCap='round';c.lineJoin='round';c.globalAlpha=1;buttons=[]
    if(starting){
      c.fillStyle=gradient(0,H,'#092f40','#041928');c.fillRect(0,0,W,H)
@@ -1528,6 +1715,18 @@ function createPort(canvas,env){
    }
    if(s.route.finale&&!cinema.canEnd())brand.loadFinale()
    drawField(scanEnemies)
+   if(range){
+     buttons=[]
+     if(!range.clean())weaponHud()
+     if(range.blocked())buttons=[]
+     range.draw(H,top,bottom,row)
+     return
+   }
+   if(s.mode==='lost'){
+     buttons=[]
+     if(!showingDefeat())overlay()
+     return
+   }
    if(s.mode==='transit'){
      if(s.level===5)brand.storyArt()
      transit(s,W,H,top,bottom)
@@ -1559,14 +1758,14 @@ function createPort(canvas,env){
      buttons=[]
      const t=s.clock-s.screenStart-s.dock.finaleAt
      if(t>=0){
-       if(s.level===9)picture.slide(c,H,top,bottom,{label,register,box},Math.floor(t/photoStory.span),t%photoStory.span,s.clock)
+       if(s.level===9)picture.slide(c,H,top,bottom,{label,register,box,shot5:cinema.shot5},Math.floor(t/photoStory.span),t%photoStory.span,s.clock)
        else brand.finale(H,top,bottom,t)
        return
      }
      box(57,row-59,276,44,15,navy,mint,1.5)
      const msg=s.route.finale?'正在装入灯芯…':s.level===2?(s.dock.depart>0?'潜艇启航   ·   '+pilot.stationStatus():s.dock.close>0?'密封舱门   ·   满氧 100%':'正在登艇'):'已入舱   ·   满氧 100%   ·   '+pilot.stationStatus()
      label(msg,195,row-36,15,mint,true)
-   }else if(!['ready','play'].includes(s.mode))overlay()
+   }else if(!['ready','play'].includes(s.mode)&&!unlockReady())overlay()
  }
  // 键鼠瞄准使用实际屏幕上的潜水员位置，兼容水道跟随镜头与首领战的缩放。
  function aimAtMouse(){
@@ -1575,6 +1774,7 @@ function createPort(canvas,env){
    if(Math.hypot(x,y)>2)s.aim(x,y,mouse.held?41:14)
  }
  function point(op,id,X,Y,button){
+   if(range&&(range.blocked()||range.clean()))return false
    if(starting||controls.active()||panel())return false
    if(frozen)return
    if(cinema.ready()||s.awaitingRadio())return button===2
@@ -1604,16 +1804,19 @@ function createPort(canvas,env){
  function inspect(){
    const nav=s.nav(),b=s.boss
    return {level:s.level,name:s.route.name,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reserveAmmo:s.reserveAmmo.slice(),
+     chamber:range?.status(),loss:s.mode==='lost'?(s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'):null,
      rogue:s.rogue&&{level:s.rogue.level,cap:s.rogue.cap,kind:s.rogue.cards?.kind,free:s.rogue.free,stars:s.guns.map(id=>s.rogue.guns[id].stars),
        seed:s.rogue.seed,isTrial:s.rogue.isTrial,saveFailed:!!s.rogue.saveFailed},
      weapon:s.weapon,guns:s.guns.slice(),charge:s.charge,fired:s.fired,elapsed:s.elapsed,clock:s.clock,frozen,boss:!!(b&&b.active),
      lure:s.lure?.stage,dash:s.p.dash,shield:s.p.shield,boost:s.p.boost,nets:s.nets,preview:s.previewBoss,gatePreview:s.gatePreview,dockPreview:s.dockPreview,phase:b&&b.phase,d:nav.d,remaining:nav.remain,phone,lesson:s.lesson}
  }
  function continueRun(){
+   if(range)return
    clear();book=-1;menu=false;survey='';last=acc=0
    s.resume()
  }
  function retry(){
+   if(range){range.act('rangeReset');return}
    if(env.rogueStart){clear();act('reset');draw();return}
    if(!env.lobby)return jump(s.level,s.previewBoss,s.gatePreview,s.dockPreview)
    if(!s.account.user||starting||panel()||controls.active()||s.adBusy||s.rescue.phase||s.rescue.busy())return
@@ -1621,6 +1824,7 @@ function createPort(canvas,env){
    act('reset');draw()
  }
  function jump(n,trial=false,gatePreview=false,dockPreview=false){
+   if(range)return
    if(env.lobby){
      // 电脑版审关必须切换到独立试玩分区，不能在登录存档中跳关。
      env.review?.(n,trial,gatePreview,dockPreview);return
@@ -1643,13 +1847,13 @@ function createPort(canvas,env){
  function step(){
    if(!frozen)freeze(true)
    if(!frozen)return
-   if(!lobby.active())s.tick(1/60);draw()
+   if(!lobby.active()&&!range?.blocked()){range?.tick(false);s.tick(1/60)}draw()
  }
  let last=0,acc=0
  function frame(now){
    if(frozen)return
    if(last&&now-last>1600&&s.mode==='play')pause()
-   acc+=last?clamp((now-last)/1000,0,.15):0;last=now
+   acc+=last?clamp((now-last)/1000,0,.15)*(range?range.speed():1):0;last=now
    const dt=1/60
    while(acc>=dt){
      if(starting||lobby.active())s.clock+=dt
@@ -1662,14 +1866,16 @@ function createPort(canvas,env){
          s.pierSound(previewTime<prev?0:prev,previewTime)
        }
      }else{
-       if(desktop)aimAtMouse()
+       if(desktop&&!range?.automatic())aimAtMouse()
+       range?.tick(!!s.right||!!mouse?.held)
        const modeBefore=s.mode,left=s.left,right=s.right,aimLock=s.aimLock
        s.tick(dt)
+       if(s.mode==='lost'&&modeBefore!=='lost'){clear();buttons=[]}
        if(s.mode==='rogue'&&modeBefore!=='rogue'){
          const keep=modeBefore==='play'&&!s.rogue.free?{left,right,aimLock,keys,mouse:mouse?.held?mouse:null}:null
          clear();held=keep
        }
-       if(s.sound&&env.sound&&s.mode==='play'&&s.boss?.active)battle.speak(s,dt,env.sound)
+       if(!range&&s.sound&&env.sound&&s.mode==='play'&&s.boss?.active)battle.speak(s,dt,env.sound)
      }
      acc-=dt
    }
@@ -1696,12 +1902,23 @@ function createPort(canvas,env){
        launchOptions=null
      }else if(!env.previewRun&&!env.rogueStart)await s.account.start()
      await enter(options,true)
+     if(env.rangeSample)enterChamber(env.rangeSample(s))
    }
    finally{starting=false;last=acc=0}
  }
  if(!env.lobby&&s.level===0&&env.image&&!env.tutorial)cinema.prepare()
- if(desktop&&env.wx)return {point,resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
- if(desktop)return {point,inspect,continueRun,jump,retry,freeze,step,setPhone:v=>{phone=v;s.keyboard=!v},resize,frame,down,motion,up,wheel,key,pause,clear,start,enter}
- return {resize,frame,down,motion,up,wheel,key,pause,clear,start,enter,...(env.rogueStart&&!env.wx?{inspect,continueRun}:{})}
+ function routed(api){
+   if(range)return api
+   for(const key of Object.keys(api)){
+     if(['resize','start','setPhone'].includes(key))continue
+     const raw=api[key]
+     api[key]=(...args)=>child?child[key]?.(...args):raw(...args)
+   }
+   return api
+ }
+ function setPhone(v){phone=v;s.keyboard=!v;child?.setPhone?.(v)}
+ if(desktop&&env.wx)return routed({point,resize,frame,down,motion,up,wheel,key,pause,clear,start,enter})
+ if(desktop)return routed({point,inspect,continueRun,jump,retry,freeze,step,setPhone,resize,frame,down,motion,up,wheel,key,pause,clear,start,enter})
+ return routed({resize,frame,down,motion,up,wheel,key,pause,clear,start,enter,...(env.rogueStart&&!env.wx?{inspect,continueRun}:{})})
 }
 module.exports=createPort

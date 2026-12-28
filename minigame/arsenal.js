@@ -10,18 +10,29 @@ const sources=[0,0,0,0,5,5,5],chargeTime=spec[5].chargeTime
 const recycleHits=8,partialAmmo=capacity=>Math.ceil(capacity/3)
 const chapter=level=>Math.floor(level/5)
 const source=id=>(chapter(sources[id])+1)+'-'+(sources[id]%5+1)
+const lockHint=id=>id<4?'初始解锁':'通关 1-5 解锁'
+const clearedFirst=s=>!!(s.stamps?.[4]&1||s.bests?.[4]>0)
 // 旧版分关拾取的任意一把、第二章通关记录或已开放 2-2 都能证明到过第二章。
+const hadArsenal=s=>!!(s.account.load('arsenalBits')||s.unlocked>5||s.stamps?.[5]&1||s.bests?.[5]>0)
 // 审关的进度上限是人为放开的，不能把它算成真实解锁。
 function unlocked(s,id){
  if(id<4)return true
  if(s.previewRun)return s.level>=sources[id]
- return !!(s.account.load('arsenalBits')||s.unlocked>5||s.stamps?.[5]&1||s.bests?.[5])
+ return clearedFirst(s)||hadArsenal(s)
 }
 function allowed(s,id,level,challenge){
  return Number.isInteger(id)&&id>=0&&id<weapons.length&&unlocked(s,id)&&(!challenge||chapter(sources[id])<=chapter(level))
 }
-// 开放 2-1 的选关按钮还不算进过第二章。配装与第二章武器同时解锁。
 const canSelect=s=>unlocked(s,4)
+// 首通结算和老档补发共用。持久化资格随账号同步，未读只留在实际领到武器的设备。
+function claim(s){
+ if(s.replay||s.challenge||s.previewRun||!clearedFirst(s)||hadArsenal(s))return false
+ s.account.save('arsenalBits',7)
+ s.arsenalNotice=true
+ if(s.account.user)s.account.put('newArsenal-'+s.account.user,1)
+ return true
+}
+// 老档可能只有关卡开放进度，没有通关记录。保留实际进入第二章时补齐权限的兜底。
 function enter(s,level,replay){
  if(level<5||replay||s.challenge||s.previewRun||s.account.load('arsenalBits')===7)return
  const first=!canSelect(s)
@@ -88,4 +99,4 @@ function emergencyAmmo(s,received){
  const n=topUp(s,pick)
  if(n)return {k:pick,n}
 }
-module.exports={canSupply,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,unlocked,allowed,canSelect,enter,loadout,assign,guardGun}
+module.exports={canSupply,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,lockHint,unlocked,allowed,canSelect,claim,enter,loadout,assign,guardGun}

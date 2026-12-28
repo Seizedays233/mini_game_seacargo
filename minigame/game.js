@@ -79,6 +79,17 @@ const input=require('./wechat-input').createInput(wx,()=>{
 })
 const env={
  wx,lobby:true,desktop:input.desktop,
+ rangeInput(title,initial=''){
+   return new Promise(resolve=>{
+     if(!wx.showModal)return resolve(null)
+     try{
+       wx.showModal({title,editable:true,content:initial,
+         placeholderText:title.includes('码')?'粘贴 SH1- 开头的配装码':'输入配装名称，最多 12 字',
+         success:r=>resolve(r.confirm&&typeof r.content==='string'?r.content:null),
+         fail:()=>resolve(null)})
+     }catch(_){resolve(null)}
+   })
+ },
  copyText(text){
    return new Promise(resolve=>{
      if(!wx.setClipboardData)return resolve(false)
@@ -92,15 +103,15 @@ const env={
    return wx.createCanvas()
  },
  image(path,done){
-   if(!wx.createImage)return
+   if(!wx.createImage)return done(null)
    const img=wx.createImage()
    img.onload=()=>done(img)
-   img.onerror=()=>console.warn('无法加载本地美术',path)
+   img.onerror=()=>{console.warn('无法加载本地美术',path);done(null)}
    img.src=path
  },
  read(k){try{return wx.getStorageSync(k)}catch(e){}},
  write(k,v){try{wx.setStorageSync(k,v);return true}catch(e){return false}},
- vibrate(){if(wx.vibrateShort)wx.vibrateShort({type:'light',fail(){}})},
+ vibrate(type='light'){if(wx.vibrateShort)wx.vibrateShort({type,fail(){}})},
  stopSound(k){try{effects.get(k)?.stop()}catch(e){}},
  sound,music,reward:require('./reward')(wx)
 }

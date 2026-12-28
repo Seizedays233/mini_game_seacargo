@@ -17,7 +17,38 @@ function render(view){
  view.draw(10)
  return buttons
 }
+function checkLastPhoto(){
+ const photo=albums.flat().find(item=>item.key==='last-portrait')
+ const src=require('../minigame/cinema/files').shot5,original={width:720,height:720}
+ let decode,requests=0,layers=0,draws=0
+ const movie=require('../minigame/cinema/show')({level:9},{
+   image(path,done){if(path===src){requests++;decode=done}}
+ },ctx,{clear:noop})
+ const testLayer=()=>{
+   layers++
+   const card=Object.create(ctx)
+   card.drawImage=(img,x,y,w,h)=>{
+     assert.equal(img,original)
+     assert.equal(w,h,'相纸不能压扁方形抓拍')
+     draws++
+   }
+   return {getContext:()=>card}
+ }
+ const v=createShare(ctx,state,{...ui,shot5:movie.shot5},{layer:testLayer})
+ assert.equal(requests,0)
+ assert(v.show(photo.key))
+ render(v);render(v)
+ assert.equal(layers,0,'异步解码之前不能把占位图做成明信片')
+ assert.equal(requests,1)
+ decode(original);render(v);render(v)
+ assert.equal(draws,1)
+ assert.equal(layers,1)
+ movie.end(0)
+ assert.equal(requests,1,'尾声复用同一张底片')
+ assert.equal(movie.shot5(),original)
+}
 async function check(){
+ checkLastPhoto()
  const wx={shareAppMessage:args=>sent.push(args),createCanvas:()=>({
    ...layer(),toTempFilePathSync(){assert.deepEqual([this.width,this.height],[800,640]);return 'wxfile://card.png'}
  })}

@@ -42,7 +42,7 @@ const scales=s=>s.items.filter(o=>o.key===starScale.key&&!o.gone)
  const {game:s}=trial(9)
  const bend=s.sea.at(820)
  const school=s.enemies.filter(e=>e.type===5&&e.y<bend.y+100&&e.x<=s.home.x&&e.x>bend.x)
- assert.equal(school.length,2)
+ assert(school.length>=5&&school.length<=8)
  for(const e of school){
    assert(e.x-s.p.x>195+e.r,'雪鳞鱼进入了诱灯预览的视口')
    assert(s.sea.locate(s.p).d-s.sea.locate(e).d>=5*96,'灯前需留足初遇提示的阅读距离')

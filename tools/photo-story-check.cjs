@@ -1,13 +1,13 @@
 'use strict'
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
-const {seeded,drive,path}=require('./balance.cjs')
+const {seeded,path}=require('./balance.cjs')
 const story=require('../minigame/photo-story')
 const deep=require('../minigame/deep-battle')
 const commission=require('../minigame/commission')
 const voice=require('../minigame/voice')
 const {makeRun,validRun}=require('../minigame/clear-record')
-const {huntLamp}=require('./deep-battle-check.cjs')
+const drive=require('./rogue-boss-stress.cjs').createDeepDriver(79)
 const save={'harbor-v1-open':4,'harbor-v1-stamps4':1,'harbor-v1-last':4,'harbor-v1-guide':'off'}
 const tones=[]
 const env=()=>({read:k=>save[k],write:(k,x)=>save[k]=x,random:seeded(79),sound:k=>tones.push(k)})
@@ -153,8 +153,7 @@ for(let level=5;level<10;level++){
        assert.equal(s.dock.remaining,2)
        assert.equal(tones.filter(k=>k==='shutter').length,2)
      }
-     if(s.boss?.active&&s.boss.phase===3&&s.canFight())huntLamp(s)
-     else drive(s,target)
+     drive(s,target)
      if(s.mode==='lost'&&s.canRetryBoss()&&s.retries<2){s.retryBoss();s.begin()}
    }
    if(s.mode==='win'||s.mode==='lost')break

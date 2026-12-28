@@ -5,7 +5,7 @@ const colors=['#a1eef2','#8fddff','#ff994e','#ffd462','#d8c0ff','#f4f3d1']
 const ink='#061627',ice='#dcf9ff',mint='#72ffdf',gold='#ffe171',tau=Math.PI*2
 const clamp=v=>Math.max(0,Math.min(1,v))
 function ease(a,b,p){const v=clamp((p-a)/(b-a));return v*v*(3-2*v)}
-const rand=v=>{const x=Math.sin(v*619.17+724)*19417;return x-Math.floor(x)}
+// 航程特写在 diving-lift 中绘制，这里只保留俯视地图的泊位与安全区。
 function deepDock(c){
  function line(x,y,u,v,k,w=1.5){
    c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.strokeStyle=k;c.lineWidth=w;c.stroke()
@@ -170,88 +170,7 @@ function deepDock(c){
    }
    c.restore()
  }
- function port(id,p){
-   // 圆窗中随舱同行的潜水员。
-   disk(0,0,62,ink,colors[id],4);disk(0,0,52,grad(0,-48,0,53,'#3e8e9e','#173d57'),ice,2)
-   for(let j=0;j<12;j++)disk(57*Math.cos(j*tau/12),57*Math.sin(j*tau/12),2.2,'#b8cdd2')
-   c.save();c.translate(0,Math.sin(7*p)*2)
-   panel(-23,17,46,24,10,'#ce6c26',ink,3);panel(-6,24,12,15,2,'#f9b443',ink,2)
-   disk(0,-4,33,'#ea8f2f',ink,4)
-   for(const x of [-33,33])panel(x-5,-15,10,22,3,'#ad5928',ink,3)
-   panel(-27,-21,54,36,13,grad(0,-23,0,17,'#19516c','#0a223b'),ink,3)
-   for(const x of [-8,8])panel(x-2,-10,5,11,2,mint)
-   line(-20,-9,-13,-15,ice,3);line(-21,-2,-18,-5,ice,2)
-   panel(-9,9,18,11,3,'#678293',ink,2);c.restore()
- }
- function transit(s,w,h,top,bottom,p){
-   const id=s.level-5,usable=h-top-bottom,tint=colors[id],size=Math.min(w/390,usable/545)
-   const enter=ease(0,.14,p),leave=ease(.81,1,p),shift=ease(.13,.87,p)
-   const bgs=['#174768','#17415b','#3c2930','#10283d','#302c62']
-   const end=['#0c2a43','#773336','#213846','#564985','#041527']
-   c.save();c.globalAlpha=enter*(1-leave)
-   c.fillStyle=grad(0,0,0,h,'#041329',bgs[id],end[id]);c.fillRect(0,0,w,h)
-   const cx=w*.5,cy=top+usable*.5
-   for(const side of [-1,1]){
-     const x=cx+side*143*size
-     if(id===3){
-       for(const k of [-4,4])line(x+k,0,x+k,h,'#69838b',3)
-       for(let j=-1;j<h/96+1;j++){
-         const y=j*96-(shift*900)%96
-         panel(x-19,y,38,11,2,'#956d38',ink,2);disk(x,y+6,3,gold)
-       }
-     }else{
-       for(let j=0;j<9;j++){
-         const y=(j/9*h+h-shift*137)%h
-         disk(x+side*(28+Math.sin(j*13)*41),y,42+rand(j)*49,'rgba(2,17,32,.39)')
-       }
-     }
-   }
-   if(id===0){
-     // 测潮桩下潜，海面在镜头上方消失。
-     const y=cy-usable*(.18+.46*shift)
-     c.fillStyle='#5bb5c9';c.fillRect(0,0,w,Math.max(0,y))
-     for(let j=0;j<=w/24;j++)disk(24*j,y,14,'#74cbdb')
-     line(cx,0,cx,cy,'#dbad6d',4)
-   }
-   for(let j=0;j<64;j++){
-     const x=rand(j+1)*w,y=(rand(j+80)*h+h*2-(.55+.7*rand(j+3))*h*shift)%h
-     if(id===1)disk(x,y,1+rand(j)*2.4,'rgba(207,243,255,.72)')
-     else disk(x,y,1+rand(j)*4,null,'rgba(158,222,250,.38)',1.2)
-   }
-   c.save()
-   c.translate(cx,cy+(id===3?Math.sin(shift*7)*14:Math.sin(shift*6)*5))
-   c.scale(size,size)
-   if(id===3)for(const x of [-90,90])line(x,-500,x,500,'#92a2a7',4)
-   if(id===2)c.rotate(shift*.09)
-   shell(id,shift*9,shift,1)
-   port(id,p)
-   c.restore()
-   if(id===2){
-     for(let j=0;j<36;j++){
-       const x=w*(shift*2-.6+rand(j)*.24),y=cy+(rand(j+41)-.5)*usable*.65
-       disk(x,y,23+30*rand(j+1),'rgba(211,237,255,.19)')
-     }
-   }
-   if(id===4){
-     const y=cy+usable*(.52-shift)
-     const g=grad(0,y-6,0,y+56,'rgba(199,228,255,.66)','rgba(138,134,255,0)')
-     c.fillStyle=g;c.fillRect(0,y,w,56);line(0,y,w,y,ice,3)
-     light(cx,cy+147*size,45,'rgba(255,214,80,.86)')
-     disk(cx,cy+147*size,5,gold)
-   }
-   const title=['潜入海沟','打开滤网','冷却卸压','沿缆下放','穿过盐湖'][id]
-   c.textAlign='center';c.textBaseline='middle'
-   c.font='bold 23px sans-serif'
-   for(const d of [2,0]){
-     c.fillStyle=d?ink:ice;c.fillText(s.home.name,cx,cy-usable*.339+d)
-   }
-   c.font='bold 15px sans-serif'
-   const y=cy+usable*.346
-   panel(cx-100,y-18,200,36,18,'#0b233a',tint,1.5)
-   c.fillStyle=tint;c.fillText(title+'  ·  '+s.route.depth+' 米',cx,y)
-   c.restore()
- }
- return {cabin,transit}
+ return {cabin}
 }
 module.exports=deepDock
 module.exports.colors=colors

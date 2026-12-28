@@ -69,7 +69,7 @@ function loadout(s,standard){
 function change(s,action,index){
  const plan=read(s),n=plan.levels[index],funds=total(s)-cost(plan.levels)
  const gun=groups[0].slots.indexOf(index)
- if((action==='up'||action==='down')&&gun>=0&&!arsenal.unlocked(s,gun))return '进入普通航程 '+arsenal.source(gun)+' 解锁'
+ if((action==='up'||action==='down')&&gun>=0&&!arsenal.unlocked(s,gun))return arsenal.lockHint(gun)
  if(action==='up'){
    if(n==null||n>=prices.length)return '已升至最高等级'
    if(funds<prices[n])return '津贴不足，完成投递后再来吧'
@@ -87,13 +87,13 @@ function change(s,action,index){
  return savePlan(s,plan)
 }
 function select(s,level,challenge,picks){
- if(!arsenal.canSelect(s))return '进入 2-1 后可自选武器'
+ if(!arsenal.canSelect(s))return '通关 1-5 后可自选武器'
  if(picks&&(!Array.isArray(picks)||picks.length!==3||new Set(picks).size!==3||!picks.every(id=>id&&arsenal.allowed(s,id,level,challenge))))return '当前航程无法装备该武器'
  const plan=read(s)
  plan.picks[+challenge]=picks
  return savePlan(s,plan)
 }
-// 老版本可在第一章提前保存三把旧枪的排列。只对真正首次进入第二章的账号
+// 老版本可在第一章提前保存三把旧枪的排列。只对首次领到第二章武器的账号
 // 清理这种旧偏好，保留改装等级、插件，以及已经进过第二章的账号的所有配装。
 function clearEarlyPicks(s){
  const plan=read(s)

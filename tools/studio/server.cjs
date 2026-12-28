@@ -1,7 +1,8 @@
 'use strict'
 const http=require('node:http'),path=require('node:path'),fs=require('node:fs')
-const {base,project,trial}=require('./project.cjs')
+const {base,project,trial,routeSeed}=require('./project.cjs')
 const {history}=require('./history.cjs')
+const {catalog,compare}=require('./lab-data.cjs')
 const {randomUUID}=require('node:crypto')
 function start(port=8787,root=base){
  const book=history(root),previews=new Map()
@@ -27,10 +28,15 @@ function start(port=8787,root=base){
        }
        const body=JSON.parse(raw),op=key.slice(5)
        if(op==='state'){
-         const p=project()
-         return json({...book.view(),fields:p.fields,stages:p.stages,weapons:p.weapons,units:p.units})
+         const state=book.view(),p=project(),live=project(state.live)
+         return json({...state,fields:p.fields,stages:p.stages,weapons:p.weapons,units:p.units,decks:catalog(live.use)})
        }
-       if(op==='map')return json(project({maps:{[body.level]:body.layout||{}},stats:body.stats||{}}).inspect(body.level))
+       if(op==='sample')return json(compare(project,book.view().live,body))
+       if(op==='map'){
+         const data=body.data??{maps:{[body.level]:body.layout||{}},stats:body.stats||{}}
+         return json(project(data).inspect(body.level,body.seed))
+       }
+       if(op==='audit')return json(require('./route-audit.cjs').audit(project(body.data),body.level,body.seed,body.count))
        if(op==='check')return json({warnings:project(body.data).validateMaps()})
        if(op==='preview'){
          const p=project(body.data)
@@ -41,19 +47,21 @@ function start(port=8787,root=base){
          return json({id,warnings})
        }
        if(op==='version')return json(book.get(body.id))
-       if(['save','sync','rollback'].includes(op))return json(book.change(op,body))
+       if(op==='sync'||op==='rollback')return json({error:'当前仅供本机分析，不能同步或回滚游戏。'},403)
+       if(op==='save'||op==='snapshot')return json(book.change(op,body))
        return json({error:'未知操作'},404)
      }
      if(!['GET','HEAD'].includes(req.method))return json({error:'请求方式不支持'},405)
      if(key==='/play'){
        const data=previews.get(url.searchParams.get('id'))
        if(!data)return send('text/plain;charset=utf-8','试跑已过期，请重新预览。',410)
+       routeSeed(url.searchParams.get('seed'))
        res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data: blob:; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'")
        return send('text/html;charset=utf-8',trial(data))
      }
      const file=key==='/'?'index.html':key.slice(1)
      const assets=/^art\/[a-z]+\d*\.png$/.test(file)
-     if(!assets&&!['index.html','style.css','app.js','chart.js','icons.js','diver.jpg'].includes(file))return send('text/plain','Not found',404)
+     if(!assets&&!['index.html','style.css','app.js','chart.js','map-tools.js','map-tools.css','icons.js','diver.jpg','lab.js','lab.css','lab-model.js'].includes(file))return send('text/plain','Not found',404)
      const full=file==='diver.jpg'?path.join(base,'minigame/art/diver.jpg'):path.join(__dirname,file)
      if(!fs.existsSync(full))return send('text/plain','Not found',404)
      const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',jpg:'image/jpeg',png:'image/png'}
@@ -63,5 +71,8 @@ function start(port=8787,root=base){
  server.listen(port,'127.0.0.1',()=>console.log('深海投递员 · 创作台  http://127.0.0.1:'+server.address().port+'/'))
  return server
 }
-if(require.main===module)start()
+if(require.main===module){
+ start()
+ require('../range.cjs').start()
+}
 module.exports={start}
