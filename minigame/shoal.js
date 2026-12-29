@@ -82,15 +82,18 @@ function fill(s,fish,edge,size,nextId,lanes){
  return nextId
 }
 
-function build(s){
- const pending=s.enemies.filter(e=>e.type===5&&!e.training&&e.schoolId==null)
- if(!pending.length)return
- // 肉鸽的额外侧翼总给对面留出一条路，补位时沿用这条避让区。
- const lanes=s.enemies.filter(e=>e.flank).map(e=>{
+// 肉鸽的额外侧翼总给对面留出一条路，鱼群和守桶补兵都沿用这条避让区。
+function flankLanes(s){
+ return s.enemies.filter(e=>e.flank).map(e=>{
    const {edge,u}=s.sea.locate(e),{ux,uy,a,r}=edge
    const off=Math.sign((e.y-a.y)*ux-(e.x-a.x)*uy)*(r-26)
    return {x:a.x+u*ux+off*uy,y:a.y+u*uy-off*ux,ux,uy}
  })
+}
+function build(s){
+ const pending=s.enemies.filter(e=>e.type===5&&!e.training&&e.schoolId==null)
+ if(!pending.length)return
+ const lanes=flankLanes(s)
  let nextId=5000
  // 手工指定数量的鱼点独立成群，不占用默认地图上的鱼。其余近邻只归入一群。
  pending.sort((a,b)=>Number(specified(b))-Number(specified(a))||a.id-b.id)
@@ -121,4 +124,4 @@ function reinforce(s,b,lead){
    e.schoolSize=5;s.enemies.push(e)
  }
 }
-module.exports={build,reinforce}
+module.exports={build,reinforce,flankLanes}

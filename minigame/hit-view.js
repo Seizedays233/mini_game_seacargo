@@ -1,4 +1,5 @@
 'use strict'
+const {pin}=require('./achi-rescue')
 const {rescueTiming}=require('./docking')
 // 所有动画由游戏帧驱动，暂停时冻结。不移动准星、碰撞体或镜头。
 module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
@@ -206,14 +207,14 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
    }
    c.restore()
  }
- // 夹具的坐标原点就是包顶提手。两钳在提手两端闭合，连杆不经过头盔。
+ // 两夹垫以包盖的左右侧边为落点，共用包体的形变量。
  function grab(open,locked,press){
    const brass='#ffbc24',steel='#8ac1d3'
    box(-16,-54,32,17,7,steel,navy,2.8)
    for(const sign of [-1,1]){
      c.save();c.scale(sign,1)
-     const x=19+22*open-1.3*press,y=-9*open,dx=x-10,dy=y+45
-     const d=Math.hypot(dx,dy),q=Math.sqrt(28*28-.25*d*d)/d
+     const x=pin(press).x+4+13*open,y=-20*open,dx=x-10,dy=y+45
+     const d=Math.hypot(dx,dy),q=Math.sqrt(Math.max(0,29*29-.25*d*d))/d
      const u=10+dx*.5+dy*q,v=-45+dy*.5-dx*q
      for(const [a,b,g,h,color] of [[10,-45,u,v,brass],[u,v,x,y,steel]]){
        line(a,b,g,h,navy,11);line(a,b,g,h,color,6.3)
@@ -222,10 +223,10 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
      for(const [a,b] of [[10,-45],[u,v],[x,y]]){
        ring(a,b,6.2,brass,navy,2.2);ring(a,b,3,'#335673',cream,1)
      }
-     c.translate(x,y);c.rotate(-open*.59)
-     box(-5.4,-6.4,8.4,13.4,2.9,'#ef7114',navy,2.2)
-     box(-7,-5.3,4.7,11.3,2,'#143348',navy,1.35)
-     for(const a of [-3.4,0,3.4])line(-4.8,a,-2.8,a,'#ffdb7d',1.1)
+     c.translate(x,y);c.rotate(-open*.54)
+     box(-6.5,-8,11.4,17,2.9,'#ef7114',navy,2.2)
+     box(-8,-7,5.7,15,2,'#143348',navy,1.35)
+     for(const a of [-4,0,4])line(-6.2,a,-3.9,a,'#ffdb7d',1.1)
      c.restore()
    }
    ring(0,-46,6.8,navy);ring(0,-46,3.7,locked?mint:gold)
@@ -273,7 +274,7 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
      return {sx,sy,bx,by,twist,scale,roll,grip,tug,bend,kick,swing,exit,dock,light:spot,
        release:ease(0,.26,at),drift:Math.sin(at*9.8-.6)*(1-lift),settle:ease(.32,.99,at),
        nod:.79*Math.sin(6.5*at)+.65*tug-.6*kick,
-       wheel:.85*roll+.6*Math.sin(at*7)*roll+.25*kick}
+       glint:.85*roll+.6*Math.sin(at*7)*roll+.25*kick}
    }
    const p=pose(t),{sx,sy,bx,by,twist,roll,grip,tug,scale,dock,exit}=p
    const locked=t>=catchAt
@@ -282,11 +283,12 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
    const ca=Math.cos(angle),sa=Math.sin(angle)
    const anchorX=sx-54*f*sa,anchorY=sy+54*f*ca
    const turn=twist*side
-   // 夹垫与邮包提手共用旋转中心，翻身、起吊时都不穿过头盔。
-   const handleX=bx+30*scale*Math.sin(turn),handleY=by-30*scale*Math.cos(turn)
+   // 包盖从两侧收紧，夹垫跟着包的角度和上缘移动。
+   const yPin=pin(grip).y*scale
+   const packX=bx-yPin*Math.sin(turn),packY=by+yPin*Math.cos(turn)
    const deploy=ease(reel-.12,reel+.13),lower=ease(reel,catchAt-.095),close=ease(catchAt-.145,catchAt)
-   const jawX=anchorX+(handleX-anchorX)*lower
-   const jawY=anchorY+46*f*deploy+(handleY-anchorY-46*f*deploy)*lower
+   const jawX=anchorX+(packX-anchorX)*lower
+   const jawY=anchorY+46*f*deploy+(packY-anchorY-46*f*deploy)*lower
    const slant=turn*lower
    const endX=jawX+Math.sin(slant)*46*f*deploy,endY=jawY-Math.cos(slant)*46*f*deploy
    c.save()
@@ -427,13 +429,13 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
    }
    if(t>catchAt-.024&&t<catchAt+.21){
      const u=(t-catchAt+.024)/.234
-     c.save();c.translate(handleX,handleY);c.rotate(slant);c.scale(f,f)
+     c.save();c.translate(packX,packY);c.rotate(slant);c.scale(f,f)
      c.globalAlpha=(1-u)**1.5
      for(const i of [-1,1]){
-       glow(i*16,0,23,'rgba(255,233,140,.95)')
+       glow(i*29,0,19,'rgba(255,233,140,.95)')
        for(let j=-1;j<=1;j++){
          const d=8+16*u
-         line(i*(16+d),d*j*.78,i*(16+d+10),j*(d+10)*.78,cream,2.7)
+         line(i*(29+d),d*j*.78,i*(29+d+10),j*(d+10)*.78,cream,2.7)
        }
      }
      c.restore()

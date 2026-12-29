@@ -1,15 +1,15 @@
 'use strict'
 const config=require('./product')
-const {merge,crabMailOwned,crabMailBit,enemyLogs,bossLevels,bossVisits,defeated:hasDefeat,queenDropOwned}=require('./archive')
+const {merge,crabMailOwned,crabMailBit,enemyLogs,enemyThresholds,totalDefeats,bossLevels,bossVisits,defeated:hasDefeat,queenDropOwned}=require('./archive')
 const {level:crabLevel}=require('./crab')
-const {loadAlbum}=require('./collection')
+const {loadAlbum,albums}=require('./collection')
 const clearLog=require('./clear-log')
 const bestKey=i=>(bossLevels.includes(i)?'bestBoss':i?'bestB':'best')+i
 const prefix='harbor-v1-'
 function parse(value,fallback=null){
  try{return typeof value==='string'&&value?JSON.parse(value):fallback}catch(_){return fallback}
 }
-function keys(n){return Array.from({length:10},(_,i)=>n(i))}
+function keys(n){return Array.from({length:require('./chapters').stageCount},(_,i)=>n(i))}
 // 微信服务异常时要允许返回，不让登录框或复活面板永久阻塞。
 function timed(work,delay=12000){
  let timer
@@ -35,7 +35,7 @@ function profile(env){
    // 浏览器仅演练同一设备内的两个存储区，不会接入正式账号。
    const user='demo',data=merge(parse(get('demo')),null)
    if(action==='sync'){
-     const next=merge(data,args.data)
+     const next=merge(data,args.data,now())
      if(put('demo',JSON.stringify(next))===false)throw Error('storage')
      return {ok:true,user,data:next}
    }
@@ -59,6 +59,7 @@ function profile(env){
    return session?device:device+'-guest'
  }
  const account={enabled,demo,user:'',busy:false,state:'guest',device,now,get,put,request,timed,canShare:demo}
+ if(demo&&!wx&&env.trialCredit)account.trialCredit=env.trialCredit
  const journal=clearLog(account)
  function runId(){
    // 本地局号只用于断网重传去重，不是排位凭据。复活、门口重试继续沿用它。
@@ -71,11 +72,12 @@ function profile(env){
      if(!journal.retryWrites())account.state='storage'
    }catch(_){account.logError=true}
  }
- // 游客沿用已发布版本的键。账号档案分区，设备偏好和教学状态不随登录切换。
- const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|best(B|Boss)?[0-9]|album[0-9]|stamps[0-9]|bossLog[0-9]|survey[0-9]|layout|layoutAt|workshop|pluginBits|arsenalBits|started)$/.test(k)
+ // 教学选择和步骤保存在本机，按账号区分。声音和输入偏好仍由同一设备共享。
+ const tutorialKeys=['guide','taught','skip','hints']
+ const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|enemyUnlockedAt|relicUnlockedAt|best(B|Boss)?[0-9]+|album[0-9]+|stamps[0-9]+|bossLog[0-9]+|survey[0-9]+|featureBits|intros|layout|layoutAt|workshop|pluginBits|arsenalBits|started)$/.test(k)
  // 存储空间紧张时先保留本次运行的最新值，上传不能从旧缓存读回过期成绩。
  const deferred=new Map()
- const slot=k=>session&&scoped(k)?session+'-'+k:''
+ const slot=k=>session&&(scoped(k)||tutorialKeys.includes(k))?session+'-'+k:''
  // 装备和图鉴每帧都要判断锁定状态，避免反复同步读取微信存储。
  let arsenalOwner,arsenalBits
  function local(k){
@@ -88,6 +90,7 @@ function profile(env){
      return bits
    }
    // 第一章旧版的最后一个开放索引是 4，通关后也不会再增长。
+   if(k==='open'&&+value===9&&((+local('stamps9')&1)||+local(bestKey(9))>0))return 10
    if(k==='open'&&+value===4&&((+local('stamps4')&1)||+local(bestKey(4))>0))return 5
    return value
  }
@@ -114,7 +117,24 @@ function profile(env){
    return enemies
  }
  function enemyCounts(){
-   return enemyLog().map(counts=>Object.values(counts).reduce((n,v)=>n+v,0))
+   return enemyLog().map(totalDefeats)
+ }
+ function times(key){
+   const v=parse(local(key))
+   return v&&typeof v==='object'&&!Array.isArray(v)?v:{}
+ }
+ const enemyTimes=()=>times('enemyUnlockedAt'),relicTimes=()=>times('relicUnlockedAt')
+ // 沿途物品结算后才入柜。这里接收首次拾到的时间，不能用送达的时间覆盖。
+ function bankRelics(level,mask,row){
+   if(!mask)return
+   const data=relicTimes()
+   const current={...data[level]}
+   for(const {id,bit} of albums[level]){
+     if(mask&bit&&row[id]&&!current[id])current[id]=row[id]
+   }
+   if(!Object.keys(current).length)return
+   data[level]=current
+   save('relicUnlockedAt',JSON.stringify(data))
  }
  function defeatEnemy(i){
    const entries=enemyLog()
@@ -124,6 +144,11 @@ function profile(env){
    // 立即在本机入档，沿用暂停、结算和切后台的批量同步。
    save('enemyLog',JSON.stringify(entries))
    enemies=entries
+   if(totalDefeats(counts)===enemyThresholds[i]){
+     const times=enemyTimes()
+     times[i]=now()
+     save('enemyUnlockedAt',JSON.stringify(times))
+   }
    return true
  }
  function metBoss(i){
@@ -156,26 +181,33 @@ function profile(env){
    if(hasCrabMail()||!crabMailOwned(log(crabLevel).counts,1))return false
    save('crabMail','1')
    syncCrabAlbum()
+   bankRelics(crabLevel,crabMailBit,{[Math.log2(crabMailBit)]:now()})
    flush()
    return true
  }
  function snapshot(){
    const album=loadAlbum(local)
    const plan=parse(local('workshop'))
-   return {open:+local('open')||0,...(+local('started')===1?{started:1}:{}),pluginBits:local('pluginBits'),arsenalBits:local('arsenalBits'),...(plan?{workshop:plan}:{}),stages:keys(i=>({
+   const intros=session&&+local('intros')
+   return {open:+local('open')||0,...(intros?{intros}:{}),...(+local('featureBits')?{featureBits:+local('featureBits')}:{}),...(+local('started')===1?{started:1}:{}),pluginBits:local('pluginBits'),arsenalBits:local('arsenalBits'),...(plan?{workshop:plan}:{}),stages:keys(i=>({
      best:+local(bestKey(i))||0,stamps:+local('stamps'+i)||0,album:album[i],
      bossBest:log(i).best||0,counts:log(i).counts||{},survey:local('survey'+i)||''
    })),layout:parse(local('layout')),layoutAt:+local('layoutAt')||0,crabMail:Number(hasCrabMail()),
-     enemyCounts:enemyLog(),bossMet:bossVisits(+local('bossMet')),queenDrop:Number(hasQueenDrop())}
+     enemyCounts:enemyLog(),enemyUnlockedAt:enemyTimes(),relicUnlockedAt:relicTimes(),
+     bossMet:bossVisits(+local('bossMet')),queenDrop:Number(hasQueenDrop())}
  }
  function install(data){
    store('open',data.open)
+   store('featureBits',data.featureBits||0)
+   store('intros',data.intros||0)
    store('started',data.started||0)
    store('pluginBits',data.pluginBits||0)
    store('arsenalBits',data.arsenalBits||0)
    if(data.workshop)store('workshop',JSON.stringify(data.workshop))
    store('crabMail',crabMailOwned(data.stages[crabLevel].counts,data.crabMail)?'1':'0')
    store('enemyLog',JSON.stringify(data.enemyCounts||enemyLogs()))
+   store('enemyUnlockedAt',JSON.stringify(data.enemyUnlockedAt||{}))
+   store('relicUnlockedAt',JSON.stringify(data.relicUnlockedAt||{}))
    store('bossMet',data.bossMet||0)
    store('queenDrop',data.queenDrop?'1':'0')
    for(const [i,r] of data.stages.entries()){
@@ -243,7 +275,7 @@ function profile(env){
          if(!reply?.ok||reply.user!==user)throw Error('sync')
          if(before!==revision)continue
          access(reply)
-         const combined=merge(reply.data,data)
+         const combined=merge(reply.data,data,now())
          // 其他设备没有更新时保留内存里的本局状态，避免每次存档都重写全部关卡。
          const refresh=pendingWrites()||JSON.stringify(combined)!==JSON.stringify(data)
          if(refresh)install(combined)
@@ -275,8 +307,8 @@ function profile(env){
      if(put('auto',reply.user)===false)throw Error('storage')
      session=account.user=reply.user
      access(reply)
-     let data=merge(reply.data,snapshot())
-     if(guest)data=merge(data,guest)
+     let data=merge(reply.data,snapshot(),now())
+     if(guest)data=merge(data,guest,now())
      install(data);changed()
      // 坏页留待同步流程处理，不能因统计不可读而把已登录账号卡在登录界面。
      try{journal.acceptStats(session,reply.clearStats)}catch(_){account.logError=true}
@@ -301,6 +333,6 @@ function profile(env){
  syncCrabAlbum()
  layout=parse(local('layout'))
  return Object.assign(account,{load:local,save,login,logout,start,flush,records,defeated,hasCrabMail,takeCrabMail,readLayout,saveLayout,
-   enemyCounts,defeatEnemy,metBoss,meetBoss,hasQueenDrop,takeQueenDrop,runId,recordClear,clearStats:journal.stats})
+   enemyCounts,defeatEnemy,enemyTimes,relicTimes,bankRelics,metBoss,meetBoss,hasQueenDrop,takeQueenDrop,runId,recordClear,clearStats:journal.stats})
 }
 module.exports={profile,bestKey}

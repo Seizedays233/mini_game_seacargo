@@ -10,7 +10,8 @@ const accent=['#88ffdf','#a0f6ff','#ffcb61','#ffdd75','#e2c5ff']
 const clamp=v=>Math.max(0,Math.min(1,v))
 function ease(a,b,t){const u=clamp((t-a)/(b-a));return u*u*(3-2*u)}
 function noise(i){const v=sin(i*1287.1+631.2)*43168;return v-Math.floor(v)}
-module.exports=function createLift(c){
+// 海沟接驳舱与货站缆舱共用一套金属、灯具和驾驶舱，阿驰的头盔和身形在两章保持一致。
+function transitPen(c){
  function paint(f,k,b=1.5){
    if(f){c.fillStyle=f;c.fill()}
    if(k){c.strokeStyle=k;c.lineWidth=b;c.stroke()}
@@ -90,6 +91,14 @@ module.exports=function createLift(c){
    poly([-7,0,7,0,94,290,-93,290],grad(0,0,0,280,'rgba(255,253,166,.64)','rgba(181,251,234,.18)','rgba(126,229,255,0)'))
    c.restore()
  }
+ const glass=createGlass({c,dot,oval,arc,box,line,poly,glow,grad,rivet,ink,cream,ice,mint,
+   gold:gold(-40,67),metal:chrome(-78,155),tau,ease})
+ return {ink,ice,cream,mint,paint,oval,dot,arc,line,poly,box,grad,glow,rivet,star,bubble,pair,
+   brass,chrome,tube,red,gold,beacon,badge,lamps,lightCone,glass}
+}
+module.exports=function createLift(c){
+ const {paint,oval,dot,arc,line,poly,box,grad,glow,rivet,star,bubble,pair,
+   brass,chrome,tube,red,gold,beacon,badge,lamps,lightCone,glass}=transitPen(c)
  function towEye(y){
    oval(0,y,27,21,null,ink,14);oval(0,y,27,21,null,'#f29613',8)
    oval(0,y-1,27,20,null,'#ffe17a',3)
@@ -345,8 +354,6 @@ module.exports=function createLift(c){
    dot(0,y,10,brass(y-10,20),ink,2)
    glow(0,y,34,'rgba(255,196,69,.82)');star(0,y,8)
  }
- const glass=createGlass({c,dot,oval,arc,box,line,poly,glow,grad,rivet,ink,cream,ice,mint,
-   gold:gold(-40,67),metal:chrome(-78,155),tau,ease})
  // 静止盐层与镜像同用一个世界高度。触面后，反射随涟漪破开，换成透射的冷光。
  function brine(w,h,x,y,z,angle,p,t,plane,vehicle){
    const contact=clamp((plane-y-48*z)/(86*z))
@@ -471,3 +478,4 @@ module.exports=function createLift(c){
    c.restore()
  }
 }
+module.exports.pen=transitPen

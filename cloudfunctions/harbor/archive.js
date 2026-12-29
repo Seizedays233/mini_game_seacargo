@@ -2,8 +2,8 @@
 // 客户端、离线试玩和云函数共用同一份档案合并逻辑。只拷贝约定字段，不保留传入对象的引用。
 const slots=['left','right','gun0','gun1','gun2','gun3','dash','reload']
 // 只有沿途藏品可按位合并。第 1-3 关第 4 位单独由有效的拾信记录生成。
-const masks=[1,3,7,7,7,1,1,1,3,3],crabMailBit=8
-const trophies={7:2,9:4}
+const masks=[1,3,7,7,7,1,1,1,3,3,1,1,1,1,1,1,1,1],crabMailBit=8
+const trophies={7:2,9:4,13:2,17:2}
 const record=x=>x&&typeof x==='object'&&!Array.isArray(x)?x:{}
 const integer=(v,max)=>Number.isSafeInteger(v)&&v>=0&&v<=max?v:0
 const seconds=v=>Number.isFinite(v)&&v>0&&v<=86400?v:0
@@ -36,7 +36,8 @@ function workshop(raw){
    const p=raw?.picks?.[i]
    return Array.isArray(p)&&p.length===3&&new Set(p).size===3&&p.every(v=>integer(v,6)>0)?p.slice():null
  })
- return {at:integer(raw?.at,Number.MAX_SAFE_INTEGER),levels,mods,picks}
+ const credit=integer(raw?.legacyCredit,2400)
+ return {at:integer(raw?.at,Number.MAX_SAFE_INTEGER),levels,mods,picks,...(credit?{legacyCredit:credit}:{})}
 }
 function survey(raw){
  if(typeof raw!=='string'||!raw||raw.length>16384)return ''
@@ -69,14 +70,16 @@ function counters(a,b){
  return out
 }
 // 与 voyage.units 的顺序一致。旧档的总击退数包含首领，无法据此分摊到小怪。
+const enemyThresholds=[5,3,5,5,2,5,3,3,3,2,2,2]
 function enemyLogs(a,b){
  const left=Array.isArray(a)?a:[],right=Array.isArray(b)?b:[]
- return Array.from({length:10},(_,i)=>counters(left[i],right[i]))
+ return enemyThresholds.map((_,i)=>counters(left[i],right[i]))
 }
-const bossLevels=[2,4,7,9],bossMask=bossLevels.reduce((n,i)=>n|(1<<i),0)
+const totalDefeats=counts=>Object.values(counts).reduce((n,v)=>n+v,0)
+const bossLevels=[2,4,7,9,13,17],bossMask=bossLevels.reduce((n,i)=>n|(1<<i),0)
 const defeated=counts=>Object.values(counters(counts)).some(n=>n>0)
 function bossVisits(bits){
- return integer(bits,1023)&bossMask
+ return integer(bits,(1<<masks.length)-1)&bossMask
 }
 function queenDropOwned(counts,flag){
  return (flag===1||flag==='1')&&defeated(counts)
@@ -92,7 +95,35 @@ function crabMailOwned(counts,flag){
  const legacy=flag==null||flag===''
  return (legacy||flag===1||flag==='1')&&defeated(counts)
 }
-function merge(saved,incoming){
+// 时间只影响图鉴排序，不能单凭时间解锁任何内容。无时间的旧档原样保留。
+const timestamp=v=>integer(v,8640000000000000)
+function guideTimes(a,b,result,at){
+ const enemy={},relic={}
+ if(result.enemyCounts)result.enemyCounts.forEach((row,i)=>{
+   const need=enemyThresholds[i]
+   if(totalDefeats(row)<need)return
+   const l=totalDefeats(counters(a.enemyCounts?.[i]))>=need,r=totalDefeats(counters(b.enemyCounts?.[i]))>=need
+   // 两台设备各自未达标，首次合档才跨过门槛，解锁发生在这次同步。
+   const t=!l&&!r?timestamp(at):fastest(l?timestamp(a.enemyUnlockedAt?.[i]):0,r?timestamp(b.enemyUnlockedAt?.[i]):0)
+   if(t)enemy[i]=t
+ })
+ if(a.relicUnlockedAt||b.relicUnlockedAt)result.stages.forEach(({album},i)=>{
+   if(!album)return
+   const owned=source=>{
+     const row=stage(source,i)
+     return albumAt(row,i)|(i===2&&crabMailOwned(row.counts,source.crabMail)?crabMailBit:0)
+   }
+   const left=owned(a),right=owned(b)
+   for(let j=0;album>>j;j++){
+     const bit=1<<j
+     const t=fastest(left&bit?timestamp(a.relicUnlockedAt?.[i]?.[j]):0,right&bit?timestamp(b.relicUnlockedAt?.[i]?.[j]):0)
+     if(t)(relic[i]??={})[j]=t
+   }
+ })
+ if(Object.keys(enemy).length)result.enemyUnlockedAt=enemy
+ if(Object.keys(relic).length)result.relicUnlockedAt=relic
+}
+function merge(saved,incoming,at=0){
  const a=record(saved),b=record(incoming)
  const left=settings(a),right=settings(b)
  const layout=right.layoutAt>left.layoutAt||(!left.layoutAt&&!left.layout&&right.layout)?right:left
@@ -107,13 +138,18 @@ function merge(saved,incoming){
      survey:i?mapUnion(survey(x.survey),survey(y.survey)):''
    }
  })
- const result={open:Math.max(integer(a.open,9),integer(b.open,9),stages[4].best||stages[4].stamps&1?5:0),stages,...layout}
+ const result={open:Math.max(integer(a.open,masks.length-1),integer(b.open,masks.length-1),stages[9].best||stages[9].stamps&1?10:0,stages[4].best||stages[4].stamps&1?5:0),stages,...layout}
  if(a.workshop!==undefined||b.workshop!==undefined){
    const l=workshop(a.workshop),r=workshop(b.workshop)
    result.workshop=a.workshop===undefined||r.at>l.at?r:l
  }
  // 解锁属于永久进度，与可替换的改装方案单独合并。
  if(a.started===1||b.started===1)result.started=1
+ const seen=integer(a.featureBits,0x7fffffff)|integer(b.featureBits,0x7fffffff)
+ if(seen)result.featureBits=seen
+ // 首次拾取属于账号，重开航程、换弹槽或同步另一台设备都不会清掉已看过的说明。
+ const intros=integer(a.intros,0x7fffffff)|integer(b.intros,0x7fffffff)
+ if(intros)result.intros=intros
  if(a.arsenalBits!==undefined||b.arsenalBits!==undefined)result.arsenalBits=integer(a.arsenalBits,7)|integer(b.arsenalBits,7)
  if(a.pluginBits!==undefined||b.pluginBits!==undefined)result.pluginBits=integer(a.pluginBits,7)|integer(b.pluginBits,7)
  const mail=crabMailOwned(stage(a,2).counts,a.crabMail)||crabMailOwned(stage(b,2).counts,b.crabMail)
@@ -132,6 +168,7 @@ function merge(saved,incoming){
  if(a.queenDrop!==undefined||b.queenDrop!==undefined){
    result.queenDrop=Number(queenDropOwned(stage(a,4).counts,a.queenDrop)||queenDropOwned(stage(b,4).counts,b.queenDrop))
  }
+ guideTimes(a,b,result,at)
  return result
 }
-module.exports={merge,workshop,modIds,crabMailOwned,crabMailBit,enemyLogs,bossLevels,bossVisits,defeated,queenDropOwned}
+module.exports={merge,workshop,modIds,crabMailOwned,crabMailBit,enemyLogs,enemyThresholds,totalDefeats,bossLevels,bossVisits,defeated,queenDropOwned}

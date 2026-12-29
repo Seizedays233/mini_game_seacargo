@@ -1,10 +1,11 @@
 'use strict'
-const {weapons:wp}=require('./studio-stats')
+const pickup=require('./studio-copy').weaponPickups(require('./studio-stats').weapons)
+const {chapterOf,isLast}=require('./chapters')
 const createSeascape=require('./seascape')
 const createCabin=require('./cabin')
 const createSubmarine=require('./submarine')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
- const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c),submarine=createSubmarine(c,art)
+ const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c,makeCanvas),submarine=createSubmarine(c,art)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
  // 单关试玩和训练都不覆写补给站。船舱与离港过场必须指向同一状态。
  function stationStatus(){
@@ -12,7 +13,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    if(s.challenge)return '标准挑战'
    if(s.rogue?.saveFailed)return '存档失败'
    if(s.rogue?.isTrial)return '临时试玩'
-   if(s.rogue&&s.level%5===4&&s.mode==='win')return '本章完成'
+   if(s.rogue&&isLast(s.level)&&s.mode==='win')return '本章完成'
    return '已存档'
  }
  function sign(x,y,v,id,state){
@@ -20,7 +21,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    const w=nameWidth+50+(state?state.length*12+10:0),l=x-w/2
    box(l,y-13,w,26,8,'#041e2d',col,1.3)
    box(l+4,y-9,25,18,5,col)
-   const code=id<6?'0'+id:['桩','01','02','03','04','00'][id-6]
+   const code=id>=12?'0'+(id-12):id<6?'0'+id:['桩','01','02','03','04','00'][id-6]
    label(code,l+16.5,y+1,12,navy,true)
    label(v,l+35+nameWidth/2,y+1,13,white,true)
    if(state){
@@ -55,8 +56,8 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
      const start=room===s.home,inRoom=start?s.protected:s.mode==='win'
-     // 第一章的终点和第二章的起点是两个独立站体。
-     const id=(room.station==null?s.level+(start?0:1):room.station)+(s.level>=5?1:0)
+     // 每章首末站均独立，从全局关卡号加上前面各章的终点站数。
+     const id=(room.station==null?s.level+(start?0:1):room.station)+chapterOf(s.level)
      const open=start?s.dock.open:1-s.dock.close
      cabin(room.x,room.y,room.angle,start,t,inRoom,id,open)
      const x=room.x,y=room.y
@@ -135,21 +136,21 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  function modal(y){
    const k=s.guns[s.lastGun],col=s.colors[k]
    box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
-   const info=[null,['高速连射',s.keyboard?'移动鼠标瞄准，按住左键连续射击。':'右摇杆推到底，按住连续射击。','每秒 '+wp[1].rate+' 发，短点射能省下更多子弹。'],
-     ['穿透重甲',s.keyboard?'轻点左键打一发，按住连射。':'轻推右摇杆瞄准，推到外圈持续连射。','一发能打穿重甲，也能贯穿一排敌人。'],
-     ['范围震晕',(s.keyboard?'按住左键连射，':'推满右摇杆连射，')+'爆心伤害 '+s.sonic.peak+' 点。','越靠边伤害越低，震晕时间也越短。'],
-     ['近身散射','每发射出'+(wp[4].pellets===9?'九':wp[4].pellets)+'颗弹丸，距离越远越分散。','靠近目标再开火，'+(wp[4].pellets===9?'九':wp[4].pellets)+'颗全中可打出 '+(wp[4].damage*wp[4].pellets)+' 点。'],
-     ['停火蓄力','握枪停火 '+wp[5].chargeTime+' 秒，单发伤害升至 '+(wp[5].damage+wp[5].bonus)+' 点。','持续开火每发 '+wp[5].damage+' 点，切走保留蓄力。'],
-     ['折返切割','飞出造成 '+wp[6].damage+' 点伤害，碰墙或到达射程折返。','横移引导回程，能再打出 '+wp[6].back+' 点伤害。']][k]
-   label(k>=4&&!s.previewRun?'武器解锁 · 可在邮路页配装':'首次拾取',195,y+56,14,col,true)
+   const info=pickup.guns[k]
+   label(pickup.title,195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
-   label(info[0]+'   ·   '+s.ammo[s.lastGun]+' 发   ·   '+(s.rogue?'打空自动换弹':'不可换弹'),195,y+192,15,col,true)
-   label(info[1],195,y+229,14.5,white);label(info[2],195,y+254,14.5,white)
+   function row(text,dy,size=14.5,color=white,bold=false){
+     c.font=(bold?'bold ':'')+size+'px sans-serif'
+     const width=c.measureText(text).width
+     label(text,195,y+dy,size*Math.min(1,306/width),color,bold)
+   }
+   row(info.trait+'   ·   '+s.ammo[s.lastGun]+' 发   ·   '+(s.rogue?pickup.reload:pickup.fixed),192,15,col,true)
+   row(s.keyboard?info.desktop:info.line1,229);row(info.line2,254)
    box(53,y+278,284,54,15,col)
-   label('知道了',195,y+306,17,navy,true)
+   label(pickup.confirm,195,y+306,17,navy,true)
    register('understood',53,y+278,284,54)
-   label(s.rogue?'再捡同款只加备弹，'+(s.keyboard?'按 R':'点「换弹」')+'可提前装填':'可随时在暂停菜单的「图鉴」里查看',195,y+355,12,pale)
+   row(s.rogue?(s.keyboard?pickup.desktop:pickup.touch):pickup.classic,355,12,pale)
  }
  return {terrain,barrier,mini,chart,chartInk,modal,stationStatus}
 }

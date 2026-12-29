@@ -620,6 +620,9 @@ function soundBank(){
    },.026)
    ping(.098,1760,.027)
  })
+ require('./reef-sounds.cjs')(cue)
+ require('./trench-sounds.cjs')(cue)
+ require('./tea-sounds.cjs')(cue)
  return bank
 }
 module.exports={RATE,soundBank}

@@ -2,7 +2,7 @@
 // 只保存本局的变化。路线、射线碰撞、捷径边的循环引用和侧舱补给由 reset 重建。
 // 凭证、持久化和发奖由分享流程负责，这里只还原氧气耗尽时的现场。
 const {layout,base:inWater,units}=require('./voyage')
-const {placeRelics,starScale,bossDrops,spawnBossDrop}=require('./collection')
+const {albums,placeRelics,starScale,bossDrops,spawnBossDrop}=require('./collection')
 const lure=require('./lure')
 const placePowder=require('./powder')
 const {fuse}=require('./explosives')
@@ -52,6 +52,8 @@ function capture(s){
  snap.run.enemies=snap.run.enemies.filter(e=>e.hp>0)
  // 保留本趟拾取的首领藏品位供新收数统计，恢复时仍须核对该账号的所有权。
  snap.run.cacheMask&=~s.album[s.level]|(trophy?.bit||0)
+ if(snap.run.cacheMask)snap.relicTimes=albums[s.level].map(({bit,id})=>
+   snap.run.cacheMask&bit?s.relicUnlockedAt?.[s.level]?.[id]||0:0)
  return copy(snap)
 }
 const num=(x,min=0,max=1e6)=>Number.isFinite(x)&&x>=min&&x<=max
@@ -64,9 +66,30 @@ const shot=b=>point(b)&&int(b.k,6)&&(b.k!==5||num(b.charge,0,arsenal.chargeTime)
   num(b.len,1,500)&&num(b.distance,0,b.len)&&list(b.hit,64,id=>int(id)||id==='boss')
 const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
 const fraction=a=>fractions.every(k=>a[k]===undefined||num(a[k],-.500001,.500001))
+function foeState(a){
+ if(a.type<10)return ['patrol','burst','rush','rest'].includes(a.state)||
+   a.gun===5&&a.state==='charge'&&num(a.lane,1,guardGuns[5].range)&&num(a.wait,0,guardGuns[5].windup)||
+   a.type===6&&a.state==='spit'||a.state&&a.state===({5:'flank',6:'inhale',7:'pull',9:'echo'})[a.type]
+ if(a.gun!=null)return false
+ if(a.state==='patrol')return true
+ if(!num(a.wait,-.25,5))return false
+ if(a.state==='rest')return true
+ if(!num(a.range,0,232))return false
+ if(a.state==='wind')return true
+ if(a.type===10&&['rush','reverse'].includes(a.state))return true
+ if(a.type===11&&a.state==='vent')return bit(a.puffed)
+ return a.state===(a.type===10?'unload':'kiln')&&int(a.rounds,3)&&a.rounds>0
+}
+function heavyDart(b){
+ if(!b.cargo&&!b.cinder)return true
+ if(b.gun!=null||!int(b.index,2)||!num(b.a,-Math.PI,Math.PI)||!num(b.life,0,1.1))return false
+ if(b.cargo)return b.cargo===true&&!b.cinder&&b.r===9&&num(b.range,0,179)&&num(b.speed,90,330)
+ return b.cinder===true&&b.r===26&&num(b.fromX,-50000,50000)&&num(b.fromY,-50000,50000)&&
+   Math.hypot(b.x-b.fromX,b.y-b.fromY)<=263
+}
 const enemy=a=>point(a)&&fraction(a)&&int(a.id)&&int(a.type,units.length-1)&&num(a.hp,1,a.max)&&
   num(a.max,1,a.training&&a.type===0?20:units[a.type][1])&&a.r===units[a.type][2]&&num(a.phase)&&num(a.angle,-10,10)&&
-  (['patrol','burst','rush','rest'].includes(a.state)||a.gun===5&&a.state==='charge'&&num(a.lane,1,guardGuns[5].range)&&num(a.wait,0,guardGuns[5].windup)||a.type===6&&a.state==='spit'||a.state&&a.state===({5:'flank',6:'inhale',7:'pull',9:'echo'})[a.type])&&
+  foeState(a)&&
   (a.gun==null||int(a.gun,6))&&(a.wire==null||a.type===7&&tuple(a.wire,2,x=>num(x,-50000,50000))&&
     a.wire[0]<=a.wire[1]&&a.wire[1]-a.wire[0]<=240)
 function loot(a){
@@ -165,6 +188,24 @@ function validDeepBoss(b){
    (a.hits===3?num(a.broken,1.2,Math.min(4.37,a.age)):a.broken===null)&&
    ((a.broken??a.age)<1.95?a.targets===null:tuple(a.targets,3,near))
 }
+function validTeaBoss(b){
+ // 旧档已在 upgrade 中迁移，按当前形态校验招式、时长和待抽索引。
+ if(b.tea===17?b.teaSet!==4:b.teaSet!==undefined)return false
+ const tea=require('./tea-battle'),pool=tea.menu(b),a=b.cast
+ if(!pool||b.roundPhase!==b.phase||!int(b.dealtCasts,1000)||!list(b.deck,pool.length,k=>int(k,pool.length-1))||
+   new Set(b.deck).size!==b.deck.length||!list(b.banterDeck,6,k=>int(k,5))||!num(b.banterAt,-10,b.time)||
+   b.banterId!=null&&!int(b.banterId,5)||!num(b.guardFlash,0,.16)||!num(b.shatter,0,.32)||
+   b.guardAngle!=null&&!num(b.guardAngle,-Math.PI,Math.PI)||b.lastMove&&!pool.some(m=>m[0]===b.lastMove))return false
+ // 下一抽会排除刚出过的招；手牌仅剩这一张的现场无法继续。
+ if(!a)return !b.teaSet||!b.move&&(b.deck.length!==1||pool[b.deck[0]][0]!==b.lastMove)
+ const row=pool.find(m=>m[0]===a.move),[w,h]=tea.aimBounds(b)
+ const {phase}=b
+ const marks=b.teaSet?{toad:phase+1,kiln:2*phase+1,blend:phase,ink:phase+2,skip:phase+1,gaiwan:1}[a.move]:5
+ return !!row&&b.state==='fight'&&a.span===row[2]&&num(a.age,0,a.span)&&num(a.angle,-Math.PI,Math.PI)&&
+   (!b.teaSet||a.move===b.lastMove&&a.move===b.move&&!b.deck.includes(pool.indexOf(row)))&&
+   list(a.marks,marks,id=>int(id,marks-1))&&new Set(a.marks).size===a.marks.length&&
+   (a.side===1||a.side===-1)&&num(a.x,b.cx-w,b.cx+w)&&num(a.y,b.cy-h,b.cy+h)
+}
 function validBoss(b,base){
  if(!base)return b===null
  if(!point(b)||!fraction(b)||!bit(b.active)||b.big!==base.big||b.max!==base.max||b.cx!==base.cx||b.cy!==base.cy||
@@ -175,6 +216,7 @@ function validBoss(b,base){
  }else if(b.active?!['fight','shift'].includes(b.state):!['waiting','dead'].includes(b.state))return false
  if((b.state==='dead')!==(b.hp===0)||b.route)return false
  if(b.deep!==base.deep||b.deep&&!validDeepBoss(b))return false
+ if(b.tea!==base.tea||b.tea&&!validTeaBoss(b))return false
  if(b.lampDrop&&!b.big||(b.mailDrop||b.mailTank)&&b.big)return false
  const reward=b.mailDrop||b.mailTank||b.lampDrop
  if(reward&&(b.state!=='dead'||!point(reward)||Math.abs(reward.x-b.cx)>135||Math.abs(reward.y-b.cy)>55))return false
@@ -193,8 +235,44 @@ function validBoss(b,base){
  return (b.deep||list(b.recent,5,i=>int(i,3)))&&list(b.bolts,256,p=>point(p)&&num(p.vx,-200,200)&&num(p.vy,-200,200)&&num(p.r,1,10))&&
    ['hazards','clawTargets','laneTargets'].every(key=>list(b[key],3,h=>point(h)&&(h.kind==='lane'?num(h.w,1,100):num(h.r,1,100))))
 }
+// 旧茶席每段只有四张牌。保留仍在用的动作，退役动作按槽位替换，不重置血量或破盾进度。
+function upgradeTea(b){
+ const {teaSet,phase,cast}=b
+ if(![undefined,1,2,3].includes(teaSet)||![1,2,3].includes(phase)||
+   !list(b.deck,4,k=>int(k,3))||new Set(b.deck).size!==b.deck.length)return b
+ const old=teaSet===3?[
+   ['toad','latch','sugar','waiter'],['kiln','blend','skip','whisk'],['tip','ink','ice','gaiwan']
+ ][phase-1]:teaSet===undefined?['pour','ripple','key','boil']:
+   phase===1?['mallet','pour','key','ripple']:phase===2?['lid','boil','jet','ripple']:
+   ['press','bloom','lid',teaSet===1?'boil':'gaiwan']
+ const spans={pour:2.82,ripple:3.12,key:2.88,boil:2.68,mallet:2.6,lid:3.1,jet:2.94,press:3.1,bloom:3.62,
+   toad:3.15,latch:3.3,sugar:3.12,waiter:3.28,kiln:3.56,blend:3.68,skip:3.49,whisk:3.23,
+   tip:3.36,ink:3.84,ice:3.48,gaiwan:2.68}
+ const alias=teaSet===3?{spill:'toad',sprout:'latch',kintsugi:'skip'}:teaSet===2?{vortex:'gaiwan'}:{}
+ const index=name=>old.indexOf(alias[name]||name)
+ const last=index(b.lastMove),slot=index(cast?.move)
+ if((b.lastMove&&last<0)||(cast&&(slot<0||cast.span!==spans[old[slot]]||!num(cast.age,0,cast.span)||
+   !list(cast.marks,5,k=>int(k,4))||new Set(cast.marks).size!==cast.marks.length||
+   teaSet&&(cast.move!==b.lastMove||cast.move!==b.move||b.deck.includes(slot)))))return b
+ const boss={...b,teaSet:4,move:'',skill:''},pool=require('./tea-battle').menu(boss)
+ const slots=[['toad','kiln','blend','ink'],['kiln','blend','skip','ink'],['toad','ink','skip','gaiwan']][phase-1]
+ const indices=slots.map(id=>pool.findIndex(m=>m[0]===id))
+ boss.deck=b.deck.filter(i=>i!==slot).map(i=>indices[i])
+ // 仅补齐本轮新增的牌。被打断的一张留给复活时的 reset 归还。
+ if(b.deck.length||cast)for(let i=0;i<pool.length;i++)if(!indices.includes(i))boss.deck.push(i)
+ if(last>=0)boss.lastMove=slots[last]
+ if(cast){
+   const [move,name,span]=pool[indices[slot]]
+   // 复活会从头重放这招。落点数量已变，不能继承旧版的命中标记。
+   boss.cast={...cast,move,span,age:cast.age/cast.span*span,marks:[]}
+   boss.move=boss.lastMove=move;boss.skill=name
+ }
+ delete boss.previewMove
+ return boss
+}
 // 旧档的血量单位是当前的十分之一。仅迁移未带装备的旧格式，不改传入引用。
 function upgrade(snapshot){
+ if(snapshot?.boss?.tea===17&&snapshot.boss.teaSet!==4)snapshot={...snapshot,boss:upgradeTea(snapshot.boss)}
  // 旧海沟战的收缆、声圈和波墙没有新动作帧，保留当时的血量和站位，复活后重新出招。
  if(snapshot?.boss?.deep&&Array.isArray(snapshot.boss.takes)){
    const boss={...snapshot.boss,cast:null,round:0,skill:'',exposed:0,cover:false}
@@ -235,7 +313,7 @@ function check(s,a){
    !num(g.attackDelay,0,1)||!Number.isInteger(g.lastGun)||!num(g.lastGun,-1,3)||!num(g.lookX,-1,1)||!num(g.lookY,-1,1)||!counters.every(k=>int(g[k]))||
    !tuple(g.ammo,4,(n,i)=>int(n,arsenal.capacity[guns[i]]))||!tuple(g.owned,4,bit)||!g.owned[g.weapon]||
    !tuple(g.cd,4,(n,i)=>num(n,0,Math.max(1,arsenal.cadence[guns[i]])))||!list(g.shots,64,b=>shot(b)&&guns.includes(b.k))||
-   !list(g.darts,128,b=>point(b)&&(b.gun==null||int(b.gun,6))&&
+   !list(g.darts,128,b=>point(b)&&heavyDart(b)&&(b.gun==null||int(b.gun,6))&&
      (b.gun!==5||num(b.charge,0,arsenal.chargeTime))&&(b.gun!==6||point(b.origin)&&bit(b.hit)&&bit(b.back)))||
    !list(g.enemies,512,enemy)||!list(a.outside,512,enemy)||!list(a.loot,512,loot)||!list(a.inside,64,loot))return false
  if(g.atBossGate!=null&&(!bit(g.atBossGate)||g.atBossGate&&a.boss?.state!=='waiting'))return false
@@ -260,6 +338,7 @@ function check(s,a){
  if(a.trophy&&(!trophy||!point(a.trophy)||Math.abs(a.trophy.x-a.boss.cx)>115||Math.abs(a.trophy.y-a.boss.cy)>110||g.cacheMask&trophy.bit))return false
  // 已拾取的首领藏品可计入本趟新收，但绝不从快照授予所有权。2-5 的第 2 位只在送达时结算。
  const allowed=((1<<base.relics.length)-1)|scale|(trophy?.bit&s.album[a.level])
+ if(a.relicTimes!==undefined&&!tuple(a.relicTimes,albums[a.level].length,t=>int(t,8640000000000000)))return false
  return int(g.cacheMask,allowed)&&(g.cacheMask&~allowed)===0&&
    tuple(a.fixed,base.items.length,f=>int(f,3))&&tuple(a.visited,branches(base).length,bit)&&
    tuple(a.walls,base.walls.length,(gone,i)=>bit(gone)&&(!gone||base.walls[i].k==='net'))&&
@@ -298,6 +377,9 @@ function restore(s,snapshot){
  if(s.retriedBoss&&!s.retries)s.retries=1
  Object.assign(s.p,select(a.player,['x','y','angle','face']))
  s.cacheMask&=~s.album[s.level]|(bossDrops[s.level]?.bit||0)
+ if(a.relicTimes)for(const {id,bit} of albums[s.level]){
+   if(a.relicTimes[id]&&(s.cacheMask&bit)&&!(s.album[s.level]&bit))(s.relicUnlockedAt[s.level]??={})[id]=a.relicTimes[id]
+ }
  s.atBossGate??=false;s.approachTime??=null;s.approachRevives??=0
  if(a.boss){
    a.boss.name=s.boss.name

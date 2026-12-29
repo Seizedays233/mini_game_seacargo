@@ -109,6 +109,7 @@ const port=requireLocal('./port')(surface,{
  sound,music
 })
 function fit(){
+ if(playerOptions.reviewFit)return playerOptions.reviewFit(port)
  const inset=getComputedStyle(document.getElementById('safe'))
  if(desk){
    const [w,h]=desk.size()
@@ -172,6 +173,6 @@ for(const name of ['keydown','keyup'])addEventListener(name,e=>{if(e.ctrlKey||e.
  if(/^(Arrow|Key[WASDRBF]|ShiftLeft|Space|Enter|Escape|Digit[1-4])/.test(code)||desktop&&['KeyM','ShiftRight'].includes(code)){
    e.preventDefault();if(name==='keydown')unlock();port.key(code,name==='keydown')
  }})
-function frame(t){port.frame(t);if(desk)desk.refresh();requestAnimationFrame(frame)}
+function frame(t){port.frame(playerOptions.reviewTime?.(t)??t);if(desk)desk.refresh();requestAnimationFrame(frame)}
 requestAnimationFrame(frame)
 </script></body></html>

@@ -3,6 +3,7 @@ const assert=require('node:assert/strict')
 const {charts,chart,pos}=require('../minigame/channels')
 const explore=require('../minigame/exploration')
 const pilot=require('../minigame/pilot')
+const {visibleCut}=require('../minigame/seascape')
 function survey(level,data={}){
  const s={level,walls:[],startY:1000,clock:0,writes:0}
  s.sea=chart(s)
@@ -47,7 +48,7 @@ for(let level=1;level<charts.length;level++){
  for(const e of s.sea.edges)if(e.kind!=='main')walk(s,e)
  flush();assert.equal(percent(),100)
  assert.equal(survey(level,saved).exploration.percent(),100)
- const choice=survey(level)
+ const discovery={},choice=survey(level,discovery)
  const net=choice.walls[0],entry=net.axis.a,reach=Math.hypot(net.x-entry.x,net.y-entry.y)
  walk(choice,net.axis,80)
  assert(!choice.exploration.segments.some(v=>v.kind==='cut'))
@@ -55,6 +56,15 @@ for(let level=1;level<charts.length;level++){
  const partial=choice.exploration.segments.find(v=>v.kind==='cut')
  assert(partial&&Math.hypot(partial.b.x-entry.x,partial.b.y-entry.y)<=reach+.01)
  for(const cut of choice.sea.cuts)for(const e of cut.parts)walk(choice,e)
+ // 从捷径离开后、以及重载同一地图后，已走过的弯道应始终可见。
+ choice.exploration.flush()
+ for(const test of [choice,survey(level,discovery)]){
+   test.p={...test.sea.start}
+   for(const cut of test.sea.cuts)for(const e of cut.parts){
+     const visible=visibleCut(test,e)
+     assert(visible.some(([a,b])=>a<.01&&b>=e.len-.01),'探索过的捷径重新起雾 '+level)
+   }
+ }
  const seen=choice.exploration.segments
  assert(seen.some(v=>v.kind==='cut'))
  assert.equal(seen.filter(v=>v.kind==='main').length,1)

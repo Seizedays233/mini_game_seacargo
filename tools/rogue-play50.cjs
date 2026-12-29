@@ -5,6 +5,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const {Worker,workerData,parentPort}=require('node:worker_threads')
 const create=require('../minigame/core'),{path,seeded}=require('./balance.cjs')
+const {chapterOf,localIndex}=require('../minigame/chapters')
 const styles=['铆钉主路','捷径速递','支线搜集','随拾随用','稳扎稳打']
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const round=x=>Math.round(100*x)/100
@@ -17,7 +18,7 @@ function play(s,j,seed,from,policy){
  const rng=seeded(413+seed),p=s.p,l=s.level,b=s.boss,r=s.rogue
  const route=s.atBossGate?[s.goal]:path(s,j===1||j===3&&l%2===1,j===2)
  const d=o=>dist(p,o),first=list=>list.sort((a,b)=>d(a)-d(b))[0]
- const log={map:r.seed,stage:(1+Math.floor(l/5))+'-'+(l%5+1),profile:styles[j],seed,from,events:[],lateHits:0,pauses:0,recovered:0,swaps:0,empty:0,shiftDamage:0,totalDamage:0,switchedByPickup:0,firstBoss:null,finishBoss:null,shots:[],missed:0}
+ const log={map:r.seed,stage:(chapterOf(l)+1)+'-'+(localIndex(l)+1),profile:styles[j],seed,from,events:[],lateHits:0,pauses:0,recovered:0,swaps:0,empty:0,shiftDamage:0,totalDamage:0,switchedByPickup:0,firstBoss:null,finishBoss:null,shots:[],missed:0}
  const focus=policy?.order||[[0,1,3,2],[1,0,3,2],[2,1,0,3],[3,2,0,1],[0,3,2,1]][j]
  policy?.init(log)
  let still=0,longest=0,ref={x:p.x,y:p.y}
@@ -38,7 +39,7 @@ function play(s,j,seed,from,policy){
  function select(){
    const card=r.cards,free=!!r.free,els=card.options
    const at=JSON.stringify([s.elapsed,s.air,p.x,p.y,s.fired])
-   tick(32+Math.floor(rng()*78))
+   tick(policy?.readCard?.(card,rng)??(32+Math.floor(rng()*78)))
    assert.equal(JSON.stringify([s.elapsed,s.air,p.x,p.y,s.fired]),at)
    const kind=card.kind
    let pick=0
@@ -133,7 +134,12 @@ function play(s,j,seed,from,policy){
    if(s.mode==='rogue'){select();continue}
    if(s.mode==='weapon'){tick(40);s.understood();continue}
    if(s.mode==='transit'){tick(40);s.skipTransit();continue}
-   if(s.awaitingRadio()){if(t>=ready){s.advanceRadio(j!==2);ready=t+31}tick();continue}
+   if(s.awaitingRadio()){
+     if(t>=ready){
+       s.advanceRadio(j!==2);ready=t+(policy?.readRadio?.()??31)
+     }
+     tick();continue
+   }
    if(s.mode==='ready'){s.begin();continue}
    if(s.mode!=='play')throw Error(s.mode)
    if(dist(p,ref)>28||b?.active||s.dock.aboard){still=0;ref={x:p.x,y:p.y}}
@@ -153,7 +159,7 @@ function play(s,j,seed,from,policy){
    if(!s.ammo.slice(1).some(Boolean)&&!s.reserveAmmo.some(Boolean)&&s.owned.slice(1).some(Boolean))log.empty++
    tick()
  }
- return Object.assign(log,{outcome:s.mode,seconds:round(s.elapsed),encounter:round(b?.time||0),level:r.level,cap:r.cap,combat:round(r.combat),travel:round(r.travel),kills:s.kills,hits:s.hits,
+ return Object.assign(log,{outcome:s.mode,frames:t,seconds:round(s.elapsed),encounter:round(b?.time||0),level:r.level,cap:r.cap,combat:round(r.combat),travel:round(r.travel),kills:s.kills,hits:s.hits,
  stars:s.guns.map(id=>r.guns[id].stars),left:round(s.nav().remain),longestStop:round(longest/60),air:round(s.mode==='win'?s.arrivalAir:s.air),oxygen:s.tanks,empty:round(log.empty/60),shots:s.shotCounts.slice(),stuck:s.mode==='play'?[k,Math.round(p.x),Math.round(p.y),b?.state,s.lure?.stage]:null,
  boss:b?.state,phase:b?.phase,bossHp:b?Math.round(b.hp):null,dash:s.dashes,lure:s.lure?.stage,found:s.progress().found})
 }

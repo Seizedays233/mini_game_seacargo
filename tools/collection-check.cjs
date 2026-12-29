@@ -18,7 +18,7 @@ function at(g,p){
  }
  g.p.x=p.x;g.p.y=p.y;g.tick(1/60)
 }
-assert.equal(new Set(albums.flat().map(k=>k.name)).size,22)
+assert.equal(new Set(albums.flat().map(k=>k.name)).size,32)
 const mail=albums[2][3]
 assert.deepEqual([mail.id,mail.key,mail.bit,mail.name,mail.rarity],[3,'crab-mail',8,'未送达的信','稀有'])
 assert.equal(mail.bit,crabMailBit)
@@ -76,7 +76,7 @@ for(const i of [7,9]){
  assert(validRun(run))
  assert.equal(run.newCount,albums[i].length)
  assert(!validRun({...run,rules:'photo-v4'}))
- const legacy={...run,rules:'photo-v4',total:run.total-1,album:bit-1,picked:bit-1,newCount:run.total-1,collected:run.total-1}
+ const legacy={...run,v:4,rules:'photo-v4',total:run.total-1,album:bit-1,picked:bit-1,newCount:run.total-1,collected:run.total-1}
  assert(validRun(legacy),'旧存档的照片数仍有效')
  assert.equal(addRun(addRun(null,run),legacy).stages[i].score,100)
 }
@@ -108,7 +108,7 @@ console.log('PASS 第二章首领稀有掉落、游近入柜、漏拾重战、�
  const archive=album=>({stages:Array.from({length:9},(_,i)=>({album:i===8?album:0}))})
  assert.equal(merge(archive(1),archive(2)).stages[8].album,3)
  assert.equal(merge(archive(2),archive(2)).stages[8].album,2)
- const legacy={...run,rules:'photo-v4',album:1,picked:1,newCount:1,collected:1,total:1}
+ const legacy={...run,v:4,rules:'photo-v4',album:1,picked:1,newCount:1,collected:1,total:1}
  assert(validRun(legacy));assert(!validRun({...run,rules:'photo-v4'}))
  assert.equal(addRun(addRun(null,run),legacy).stages[8].score,100)
 }
@@ -155,24 +155,25 @@ for(let i=0;i<5;i++){
  r.air=0;r.tick(1/60);assert.equal(r.mode,'lost')
  r.revive();for(let j=0;j<185;j++)r.tick(1/60);r.closeDemo()
  assert.equal(r.progress().found,1);assert.equal(r.mode,'play')
- at(r,r.goal);assert.equal(r.progress().score,50+30/r.progress().total)
+ at(r,r.goal);assert.equal(r.progress().score,50+Math.round(40/r.progress().total))
  const z=dive(state,i)
  at(z,z.relics[0]);z.reset();assert.equal(z.progress().found,0)
  startDive(z);z.hits=2;z.elapsed=500;at(z,z.goal);assert.equal(z.progress().score,50)
- z.reset();startDive(z);at(z,z.goal);assert.equal(z.progress().score,70)
+ z.reset();startDive(z);at(z,z.goal);assert.equal(z.progress().score,60)
  for(let j=0;j<z.relics.length;j++){
    const g=dive(state,i)
    assert.equal(g.items.filter(a=>a.kind==='relic').length,z.relics.length-j)
    assert(g.items.includes(g.relics[j]))
    at(g,g.relics[j]);g.hits=1;g.elapsed=500;at(g,g.goal)
    assert.equal(g.progress().added,1)
-   assert.equal(g.progress().score,70+30*(j+1)/g.progress().total)
+   assert.equal(g.progress().collectionScore,Math.round(40*(j+1)/g.progress().total))
+   assert.equal(g.progress().score,60+g.progress().collectionScore)
  }
  if(i===2){
    const before=dive(state,i)
    assert.equal(before.relics.length,3)
    assert(!before.items.some(k=>k.key===mail.key))
-   assert.equal(before.progress().score,92.5)
+   assert.equal(before.progress().score,90)
    // 旧存档中已拾取的信单独恢复，地图上的普通藏品保持原来的三个位。
    state['harbor-v1-bossLog2']=JSON.stringify({counts:{legacy:1},best:22})
    state['harbor-v1-crabMail']='1'
@@ -223,12 +224,12 @@ run.boss.state='dead';run.boss.mailDrop={x:run.p.x,y:run.p.y}
 run.tick(1/60)
 assert.equal(run.progress().added,2)
 assert.equal(run.progress().found,2)
-assert.equal(run.progress().score,15)
+assert.equal(run.progress().score,20)
 assert.equal(run.progress(2,false).mask,crabMailBit)
 run.reset()
 assert.equal(run.progress().found,1)
 assert.equal(run.progress().added,0)
-assert.equal(run.progress().score,7.5)
+assert.equal(run.progress().score,10)
 assert.equal(gates,7)
 assert.deepEqual([weapons,bottles],[8,4])
 console.log('PASS 7 shortcut gates, 12 map relics, 1 rare letter, 8 replay weapons, 4 replay tanks, revive, migration, score accumulation across saves')

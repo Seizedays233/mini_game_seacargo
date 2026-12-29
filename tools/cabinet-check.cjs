@@ -6,9 +6,9 @@ const {albums,progress,loadAlbum}=require('../minigame/collection')
 const createCabinet=require('../minigame/cabinet')
 const createCollectionView=require('../minigame/collection-view')
 const items=albums.flat()
-assert.equal(items.length,22)
+assert.equal(items.length,32)
 for(const k of ['key','name','icon'])assert.equal(new Set(items.map(a=>a[k])).size,items.length)
-assert(items.every(a=>a.rarity===(['crab-mail','last-portrait','star-scale','reel-comb','echo-record'].includes(a.key)?'稀有':'普通')&&/^[a-z0-9-]+$/.test(a.key)))
+assert(items.every(a=>a.rarity===(['crab-mail','last-portrait','star-scale','reel-comb','echo-record','half-claim-ticket','teapot-number'].includes(a.key)?'稀有':'普通')&&/^[a-z0-9-]+$/.test(a.key)))
 const s={clock:0,routes,level:0,unlocked:0,album:loadAlbum(()=>0),cacheMask:0,
  bossMet:routes.map(()=>false),bests:routes.map(()=>0),stamps:routes.map(()=>0),bossRecords:routes.map(()=>({kills:0,best:0})),
  progress:(i=s.level,live=true)=>progress(s,i,live)}
@@ -20,7 +20,7 @@ let top
 function reset(offset){
  top=offset;labels.clear();buttons.clear();storyLines.length=0
 }
-const ui={box:noop,ring:noop,line:noop,gradient,board:noop,measure,
+const ui={box:noop,ring:noop,line:noop,gradient,board:(y,k,title,sub)=>labels.add(sub),measure,
  label(text,x,t,size,color,bold,align='center'){
    labels.add(text)
    if(!storyText.has(text))return
@@ -37,7 +37,7 @@ const ui={box:noop,ring:noop,line:noop,gradient,board:noop,measure,
    for(const b of buttons.values())assert(b.x+b.w<=x||x+w<=b.x||b.t+b.h<=t||t+h<=b.t,id+' hit area overlaps '+b.id)
    buttons.set(id,{x,t,w,h,id})
  }}
-ui.plateButton=(id,x,y,w,h)=>ui.register(id,x,y,w,h)
+ui.plateButton=(id,x,y,w,h)=>{if(id)ui.register(id,x,y,w,h)}
 const book=ui.collection=createCollectionView(ctx,s,ui)
 const panel=createCabinet(ctx,s,ui)
 function count(prefix){return [...buttons.keys()].filter(id=>id.startsWith(prefix)).length}
@@ -46,12 +46,11 @@ function paint(){
  assert(buttons.has('cabBack'))
  assert(![...labels].some(t=>/最快通关|通关邮戳|最快击破/.test(t)),'航程数据应放在航程记录')
 }
-function overview(n){
- const size=buttons.has('cabLevel5')?9:13
- assert.equal(count('cabLevel'),5)
- assert.equal(count('cabItem'),size)
+function overview(n,page=0){
+ assert.equal(count('cabLevel'),0)
+ assert.equal(count('cabItem'),Math.min(12,items.length-12*page))
  assert.equal(count('cabShare'),0)
- assert(labels.has(n+' / '+size))
+ assert(labels.has('已收集  '+n+' / '+items.length))
  assert.equal(storyLines.length,0)
 }
 function tap(id){
@@ -68,17 +67,17 @@ function hidden(a){
  assert(!labels.has(a.name)&&!storyLines.length&&!count('cabShare'),'未入手的藏品不应泄露 '+a.name)
 }
 panel.open();paint();overview(0)
-tap('cabLevel0')
+tap('cabItem0')
 assert(labels.has('尚未发现'));hidden(items[0])
 assert.equal(tap('cabBack'),false);overview(0)
-tap('cabLevel4')
+tap('cabItem10')
 assert(labels.has('尚未解锁')&&!labels.has('深渊灯母'));hidden(albums[4][0])
 assert.equal(panel.back(),false);paint();overview(0)
 
 s.level=s.unlocked=2;s.cacheMask=2
 panel.open();paint();overview(0)
 const coral=albums[2][1],action='cabShare'+coral.key
-tap('cabLevel2')
+tap('cabItem4')
 assert(labels.has(coral.name)&&labels.has('已拾取 · 待入柜')&&!buttons.has(action))
 panel.act(action);assert.equal(shared.length,0)
 s.album[2]=2;paint()
@@ -102,46 +101,49 @@ for(const [i,list] of albums.entries()){
 }
 s.bossRecords[2]={kills:7,best:24.36}
 s.bossRecords[4]={kills:3,best:38.21};s.bossMet[4]=true
-panel.open();paint();overview(13)
+panel.open();paint();overview(32)
 let index=0
-s.unlocked=9
+s.unlocked=routes.length-1
 for(const [level,list] of albums.entries()){
- if(level===5){tap('cabChapter');overview(9)}
- tap('cabLevel'+level)
- assert(labels.has(routes[level].name));checkStory(list[0])
- tap('cabBack')
  for(const a of list){
+   const page=Math.floor(index/12)
+   if(index&&index%12===0)tap('cabMore')
    tap('cabItem'+index++)
    assert(!count('cabLevel')&&!count('cabItem')&&count('cabShare')===1)
-   assert(labels.has(routes[level].name));checkStory(a)
+   assert([...labels].some(v=>v.includes(routes[level].name)));checkStory(a)
    tap('cabShare'+a.key)
    assert.deepEqual(shared.at(-1),[level,a.id])
-   tap('cabBack');overview(level<5?13:9)
+   tap('cabBack');overview(32,page)
  }
 }
-assert.equal(shared.length,22)
-tap("cabChapter")
-tap('cabItem0')
+assert.equal(shared.length,items.length)
+tap('cabLess');tap('cabLess');tap('cabItem0')
 for(let i=1;i<items.length;i++){tap('cabNext');checkStory(items[i])}
 for(let i=items.length-2;i>=0;i--){tap('cabPrev');checkStory(items[i])}
-assert.equal(tap('cabBack'),false);overview(13)
+assert.equal(tap('cabBack'),false);overview(32)
 assert(tap('cabBack')&&panel.back())
-
 function read(i,j){
- reset(0);book.album(i,0,j)
- assert.equal(count('relicSlot'),albums[i].length)
- if(i>0)assert(buttons.has('album'+(i-1)))
- if(i+1<albums.length)assert(buttons.has('album'+(i+1)))
+ const id=items.indexOf(albums[i][j])
+ panel.open()
+ const draw=()=>{reset(0);panel.draw(0,true)}
+ draw()
+ for(let k=0;k<3&&!buttons.has('relicSlot'+id);k++){
+   panel.act(
+     [...buttons.keys()].some(key=>key.startsWith('relicSlot')&&Number(key.slice(9))>id)?'cabLess':'cabMore',true)
+   draw()
+ }
+ assert(buttons.has('relicSlot'+id))
+ panel.act('relicSlot'+id,true);draw()
+ assert(!count('cabShare'))
 }
 for(const [i,list] of albums.entries())for(const a of list){
  read(i,a.id);checkStory(a)
- assert(buttons.has('relicSlot'+a.id))
 }
 s.album[2]=7
 read(2,3);hidden(mail);assert(labels.has(mail.dropHint))
 s.bossMet[2]=false
 read(2,3);hidden(mail);assert(labels.has(anonymous)&&![...labels].some(t=>/蟹不让/.test(t)))
-for(const level of [7,9]){
+for(const level of [7,9,13,17]){
  const trophy=albums[level].at(-1)
  s.album[level]&=~trophy.bit
  read(level,trophy.id);hidden(trophy);assert(labels.has(anonymous))
@@ -150,7 +152,7 @@ for(const level of [7,9]){
  assert(labels.has('拾取后立即入柜，无需送达。'))
 }
 s.level=2;s.album[2]=1;s.cacheMask=coral.bit
-read(2);checkStory(coral);assert(labels.has('待存档'))
+read(2,1);checkStory(coral);assert(labels.has('已拾取 · 待入柜'))
 for(const item of items){
  assert(item.rows.length>=3&&item.rows.length<=6,item.name)
  for(const row of item.rows)assert(row.length<=20&&!/^[，。！？”」]|[“「]$/.test(row),item.name+' '+row)
@@ -160,4 +162,4 @@ assert.equal(albums[2][0].rows.at(-1),'底下有十七种笔迹写的“好”�
 labels.clear();Object.assign(s,{mode:'play',findName:coral.name,findLeft:1,findNumber:3})
 book.toast(0)
 assert(labels.has('3 / 4'))
-console.log('PASS cabinet overview, stage and relic details, album layout, next/previous, 22 share targets, locked, pending, rare mail and stale share guards')
+console.log('PASS cabinet overview, stage and relic details, album layout, next/previous, 32 share targets, locked, pending, rare mail and stale share guards')

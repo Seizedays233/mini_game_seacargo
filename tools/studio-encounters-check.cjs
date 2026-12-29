@@ -1,0 +1,102 @@
+'use strict'
+// 临时项目、随机本机端口和独立浏览器环境，不访问正在使用的创作台。
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+const {once}=require('node:events'),{chromium}=require('playwright')
+const {start}=require('./studio/server.cjs'),{project}=require('./studio/project.cjs')
+
+async function check(){
+ const temp=fs.realpathSync(os.tmpdir()),root=fs.mkdtempSync(path.join(temp,'encounters-check-'))
+ const file=path.join(root,'minigame','studio-data.json')
+ const existing={copy:{'book.enemy.0.tip':'举钳再冲刺\n扑空时反击','book.enemy.1.story':'它喜欢去桥下散步。'}}
+ const source=JSON.stringify(existing)
+ let browser,server
+ try{
+   fs.mkdirSync(path.dirname(file))
+   fs.writeFileSync(file,source)
+   server=start(0,root)
+   await once(server,'listening')
+   const origin='http://127.0.0.1:'+server.address().port
+   browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--disable-component-update','--disable-sync']})
+   const page=await browser.newPage({viewport:{width:1380,height:825},serviceWorkers:'block'})
+   await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort())
+   const errors=[]
+   page.on('pageerror',e=>errors.push(e.message))
+   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
+   page.setDefaultTimeout(6500)
+   const click=action=>page.locator('[data-act="'+action+'"]').first().click()
+   const input=name=>page.getByLabel(name,{exact:true})
+   const trait=input('机械蟹特点'),response=input('机械蟹应对'),armed=input('持枪小怪应对')
+   const state=async()=>page.evaluate(()=>fetch('/api/state',{method:'POST',
+     headers:{'Content-Type':'application/json','X-Studio':'1'},body:'{}'}).then(r=>r.json()))
+   await page.goto(origin+'/#encounters')
+   await response.waitFor()
+   assert.deepEqual(await page.locator('#encCard p b').allTextContents(),['特点','应对'])
+   assert(!(await page.locator('body').innerText()).includes('弱点'))
+   assert.equal(await page.locator('[data-copy$=".response"]').count(),0)
+   assert.equal(await trait.inputValue(),'举钳再冲刺')
+   assert.equal(await response.inputValue(),'扑空时反击')
+   const fields=(await state()).fields.filter(f=>/^book\.enemy\.\d+\.tip$/.test(f.key))
+   assert.equal(fields.length,12)
+   for(const f of fields){
+     const [a,b]=(existing.copy[f.key]??f.value).split('\n')
+     assert.equal(await input(f.entity+'特点').inputValue(),a)
+     assert.equal(await input(f.entity+'应对').inputValue(),b)
+   }
+   assert((await armed.inputValue()).trim())
+   await response.fill('扑空后打背部')
+   await click('undo')
+   assert.equal(await response.inputValue(),'扑空时反击')
+   await click('redo')
+   assert.equal(await response.inputValue(),'扑空后打背部')
+   assert((await page.locator('#encCard').innerText()).includes('扑空后打背部'))
+   await trait.fill('靠近后快速冲撞')
+   await armed.fill('换弹时反击')
+   await page.locator('#saved').click()
+   await page.waitForFunction(()=>document.getElementById('saved').textContent.includes('草稿已保存'))
+   const data=await state()
+   assert.deepEqual(data.live,existing)
+   assert.deepEqual(data.draft.copy,{...existing.copy,'book.enemy.0.tip':'靠近后快速冲撞\n扑空后打背部','book.armed.weakness':'换弹时反击'})
+   const game=project(data.draft).use('./enemy-file')
+   assert.deepEqual(game.entries[0].tip,['靠近后快速冲撞','扑空后打背部'])
+   await page.reload()
+   assert.equal(await response.inputValue(),'扑空后打背部')
+   assert.equal(await trait.inputValue(),'靠近后快速冲撞')
+   assert.equal(await armed.inputValue(),'换弹时反击')
+   await click('tab:地图')
+   await page.locator('#shelf [data-asset]').first().waitFor()
+   await click('tab:初遇')
+   assert.equal(await response.inputValue(),'扑空后打背部')
+   assert.equal(await armed.inputValue(),'换弹时反击')
+   await page.goto(origin+'/#pickups')
+   const openCharger=()=>page.locator('.encNav').filter({hasText:'潮压蓄能枪'}).click()
+   await openCharger()
+   const line=page.locator('[data-copy="pickup.5.line1"]')
+   const template='停火{蓄满}秒，下一发打出{满蓄伤害}点。'
+   const {tokens}=data.fields.find(f=>f.key==='pickup.5.line1')
+   await line.fill(template)
+   const expected='停火'+tokens['{蓄满}']+'秒，下一发打出'+tokens['{满蓄伤害}']+'点。'
+   assert.equal(await page.locator('#encWeapon p').first().textContent(),expected)
+   await page.locator('#saved').click()
+   await page.waitForFunction(()=>document.getElementById('saved').textContent.includes('草稿已保存'))
+   assert.deepEqual((await state()).draft.copy,{...data.draft.copy,'pickup.5.line1':template})
+   await page.reload()
+   await openCharger()
+   assert.equal(await line.inputValue(),template)
+   assert.equal(await page.locator('#encWeapon p').first().textContent(),expected)
+   assert.equal(fs.readFileSync(file,'utf8'),source)
+   assert.deepEqual(errors,[])
+   console.log('PASS 12 种敌人与持枪提示、潮压蓄能枪拾取文案和动态参数、旧文案、撤销重做、草稿保存、刷新、地图切换、游戏配置隔离')
+ }finally{
+   await browser?.close()
+   if(server){
+     server.closeAllConnections()
+     await new Promise(resolve=>server.close(resolve))
+   }
+   const actual=fs.realpathSync(root)
+   assert.equal(actual,root)
+   assert.equal(path.dirname(actual),temp)
+   assert(path.basename(actual).startsWith('encounters-check-'))
+   fs.rmSync(actual,{recursive:true,maxRetries:3,retryDelay:80})
+ }
+}
+check().catch(e=>{console.error(e);process.exitCode=1})

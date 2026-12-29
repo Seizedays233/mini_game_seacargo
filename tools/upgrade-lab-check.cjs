@@ -5,7 +5,11 @@ const {chromium}=require('playwright')
 const origin='http://127.0.0.1:8766/',lab=origin+'?upgrades=1',gallery=origin+'?gallery=1'
 const empty=Array(require('../minigame/workshop').parts.length).fill(0)
 const {albums}=require('../minigame/collection')
+const items=albums.flat(),itemIds=items.map((_,i)=>i),rareIds=itemIds.filter(i=>items[i].rarity==='稀有')
+const enemyIds=[0,1,2,4,3,5,6,7,8,9,10,11]
 const {bossLevels}=require('../minigame/archive')
+const {thresholds}=require('../minigame/enemy-file')
+const {chapterOf}=require('../minigame/chapters')
 async function main(){
  const html=fs.readFileSync(require('./preview-paths.cjs').desktop,'utf8')
    .replace('if(desktop&&env.wx)return','window.labView={s,draw,lobby,buttons:()=>buttons};if(desktop&&env.wx)return')
@@ -40,9 +44,25 @@ async function main(){
      await p.mouse.click(...xy)
      await settle()
    }
+   // 按画面上从左到右、从上到下的热区核对条目。点击用的是全局编号，不是当前页下标。
+   const visible=prefix=>p.evaluate(prefix=>labView.buttons()
+     .filter(b=>b.id.startsWith(prefix)&&/^\d+$/.test(b.id.slice(prefix.length)))
+     .sort((a,b)=>a.y-b.y||a.x-b.x).map(b=>+b.id.slice(prefix.length)),prefix)
+   async function shelf(prefix,ids){
+     assert.deepEqual(await visible(prefix),ids)
+     assert.deepEqual(await visible('cabSort'),[0,1,2])
+     assert.match((await state()).labels,/32\s*\/\s*32/)
+     assert(!await p.evaluate(()=>labView.buttons().some(b=>/^(cabChapter|cabLevel|album\d)/.test(b.id))))
+   }
    async function signIn(){
      await click('consent');await click('signIn')
      await p.waitForFunction(()=>labView.lobby.page()==='home',null,{timeout:5000})
+   }
+   async function chooseChapter(i){
+     await click('chapterSwitch')
+     assert.deepEqual(await visible('chapter-'),[0,1,2])
+     assert.deepEqual(await visible('route-'),[],'章节弹框不能点穿到列表')
+     await click('chapter-'+i)
    }
    const state=()=>p.evaluate(()=>{
      const {s,draw}=labView,shop=requireLocal('./workshop'),plan=shop.read(s)
@@ -79,7 +99,7 @@ async function main(){
      const s=await state()
      assert(s.desktop&&s.demo&&s.user&&!s.preview,'改装测试应使用本机模拟账号和普通大厅')
      assert.equal(s.open,albums.length-1);assert.deepEqual(s.found,albums.map(list=>list.length))
-     assert.deepEqual(s.enemies,Array(10).fill(true))
+     assert.deepEqual(s.enemies,thresholds.map(()=>true))
      assert.deepEqual(s.guns,Array(7).fill(true))
      assert.deepEqual(s.bosses,bossLevels.map(()=>true));assert.deepEqual(s.hidden,[true,true])
      assert.deepEqual(s.plugins,[true,true,true]);assert.deepEqual(s.levels,levels)
@@ -102,10 +122,7 @@ async function main(){
    assert.equal(await p.evaluate(()=>labView.s.account.get('consent')),null,'测试档不能代玩家勾选隐私协议')
    await checkLab(empty,100000)
    await click('cabinet')
-   assert.match((await state()).labels,/9\s*\/\s*9/)
-   await click('cabChapter')
-   assert.match((await state()).labels,/13\s*\/\s*13/)
-   assert.equal(await p.evaluate(()=>labView.buttons().filter(b=>b.id.startsWith('cabItem')).length),13)
+   await shelf('cabItem',itemIds.slice(0,12))
    await snap('藏品柜')
    await click('cabItem2')
    assert.match((await state()).labels,/黄铜邮戳.*普通.*已入柜.*今年，他备了两盒。.*分享给好友/)
@@ -115,26 +132,42 @@ async function main(){
    await click('cabBack');await click('cabBack')
 
    await click('library');await click('tab3')
-   // 收集品页从存档当前关打开，逐页翻到四件藏品齐全的珊瑚窄峡。
-   let stage=await p.evaluate(()=>labView.s.level)
-   while(stage!==2){
-     stage+=Math.sign(2-stage)
-     await click('album'+stage)
-   }
-   assert.match((await state()).labels,/珊瑚窄峡.*4\s*\/\s*4.*潮汐手记.*已入柜.*十七种笔迹/)
+   await shelf('relicSlot',itemIds.slice(0,12))
    await snap('图鉴')
    await click('relicSlot3')
+   assert.match((await state()).labels,/珊瑚窄峡.*潮汐手记.*已入柜.*十七种笔迹/)
+   await click('cabBack')
+   await click('relicSlot6')
    assert.match((await state()).labels,/未送达的信.*稀有.*已入柜.*二十七个/)
    await snap('未送达的信')
+   await click('cabBack');await click('cabMore')
+   await shelf('relicSlot',itemIds.slice(12,24))
+   await click('relicSlot12');await click('cabNext')
+   assert.match((await state()).labels,/雪里的鱼群.*已入柜/)
+   await click('cabBack');await click('cabSort2')
+   assert.equal(rareIds.length,7)
+   const rarePage=rareIds.concat(itemIds.filter(i=>!rareIds.includes(i))).slice(0,12)
+   await shelf('relicSlot',rarePage)
+   await click('relicSlot6');await click('cabNext')
+   assert.match((await state()).labels,/缺齿小梳.*稀有.*已入柜/)
+   await click('cabBack');await click('closebook')
+   await click('cabinet');await shelf('cabItem',rarePage)
+   await click('cabMore')
+   const nextPage=await visible('cabItem')
+   await click('cabBack');await click('library');await click('tab3')
+   await shelf('relicSlot',nextPage)
+   await click('cabLess');await shelf('relicSlot',rarePage)
    await click('closebook')
 
    await click('times')
    assert.match((await state()).labels,/普通最佳.*挑战最佳/)
    await snap('航程记录')
    await click('recordMarks')
-   assert.match((await state()).labels,/最快击破.*卷师傅.*万响/)
-   await click('chapterSwitch')
+   assert.match((await state()).labels,/最快击破.*甲有余.*盖婶/)
+   await chooseChapter(0)
    assert.match((await state()).labels,/最快击破.*蟹不让.*深渊灯母/)
+   await chooseChapter(1)
+   assert.match((await state()).labels,/最快击破.*卷师傅.*万响/)
    await snap('邮戳与首领')
    await click('harborBack')
 
@@ -171,7 +204,12 @@ async function main(){
      const {s}=labView
      return [s.level,s.challenge,!!s.previewBoss,s.gear.damage,s.gear.armor,s.gear.mods]
    })
-   await click('chooseRoutes');await click('chapterSwitch');await click('standard');await click('route-4')
+   await click('chooseRoutes')
+   assert((await visible('route-')).includes(17))
+   await click('chapterSwitch');await click('chapterCancel')
+   assert((await visible('route-')).includes(17))
+   await chooseChapter(0);await click('standard')
+   await p.keyboard.press('ArrowDown');await settle();await click('route-4')
    assert.deepEqual(await loadout(),[4,true,false,1,1,[]])
    for(const [entry,i] of [['stage',2],['boss',3],['boss',5]]){
      await p.locator('[data-'+entry+'="'+i+'"]').click()
@@ -181,6 +219,8 @@ async function main(){
    await p.locator('.desk .foot a').click()
    await p.waitForURL(origin,{timeout:5000})
    assert.equal(await page(),'login','普通入口不能沿用测试账号的登录授权')
+   // 用已出发但尚未送达的本机档核对普通大厅，保留首次登录的隐私确认。
+   await p.evaluate(()=>labView.s.account.put('demo',JSON.stringify({started:1})))
    await signIn()
    const normal=await state()
    assert.equal(normal.open,0);assert.equal(normal.total,0)
@@ -197,13 +237,37 @@ async function main(){
    assert.equal(await page(),'home')
    assert(!await p.evaluate(()=>labView.s.account.get('consent')))
    await checkLab(empty,100000)
+   // 仅在当前临时图鉴档写入样例时间。其余已解锁条目模拟没有时间记录的旧档。
+   await p.evaluate(()=>{
+     const s=labView.s
+     s.enemyUnlockedAt=Array(s.enemyCounts.length).fill(0)
+     s.enemyUnlockedAt[10]=1700000001000;s.enemyUnlockedAt[6]=1700000002000
+     s.relicUnlockedAt=requireLocal('./collection').albums.map(list=>list.map(()=>0))
+     s.relicUnlockedAt[2][1]=1700000001000;s.relicUnlockedAt[17][1]=1700000002000
+   })
    await click('library')
-   for(let i=5;i<10;i++){
-     await click('enemyOpen'+i)
-     await click('enemyPage1')
-     assert.match((await state()).labels,/常规生命.*应对/)
-     await click('enemyList')
+   assert.deepEqual(await visible('enemySort'),[0,1,2])
+   assert(!await p.evaluate(()=>labView.buttons().some(b=>b.id.startsWith('enemyChapter'))))
+   for(let n=0;n<enemyIds.length;n+=4){
+     if(n)await click('enemyMore')
+     const row=enemyIds.slice(n,n+4)
+     assert.deepEqual(await visible('enemyOpen'),row)
+     for(const i of row){
+       await click('enemyOpen'+i)
+       await click('enemyPage1')
+       assert.match((await state()).labels,/常规生命.*特点.*应对/)
+       await click('enemyList')
+       assert.deepEqual(await visible('enemyOpen'),row)
+     }
    }
+   await click('enemyLess');await click('enemyOpen3');await click('enemyPrev')
+   assert.match((await state()).labels,/连珠乌贼/)
+   await click('enemyList');assert.deepEqual(await visible('enemyOpen'),enemyIds.slice(0,4))
+   await click('enemySort1');assert.deepEqual((await visible('enemyOpen')).slice(0,2),[6,10])
+   await click('enemySort1');assert.deepEqual((await visible('enemyOpen')).slice(0,2),[10,6])
+   await click('enemySort2');assert.deepEqual(await visible('enemyOpen'),[4,7,9,10])
+   await click('enemyMore');assert.equal((await visible('enemyOpen'))[0],11)
+   await click('enemySort0');assert.deepEqual(await visible('enemyOpen'),enemyIds.slice(0,4))
    await click('tab4')
    const dot=()=>p.evaluate(()=>{
      const ctx=document.querySelector('main canvas').getContext('2d'),arc=ctx.arc
@@ -216,8 +280,8 @@ async function main(){
      try{labView.draw()}finally{ctx.arc=arc}
      return marked
    })
-   for(const i of [7,9,2,4]){
-     if(i===2)await click('bossChapter0')
+   for(const i of bossLevels){
+     await click('bossChapter'+chapterOf(i))
      const list=(await state()).labels
      assert.match(list,/查看档案/);assert.doesNotMatch(list,/作战笔记|小传 · 档案/)
      await click('bossOpen'+i)
@@ -228,7 +292,7 @@ async function main(){
      assert(await dot(),'特殊道具未读提示 '+i)
      await snap('小传-'+i)
      if(i===9){
-       assert.match(card,/银鱼夜校.*刚才后面那两个问题是谁问的/)
+       assert.match(card,/银鱼夜校.*刚才那两个问题是谁问的/)
        for(let n=0;n<4;n++)await p.keyboard.press('ArrowDown')
        await settle()
        assert.match((await state()).labels,/横着排的.*老师，这段您讲慢点儿，我记一下/)
@@ -251,18 +315,28 @@ async function main(){
    const guns=(await state()).labels
    assert.match(guns,/碎浪霰弹枪.*潮压蓄能枪.*回潮环刃/);assert.doesNotMatch(guns,/未解锁/)
    await click('tab3')
-   assert.match((await state()).labels,/2-[1-5].*已入柜/)
+   await shelf('relicSlot',itemIds.slice(0,12))
+   await click('cabSort1')
+   assert.deepEqual((await visible('relicSlot')).slice(0,2),[31,4])
+   await click('relicSlot31')
+   assert.match((await state()).labels,/带门牌的壶盖.*已入柜/)
+   await click('cabBack');await click('cabSort1')
+   assert.deepEqual((await visible('relicSlot')).slice(0,2),[4,31])
+   await click('cabSort0')
    await click('tab2')
    assert.match((await state()).labels,/氧气瓶.*氧气气泡.*小兵气泡.*爆炸桶/)
    await click('closebook')
    await click('cabinet')
-   assert.match((await state()).labels,/9\s*\/\s*9/)
-   const start=albums.slice(0,5).flat().length,items=albums.slice(5).flat()
-   for(const [i,item] of items.entries()){
-     await click('cabItem'+(start+i))
-     const {labels}=await state()
-     assert(labels.includes(item.name)&&labels.includes('已入柜')&&labels.includes('分享给好友'),labels)
-     await click('cabBack')
+   for(let i=0;i<items.length;i+=12){
+     if(i)await click('cabMore')
+     const ids=itemIds.slice(i,i+12)
+     await shelf('cabItem',ids)
+     for(const j of ids){
+       await click('cabItem'+j)
+       const {labels}=await state()
+       assert(labels.includes(items[j].name)&&labels.includes('已入柜')&&labels.includes('分享给好友'),labels)
+       await click('cabBack')
+     }
    }
    await click('cabBack')
    await click('garage');await click('part-13');await click('up')
@@ -275,7 +349,7 @@ async function main(){
    await click('library');await click('tab4');await click('bossOpen7')
    assert(!await dot(),'同一试玩页刷新后不再提示')
    assert.deepEqual(await savedEntries(),beforeGallery,'临时图鉴档不应改写任何持久存档')
-   console.log('PASS 临时图鉴档默认第二章，五种敌人、四位首领档案和已读状态、九件藏品和新武器可用，刷新后津贴恢复 10 万')
+   console.log('PASS 临时图鉴档 12 种敌人和 32 件藏品跨章翻页、排序及返回位置，六位首领档案和已读状态、新武器及津贴重置')
    await p.goto(lab);await reloadLab()
    assert(await p.evaluate(data=>data.every(([k,v])=>localStorage.getItem(k)===v),original),'测试档改写了普通入口存档')
    assert.deepEqual(errors,[])

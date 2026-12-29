@@ -66,7 +66,7 @@ function check(s,row,{base,pos},speed){
      }
    }
  }
- if([2,4,7,9].includes(level)){
+ if([2,4,7,9,13,17].includes(level)){
    const entry=sea.at(sea.length-535)
    if(!boss||!free(entry,s)||Math.abs(entry.x-boss.cx)>.01||Math.abs(entry.y-boss.cy+170*boss.dir)>.01)error('首领入场点错位或受阻')
    if(level!==4&&!s.items.some(o=>o.gateSupply&&!o.gone))error('缺少闸前氧气瓶')
@@ -149,8 +149,8 @@ function check(s,row,{base,pos},speed){
  else if(peak>=24)warn('半径 180 像素内有 '+peak+' 个敌人，鱼群过密'+marker(s,crowded))
 }
 function audit(project,level,firstSeed,count){
- if(![level,firstSeed,count].every(Number.isInteger)||level<0||level>9||firstSeed<100000||firstSeed>999999||count<1||count>100)
-   throw Object.assign(Error('请选择 1-1 至 2-5、六位数种子及 1 至 100 张地图'),{status:400})
+ if(![level,firstSeed,count].every(Number.isInteger)||level<0||level>=project.stages.length||firstSeed<100000||firstSeed>999999||count<1||count>100)
+   throw Object.assign(Error('请选择有效关卡、六位数种子及 1 至 100 张地图'),{status:400})
  const channels=project.use('./channels'),speed=project.use('./impact').swimSpeed(level)
  const summary={level,firstSeed,count,passed:0,errors:0,warnings:0,rows:[]}
  for(let i=0;i<count;i++){

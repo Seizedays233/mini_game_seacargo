@@ -1,13 +1,14 @@
 'use strict'
 const oxygen=require('./oxygen')
-const {enemies:foes,weapons}=require('./studio-stats')
+const {enemies:foes}=require('./studio-stats')
 const createSprites=require('./sprites')
-const thresholds=[5,3,5,5,2,5,3,3,3,2]
+const {enemyThresholds:thresholds}=require('./archive')
+const catalogOrder=require('./catalog-order')
 
 // 顺序对应 voyage.units。初遇只显示战斗情报，不提前解锁图鉴小传。
 const entries=[
  {
-   tip:['靠近后直线冲撞',foes[0].cool===1.22?'扑空后停顿约 1 秒':'扑空后停顿'+foes[0].cool+'秒'],
+   tip:['靠近就直线冲撞','闪到一旁再反击'],
    subtitle:'旧港 · 偷袭高手',style:'近战 · 机械钳',traits:['手劲大','容易得意'],
    story:[
      '机械蟹每次偷袭，都坏在那一声咔哒上。',
@@ -20,7 +21,7 @@ const entries=[
    facts:[['随身物品','一小瓶润滑油'],['拿手绝活','踮着八只脚走路'],['最近在找','一双消音手套']],
    colors:['#199795','#06536a'],scale:1.32
  },{
-   tip:['甲壳厚，游得慢',weapons[2].damage>=foes[1].hp?'穿甲枪一发击破':'避开冲撞再连射'],
+   tip:['很耐打，但追得慢','拉开距离，边退边打'],
    subtitle:'分拣桥下 · 轻装上阵',style:'重甲 · 缓慢',traits:['慢性子','讲礼貌'],
    story:[
      '每次赛跑垫底，重甲蟹都怪盔甲太沉。',
@@ -33,7 +34,7 @@ const entries=[
    facts:[['盔甲内衬','一层厚厚的软海绵'],['每月租金','三粒沙，包水费'],['房客唯一的要求','翻身前打声招呼']],
    colors:['#498fa2','#113b60'],scale:1.2
  },{
-   tip:['远距离发射毒刺','毒刺只走直线'],
+   tip:['从远处射出毒刺','往侧面游，别直退'],
    subtitle:'珊瑚窄峡 · 颁奖那天',style:'远程 · 毒刺',traits:['眼神好','爱整齐'],
    story:[
      '珊瑚窄峡办了场飞镖比赛。',
@@ -46,7 +47,7 @@ const entries=[
    facts:[['得意之作','钉住过一片浪花'],['最看不惯','翘起的海报角'],['颁奖新规','裁判须穿短袖出席']],
    colors:['#4771a1','#242e62'],scale:1.67
  },{
-   tip:['突然加速扑来','冲刺时不能转弯'],
+   tip:['冲得快，停得短','保持横移，别停下'],
    subtitle:'沉船船坞 · 顺路捎封回信',style:'高速 · 突袭',traits:['急性子','刹不住'],
    story:[
      '闪电鳐送信有个习惯。',
@@ -59,7 +60,7 @@ const entries=[
    facts:[['最快纪录','一秒经过三户人家'],['最怕的地址','出门左拐第一家'],['常驻地点','收件人家往前两条街']],
    colors:['#317b9a','#073758'],scale:1.3
  },{
-   tip:['瞄准你连射六发','掩体能打断连射'],
+   tip:['瞄着你连射六发','躲到掩体后它就停火'],
    subtitle:'珊瑚窄峡 · 六封家书',style:'远程 · 六连发',traits:['恋家','有信必回'],
    story:[
      '连珠乌贼第一次离家，寄了六封家书。',
@@ -72,7 +73,7 @@ const entries=[
    facts:[['随身物品','六支灌满墨的笔'],['最大的心愿','妈妈搬到隔壁'],['第四轮邮量','一千二百九十六封']],
    colors:['#288da1','#10315c'],scale:1.62
  },{
-   tip:['翻白后两翼合围','迎着空隙前游'],
+   tip:['成群包抄，轮流扑击','从鱼群空隙游出去'],
    subtitle:'海雪里 · 集体照',style:'结队 · 包夹',traits:['合群','爱抢镜'],
    story:[
      '给雪鳞鱼拍集体照最难的是点数。',
@@ -85,7 +86,7 @@ const entries=[
    facts:[['最爱的位置','镜头正中间'],['拿手绝活','同时翻个身'],['重拍次数','从涨潮拍到落潮']],
    colors:['#547eaf','#134974'],scale:1.55
  },{
-   tip:['合壳挨打会后退','躲过散弹打内珠'],
+   tip:['打外壳会延迟开壳','等它吐完散弹再打'],
    subtitle:'热泉旁 · 一杯热茶',style:'合壳 · 散射',traits:['好客','急着续杯'],
    story:[
      '每次热泉冒泡，滤壳蚌都请大家喝茶。',
@@ -98,7 +99,7 @@ const entries=[
    facts:[['家当','岩缝里的整套茶具'],['拿手好茶','玄武岩焙海带'],['今日歇业原因','找不到桌子了']],
    colors:['#985c67','#402c57'],scale:1.29
  },{
-   tip:['三结亮起就拉紧','从背后打尾结'],
+   tip:['绳索绷紧时会伤人','拉绳时从背后打断'],
    subtitle:'绞索深井 · 打个结',style:'拉索 · 横断',traits:['手巧','健忘'],
    story:[
      '剪线蠕虫怕忘事，',
@@ -111,7 +112,7 @@ const entries=[
    facts:[['工作地点','两枚铆钉之间'],['最拿手的结','闭着眼打的活结'],['睡前习惯','解开最后一个结']],
    colors:['#388685','#12334c'],scale:1.38
  },{
-   tip:[foes[8].armor===1?'转身慢，冲撞快':'正面镜甲减伤','绕背或用回刃'],
+   tip:[foes[8].armor===1?'冲得快，转身慢':'正面有甲，转身慢','绕到侧面或背后打'],
    subtitle:'倒影盐湖 · 领舞',style:'镜甲 · 冲锋',traits:['慢半拍','爱漂亮'],
    story:[
      '镜甲鱼报名参加了双人舞。',
@@ -124,7 +125,7 @@ const entries=[
    facts:[['保养秘诀','每天用软藻擦三遍'],['镜面朝向','总对着看客'],['第二份奖品','留在了湖边']],
    colors:['#7766b0','#293054'],scale:1.17
  },{
-   tip:['沿来向放出回声','开火后向旁游'],
+   tip:['沿来弹方向反击','开火后立刻横移'],
    subtitle:'万籁井底 · 请留言',style:'记录 · 回波',traits:['好耳朵','只记一句'],
    story:[
      '听音站请拟声海绵帮忙接电话。',
@@ -136,22 +137,41 @@ const entries=[
    ],
    facts:[['值班地点','听音站一号分机'],['记忆容量','刚好一句话'],['最常听见的回答','听见啦！']],
    colors:['#5867a8','#222855'],scale:1.39
+ },{
+   tip:['急刹后连甩三箱货','躲到侧面，等三箱过完'],
+   subtitle:'白瓷货站 · 送货上门',style:'重载 · 滑箱',traits:['热心','刹不住'],
+   story:[
+     '货站里别的搬运工，',
+     '一趟只能给一家送货。',
+     '重载车鲎一趟能送三家。',
+     '前提是这三家住在同一条街上，',
+     '而且都开着门。'
+   ],
+   facts:[['随车工具','两块磨得溜圆的刹车皮'],['最喜欢的路','笔直的下坡路'],['不接的单','玻璃、瓷器和门牌']],
+   colors:['#2483a8','#103855'],scale:1.01
+ },{
+   tip:['抛完炭球会向前喷汽','趁它散热，从侧面打'],
+   subtitle:'沸泉窑场 · 趁热喝',style:'投炭 · 卸压',traits:['怕烫','爱操心'],
+   story:[
+     '背炉石斑能同时烧开三壶水，',
+     '还记得每一壶是给谁的。',
+     '就是端出去以前，',
+     '总忍不住替人家吹凉。'
+   ],
+   facts:[['拿手好戏','三壶水同时开'],['最怕听到','趁热喝'],['回头客','隔壁的凉茶铺']],
+   colors:['#7b5c90','#362550'],scale:.97
  }
 ]
-require('./studio-copy').enemies(entries,require('./voyage').units)
+const armedTip={prefix:'携带',response:'避开枪口，趁停火反击'}
+require('./studio-copy').enemies(entries,require('./voyage').units,armedTip)
 const ink='#103446',rust='#a43e29',mint='#70f5dc',gold='#ffcd71'
 function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,layer}){
  const count=i=>s.enemyCounts?.[i]||0
  const unlocked=i=>Number.isInteger(i)&&i>=0&&i<entries.length&&count(i)>=thresholds[i]
- function step(i,dir){
-   const n=entries.length
-   for(let k=1;k<=n;k++){
-     const next=(i+dir*k+n)%n
-     if(unlocked(next))return next
-   }
-   return -1
- }
- const model=i=>({x:0,y:0,type:i,hp:1,max:1,angle:i>=5?-.19:i===4?Math.PI/2:-Math.PI/2})
+ const catalog=catalogOrder(foes,4,'enemy',i=>unlocked(i)?s.enemyUnlockedAt?.[i]||0:-1)
+ const step=(i,dir)=>catalog.step(i,dir,unlocked)
+ const progress=()=>'已解锁  '+entries.filter((_,i)=>unlocked(i)).length+' / '+entries.length
+ const model=i=>({x:0,y:0,type:i,hp:1,max:1,angle:i===10?Math.PI/2:i>=5?-.19:i===4?Math.PI/2:-Math.PI/2})
  function portrait(i,x,y,scale){
    c.save();c.translate(x,y);c.scale(scale,scale)
    art.enemy(model(i),s.clock)
@@ -204,7 +224,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
      s.account.save('enemyTips',seen)
    }
    const entry=entries[type],arrive=Math.min(1,(age+.016)/.23),fade=Math.min(1,(duration-age)/.4)
-   const [trait,weakness]=gun==null?entry.tip:['携带'+s.weapons[gun],'趁射击间隙反击']
+   const [trait,response]=gun==null?entry.tip:[armedTip.prefix+s.weapons[gun],armedTip.response]
    c.save()
    c.translate(12-174*(1-arrive)**3,top+83)
    c.globalAlpha=arrive*fade
@@ -217,8 +237,8 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    line(11,43,151,43,'rgba(155,219,229,.24)')
    label('特点',11,55,12,mint,true,'left')
    fitted(trait,43,55,13.5,110,'#f1fbff',false,'left')
-   label('弱点',11,75,12,gold,true,'left')
-   fitted(weakness,43,75,13.5,110,'#ffdf9b',true,'left')
+   label('应对',11,75,12,gold,true,'left')
+   fitted(response,43,75,13.5,110,'#ffdf9b',true,'left')
    c.restore()
  }
  // 首次遇到锁定行时合绘所有剪影，着色只在离屏画布上操作。
@@ -278,36 +298,38 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
  }
  function lockedRow(i,a,v){
    const need=thresholds[i],got=count(i)
-   box(38,a,314,62,13,'#0c3043','#244c60')
+   box(32,a,326,65,13,'#0c3043','#244c60')
    ring(65,v,21,gradient(v-17,34,'#648798','#385d72'),'#7597a3')
    silhouette(i,65,v)
-   label('档案 '+String(i+1).padStart(2,'0'),94,v-10,13,'#c1d6df',true,'left')
-   label('累计击败同类',153,v-10,12,'#93b6c7',false,'left')
-   label(got+' / '+need,308,v-10,13,got?mint:'#b0c9d4',true,'right')
-   const gap=4,w=(214-gap*(need-1))/need
+   label('累计击败同类',94,v-10,13,'#b5d0df',true,'left')
+   label(got+' / '+need,337,v-10,13,got?mint:'#b0c9d4',true,'right')
+   const gap=4,w=(243-gap*(need-1))/need
    for(let j=0;j<need;j++)box(94+(w+gap)*j,v+9,w,5,2.5,j<got?mint:'#33596d')
-   ring(331,v-4,5,null,'#83a6b7',2.4)
-   box(323,v-4,16,13,3,'#9dbac7')
-   ring(331,v+1,2,'#14394b');line(331,v+1,331,v+5,'#14394b',2)
  }
  function fitted(text,x,y,size,width,color,bold,align='left'){
    const pixels=measure?measure(text,size):text.length*size
    label(text,x,y,Math.min(size,size*width/pixels),color,bold,align)
  }
- function list(y,chapter=0){
-   entries.forEach((e,i)=>{
-     if(Math.floor(i/5)!==chapter)return
-     const a=y+144+66*(i%5),v=a+31
+ function list(y){
+   catalog.current().forEach((i,row)=>{
+     const e=entries[i],a=y+152+70*row,v=a+32
      if(!unlocked(i))return lockedRow(i,a,v)
-     box(38,a,314,62,13,'#103b50','#285668')
-     ring(65,v,21,'#072b40','#3c7582')
-     portrait(i,65,v,e.scale*.58)
-     label(s.units[i][0],94,v-11,14.5,mint,true,'left')
-     label(e.style,160,v-11,12,'#c3e4eb',true,'left')
-     label('O₂ +'+oxygen.base[i]+'%',319,v-11,12,'#a4ffec',true,'right')
-     fitted(s.units[i][3],94,v+12,12.5,228,'#f3fdff',false)
+     const rare=foes[i].rarity==='稀有'
+     box(32,a,326,65,13,rare?'#113e59':'#103b50',rare?'#5499b9':'#285668')
+     ring(63,v,23,'#072b40',rare?'#82e5ff':'#3c7582')
+     portrait(i,63,v,e.scale*.61)
+     label(s.units[i][0],94,v-17,14.5,mint,true,'left')
+     const date=catalog.date(s.enemyUnlockedAt?.[i])
+     fitted(date||e.style,159,v-17,12,85,'#c3e4eb',true)
+     box(248,v-26,34,18,6,rare?'#185e85':'#0a2e42')
+     label(foes[i].rarity,265,v-17,11.5,rare?'#99eaff':'#a5c7d5',true)
+     label('O₂ +'+oxygen.base[i]+'%',335,v-17,12,'#a4ffec',true,'right')
+     label('特点',94,v+1,11.5,mint,true,'left')
+     fitted(e.tip[0],126,v+1,12.5,193,'#f3fdff',false)
+     label('应对',94,v+18,11.5,gold,true,'left')
+     fitted(e.tip[1],126,v+18,12.5,193,'#ffe5ad',true)
      line(333,v-5,338,v,gold,2);line(338,v,333,v+5,gold,2)
-     register('enemyOpen'+i,38,a,314,62)
+     register('enemyOpen'+i,32,a,326,65)
    })
  }
  function identity(y,i,e){
@@ -321,7 +343,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    }
    portrait(i,x,v+1.7*Math.sin(s.clock*2.5),e.scale)
    label(s.units[i][0],144,y+22,20,gold,true,'left')
-   label(String(i+1).padStart(2,'0')+' / '+entries.length,335,y+22,12,'#9bced6',true,'right')
+   label(String(catalog.position(i)).padStart(2,'0')+' / '+entries.length,335,y+22,12,'#9bced6',true,'right')
    label(e.subtitle,144,y+46,13,'#e3f7fc',true,'left')
    let u=144
    e.traits.forEach((text,j)=>{
@@ -332,8 +354,8 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    })
  }
  function sheet(y,i,e,page){
-   box(38,y+3,314,206,12,'#957450')
-   box(38,y,314,206,12,gradient(y,206,'#fff6de','#ffe8bc'),'#fff5de')
+   box(38,y+3,314,216,12,'#957450')
+   box(38,y,314,216,12,gradient(y,216,'#fff6de','#ffe8bc'),'#fff5de')
    for(let j=0;j<26;j++){
      const x=53+j*11.2
      line(x,y+8,x+4,y+6,j%2?'#4e919c':'#cc654a',2.3)
@@ -352,10 +374,13 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
        fitted(value,336,v,14,188,j===4?rust:ink,true,'right')
      })
    }
-   for(let x=53;x<335;x+=9)line(x,y+168,x+4,y+168,'#caac80',1.3)
-   box(52,y+177,38,21,5,null,'#357673',1.2)
-   label('应对',71,y+188,12,'#195e60',true)
-   fitted(s.units[i][3],98,y+188,12.5,239,ink,true)
+   for(let x=53;x<335;x+=9)line(x,y+162,x+4,y+162,'#caac80',1.3)
+   e.tip.forEach((text,j)=>{
+     const v=y+176+j*23,color=j?rust:'#195e60'
+     box(52,v-9,38,18,5,null,color,1.2)
+     label(j?'应对':'特点',71,v,12,color,true)
+     fitted(text,99,v,13.5,237,ink,!!j)
+   })
  }
  function detail(y,i,page,button){
    if(!unlocked(i))return
@@ -376,6 +401,6 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    button('enemyList',481,'敌人列表',false,136,118,46)
    button('enemyNext',481,'下一只',false,261,91,46)
  }
- return {list,detail,unlocked,step,beginFrame,observe,firstSight}
+ return {list,detail,unlocked,step,catalog,progress,beginFrame,observe,firstSight}
 }
 module.exports={createEnemyFile,entries,thresholds}

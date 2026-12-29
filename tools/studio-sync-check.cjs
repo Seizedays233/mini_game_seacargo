@@ -7,6 +7,7 @@ const {once}=require('node:events')
 const {history}=require('./studio/history.cjs')
 const {start}=require('./studio/server.cjs')
 const {base,project}=require('./studio/project.cjs')
+const {stageCount,labels,chapterOf}=require('../minigame/chapters')
 const preview=require('./preview-paths.cjs')
 
 async function run(){
@@ -17,7 +18,7 @@ async function run(){
    fs.readFileSync=(f,...args)=>f===manifest?JSON.stringify(ids.filter(id=>id!=='range-saves')):readFile(f,...args)
    assert.throws(()=>project(),/未注册游戏模块 \.\/range-saves/)
  }finally{fs.readFileSync=readFile}
- assert.equal(project().stages.length,10)
+ assert.equal(project().stages.length,stageCount)
  const temp=fs.realpathSync(os.tmpdir())
  const root=fs.mkdtempSync(path.join(temp,'seacargo-studio-test-'))
  assert.equal(path.dirname(fs.realpathSync(root)),temp)
@@ -42,9 +43,27 @@ async function run(){
    assert.equal(origin.versions.length,1)
    assert.deepEqual(origin.draft,{})
    assert.deepEqual(origin.live,{})
-   server=start(0,root)
-   await once(server,'listening')
-   const url='http://127.0.0.1:'+server.address().port
+   // 只在本测试进程模拟旧后台，项目文件与真实服务器保持原样。
+   const projectFile=require.resolve('./studio/project.cjs'),cached=require(projectFile)
+   const stat=fs.statSync
+   let url,old
+   try{
+     cached.project=(...args)=>{
+       const p=project(...args)
+       for(const stage of p.stages)delete stage.chapterLabel
+       return p
+     }
+     fs.statSync=(f,...args)=>{
+       const info=stat(f,...args)
+       if(f===projectFile)info.mtimeMs-=1000
+       return info
+     }
+     server=start(0,root)
+     await once(server,'listening')
+     url='http://127.0.0.1:'+server.address().port
+     old=await api('state')
+     assert.equal(old.stages[0].chapterLabel,undefined)
+   }finally{cached.project=project;fs.statSync=stat}
    async function api(op,data={},status=200){
      const r=await fetch(url+'/api/'+op,{method:'POST',headers:{origin:url,'content-type':'application/json','x-studio':'1'},body:JSON.stringify(data)})
      const json=await r.json()
@@ -52,7 +71,11 @@ async function run(){
      return json
    }
    const opened=await api('state')
-   assert.equal(opened.stages.length,10)
+   assert.equal(opened.revision,old.revision)
+   assert.deepEqual(opened.versions,old.versions)
+   assert.equal(opened.stages.length,stageCount)
+   for(const stage of opened.stages)assert.equal(stage.chapterLabel,labels[chapterOf(stage.level)])
+   console.log('PASS 运行中更新创作台模块后刷新章节，草稿及历史不变')
    assert.equal(opened.revision,origin.revision)
    const saved=await api('save',{revision:origin.revision,data:draft})
    assert.notEqual(saved.revision,origin.revision)

@@ -32,6 +32,11 @@ function read(f,value){
 function validate(copy){
  if(!copy||typeof copy!=='object'||Array.isArray(copy))throw Error('文案配置必须是对象')
  for(const key of Object.keys(copy)){
+   // 旧快照中的独立图鉴提示只做格式校验，展示内容一律取两行 tip。
+   if(/^book\.enemy\.\d+\.response$/.test(key)&&known.has(key.replace(/response$/,'tip'))){
+     read({entity:'敌人图鉴',label:'旧应对提示',lineMax:29,max:29,minLines:1,maxLines:1},copy[key])
+     continue
+   }
    if(!known.has(key))throw Error('未识别的文案编号 '+key)
    read(known.get(key),copy[key])
  }
@@ -51,7 +56,7 @@ function editor(group,entity,icon,typeId,prefix,level,extra={}){
    return has(overrides,key)?read(f,overrides[key]):source
  }
 }
-const bossNames={2:'蟹不让',4:'深渊灯母',7:'卷师傅',9:'万响'}
+const bossNames={2:'蟹不让',4:'深渊灯母',7:'卷师傅',9:'万响',13:'甲有余',17:'盖婶'}
 const bossEditor=(group,level)=>editor(group,bossNames[level],'boss',level,(group==='台词'?'talk':'book')+'.boss.'+level,level)
 const fixedTitles={enter:'登场',phase2:'转入二阶段',phase3:'转入三阶段',defeat:'落败',laser:'释放激光',miss:'激光落空'}
 const situations={
@@ -85,7 +90,7 @@ function combat(level,lines,banter){
 }
 function scenes(routes,home){
  routes.forEach((r,level)=>{
-   const stage=(Math.floor(level/5)+1)+'-'+(level%5+1)
+   const stage=r.chapter.id+'-'+r.number
    const edit=editor('台词',stage+' '+r.name,'scene',level,'talk.route.'+level,level)
    r.call=edit('call','阿波 · 呼叫',r.call,18,{maxLines:3,section:'出发电台',speaker:'阿波'})
    r.reply=edit('reply','投递员 · 回复',r.reply,18,{maxLines:3,section:'出发电台',speaker:'投递员'})
@@ -125,7 +130,7 @@ function profile(edit,file,boss){
  }else{
    file.subtitle=edit('subtitle','副标题',file.subtitle,14,{section:'名片'})
    file.style=edit('style','攻击方式',file.style,10,{section:'名片'})
-   file.tip=edit('tip','初遇卡片',file.tip,10,{section:'名片',minLines:2,hint:'第一行写特点，第二行写弱点。'})
+   file.tip=edit('tip','特点与应对',file.tip,10,{section:'名片',minLines:2,hint:'初遇卡和图鉴共用。第一行写特点，第二行写应对。'})
  }
  const tags=boss?'tags':'traits',count=file[tags].length
  file[tags]=edit('tags','性格标签',file[tags],boss?3:5,{section:'名片',minLines:count,hint:'每行一个标签。'})
@@ -149,13 +154,16 @@ function bosses(files,letter,queen){
    repair[key]=edit('repair.'+key,label,repair[key],max,{section})
  }
 }
-function enemies(entries,units){
+function enemies(entries,units,armed){
  entries.forEach((file,i)=>{
-   const level=[0,1,2,3,2,5,6,7,8,9][i]
+   const level=require('./studio-stats').enemies[i].level
    const edit=editor('图鉴',units[i][0],'enemy',i,'book.enemy.'+i,level)
    profile(edit,file,false)
-   units[i][3]=edit('response','应对提示',units[i][3],29,{section:'名片'})
  })
+ const shared=editor('初遇','持枪小怪','enemy',0,'book.armed',0)
+ armed.prefix=shared('prefix','特点前缀',armed.prefix,4,{hint:'后面自动接上武器名。'})
+ // 保留已有草稿的存储键。
+ armed.response=shared('weakness','应对',armed.response,10)
 }
 function relics(albums){
  albums.forEach((items,level)=>items.forEach(a=>{
@@ -165,4 +173,41 @@ function relics(albums){
    if(a.dropHint)a.dropHint=edit('hint','获取提示',a.dropHint,21,{section:'藏品故事'})
  }))
 }
-module.exports={fields,validate,editor,combat,cinema,scenes,bosses,enemies,relics}
+// 首次拾取独立于图鉴。按枪型登记，在加载本次试玩的参数后才展开数值。
+function weaponPickups(weapons){
+ const rows=[null,
+   ['高速连射','右摇杆推到底，按住连续射击。','每秒 {射速} 发，短点射能省下更多子弹。','移动鼠标瞄准，按住左键连续射击。'],
+   ['穿透重甲','轻推右摇杆瞄准，推到外圈持续连射。','一发能打穿重甲，也能贯穿一排敌人。','轻点左键打一发，按住连射。'],
+   ['范围震晕','推满右摇杆连射，爆心伤害 {伤害} 点。','越靠边伤害越低，震晕时间也越短。','按住左键连射，爆心伤害 {伤害} 点。'],
+   ['近身散射','每发射出{弹数}颗弹丸，距离越远越分散。','靠近目标再开火，{弹数}颗全中可打出 {全中} 点。'],
+   ['停火蓄力','握枪停火 {蓄满} 秒，单发伤害升至 {满蓄伤害} 点。','持续开火每发 {伤害} 点，切走保留蓄力。'],
+   ['折返切割','飞出造成 {伤害} 点伤害，碰墙或到达射程折返。','横移引导回程，能再打出 {回程} 点伤害。']
+ ]
+ const guns=rows.map((row,id)=>{
+   if(!row)return null
+   const w=weapons[id],tokens={'{伤害}':w.damage,'{射速}':w.rate}
+   if(id===4){tokens['{弹数}']=w.pellets===9?'九':w.pellets;tokens['{全中}']=w.damage*w.pellets}
+   if(id===5){tokens['{蓄满}']=w.chargeTime;tokens['{满蓄伤害}']=w.damage+w.bonus}
+   if(id===6)tokens['{回程}']=w.back
+   const edit=editor('初遇',w.name,'weapon',id,'pickup.'+id,[0,0,1,1,5,5,5][id],{section:'首次拾取'})
+   const hint='自动取值 '+Object.keys(tokens).join('、')+'。'
+   function line(key,label,source){
+     const text=edit(key,label,source,30,{tokens,hint}).replace(/\{[^{}]+\}/g,k=>has(tokens,k)?tokens[k]:k)
+     if(/[{}]/.test(text))throw Error('「'+w.name+' · '+label+'」请检查数值占位符。'+hint)
+     return text
+   }
+   const trait=edit('trait','特点',row[0],7)
+   const line1=line('line1',row[3]?'第一行 · 触控':'第一行',row[1])
+   const desktop=row[3]?line('desktop','第一行 · 键鼠',row[3]):line1
+   return {trait,line1,desktop,line2:line('line2','第二行',row[2])}
+ })
+ const common=editor('初遇','武器通用','weapon',0,'pickup.common',0,{section:'武器通用'})
+ return {guns,title:common('title','顶部标题','首次拾取',18),
+   reload:common('reload','弹匣提示 · 可换弹','打空自动换弹',8),
+   fixed:common('fixed','弹匣提示 · 固定关卡','不可换弹',8),
+   confirm:common('confirm','确认按钮','知道了',10),
+   touch:common('touch','底部提示 · 触控','再捡同款只加备弹，点「换弹」可提前装填',25),
+   desktop:common('desktop','底部提示 · 键鼠','再捡同款只加备弹，按 R 可提前装填',25),
+   classic:common('classic','底部提示 · 固定关卡','可随时在暂停菜单的「图鉴」里查看',25)}
+}
+module.exports={fields,validate,editor,combat,cinema,scenes,bosses,enemies,relics,weaponPickups}

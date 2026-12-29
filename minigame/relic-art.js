@@ -1,9 +1,31 @@
 'use strict'
+// 剪影和分享卡各有独立的画布，画笔必须跟随目标画布，不能复用主场景的闭包。
+function pens(c){
+ function finish(fill,stroke,width){
+   if(fill){c.fillStyle=fill;c.fill()}
+   if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
+ }
+ function ring(x,y,r,fill,stroke,width=1){
+   c.beginPath();c.arc(x,y,r,0,Math.PI*2);finish(fill,stroke,width)
+ }
+ function line(x,y,a,b,color,width=1){
+   c.beginPath();c.moveTo(x,y);c.lineTo(a,b);finish(null,color,width)
+ }
+ function box(x,y,b,d,r,fill,stroke,width=1){
+   r=Math.max(0,Math.min(r,b/2,d/2))
+   c.beginPath();c.moveTo(x+r,y);c.lineTo(x+b-r,y);c.quadraticCurveTo(x+b,y,x+b,y+r)
+   c.lineTo(x+b,y+d-r);c.quadraticCurveTo(x+b,y+d,x+b-r,y+d)
+   c.lineTo(x+r,y+d);c.quadraticCurveTo(x,y+d,x,y+d-r);c.lineTo(x,y+r)
+   c.quadraticCurveTo(x,y,x+r,y);c.closePath();finish(fill,stroke,width)
+ }
+ return {ring,line,box}
+}
 // 每件藏品以包围盒中心为原点。场景、图鉴和分享卡由同一套轮廓缩放，细描线只在大图出现。
-module.exports=function createRelicArt(c,{box,ring,line}){
+module.exports=function createRelicArt(c,{box,ring,line}=pens(c)){
  const ink='#062037',blue='#1265a4',cream='#fff2c5',white='#fffef0',rim='#a84b22'
  const gold='#ffba16',sun='#ffe554',burnt='#ef6811',aqua='#4ce7dd',teal='#067284'
  const rose='#fb4136',red='#a91d30',tau=2*Math.PI
+ const palette={ink,blue,cream,white,gold,sun,burnt,aqua,teal,rose,red}
  // 2 个坐标为直线，4 个为圆滑转角，6 个为三次曲线。
  function shape(points,fill,stroke=null,width=4){
    c.beginPath();c.moveTo(...points[0])
@@ -462,8 +484,14 @@ module.exports=function createRelicArt(c,{box,ring,line}){
    spark(-32,-26,8,sun)
  }
  const icons={stamp,letter:f=>envelope(false,f),crabMail:f=>envelope(true,f),seal,book,coral,pearl,compass,key,bell,star,lens,gear,reelComb,starScale,echoRecord}
+ const teaPens={ring,line,box,shape,curve,oval,spark,arc,bolt,wave,gem,palette}
  return function drawRelic(x,y,type,z=1){
    c.save();c.translate(x,y);c.scale(z*.34,z*.34)
-   c.lineCap=c.lineJoin='round';icons[type]?.(z>=1.28);c.restore()
+   c.lineCap=c.lineJoin='round'
+   if(type==='claimTicket'||type==='teapotLid')require('./tea-art').relic(c,type,92)
+   else if(/^tea[0-7]$/.test(type))require('./tea-relics')(c,+type.slice(3),teaPens,z>=1.28)
+   else icons[type]?.(z>=1.28)
+   c.restore()
  }
 }
+module.exports.pens=pens

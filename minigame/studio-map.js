@@ -2,6 +2,8 @@
 // 只存与原始关卡不同的字段。编辑器和游戏共用同一份坐标、枪位与校验逻辑。
 // 所有外部坐标均相对出生点，正方向与画布一致。矩形用中心点，游戏碰撞仍用左上角。
 const config=require('./studio-data')
+const {chapterOf,localIndex,stageCount}=require('./chapters')
+const {enemies}=require('./studio-stats')
 const rules=require('./map-rules')
 const {guardGun}=require('./arsenal')
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key)
@@ -10,15 +12,15 @@ const active=v=>v&&Object.keys(v).length>0
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const values=['enemy','gun','tank','barrel','wall','net','pump','relic','vents','currents','cables']
 const addable=values.slice(0,5)
-const fail=(level,msg)=>{throw new Error(Math.floor(level/5)+1+'-'+(level%5+1)+'　'+msg)}
-const hasBoss=level=>[2,4,7,9].includes(level)
+const fail=(level,msg)=>{throw new Error((chapterOf(level)+1)+'-'+(localIndex(level)+1)+'　'+msg)}
+const hasBoss=level=>[2,4,7,9,13,17].includes(level)
 const layoutCache=new WeakMap()
 
 function validate(maps){
  if(maps===undefined)return
  if(!dict(maps)&&!Array.isArray(maps))throw Error('地图设置必须按关卡编号保存')
  for(const [key,m] of Object.entries(maps)){
-   if(!/^[0-9]$/.test(key))throw Error('没有这个关卡编号')
+   if(!/^(?:0|[1-9]\d*)$/.test(key)||+key>=stageCount)throw Error('没有这个关卡编号')
    if(m==null&&Array.isArray(maps))continue
    const level=+key
    const check=(ok,reason)=>{if(!ok)fail(level,reason)}
@@ -42,7 +44,7 @@ function validate(maps){
        if(own(p,'r'))check(Number.isFinite(p.r)&&p.r>=42&&p.r<=240,'水道半宽应在 42 至 240 之间')
        if(own(p,'trigger'))check(typeof p.trigger==='string'&&/^(e\d+|new-[a-zA-Z0-9_-]{1,80})$/.test(p.trigger),'掉落条件中的敌人编号无效')
        if(own(p,'kind'))check(values.includes(p.kind),'物件类型无效')
-       if(own(p,'type'))check(Number.isInteger(p.type)&&p.type>=0&&p.type<10,'敌人种类无效')
+       if(own(p,'type'))check(Number.isInteger(p.type)&&p.type>=0&&p.type<enemies.length,'敌人种类无效')
        if(own(p,'gun'))check(Number.isInteger(p.gun)&&p.gun>=-1&&p.gun<=3,'武器槽位无效')
        for(const k of ['w','h'])if(own(p,k))check(Number.isFinite(p[k])&&p[k]>=12&&p[k]<=350,'墙的尺寸应在 12 至 350 之间')
      }
@@ -201,10 +203,11 @@ function apply(s,channels,units){
        item={id:serial++,training:false,group:-1,state:'patrol',phase:0,wait:0,freeze:0,flash:0}
      }
      if(slot!=null)item.gun=slot===-1?null:guardGun(s,slot)
+     if(type>=10&&item.gun!=null)fail(s.level,'大型敌人使用专属攻击，不能装备武器')
      if(type===6&&item.gun!=null)fail(s.level,'滤壳蚌必须开壳吐弹，不能装备武器')
      if(type===5&&edit.schoolSize)item.schoolSize=edit.schoolSize
      const [,hp,r]=units[type]
-     Object.assign(item,{x,y,ox:x,oy:y,r,type,hp,max:hp,elite:type===1,
+     Object.assign(item,{x,y,ox:x,oy:y,r,type,hp,max:hp,elite:type===1||type>=10,
        angle:axis?axis.angle+Math.PI:Math.PI/2,inCut:axis?.kind==='cut'})
    }else if(block){
      if(!o){group=s.walls;item={k:'cargo',placedWall:true}}

@@ -4,15 +4,27 @@ const {bosses:tuning}=require('./studio-stats')
 const crab=require('./crab')
 const queen=require('./queen')
 const deep=require('./deep-battle')
+const tea=require('./tea-battle')
+const {bosses:teaBosses}=require('./tea-bosses')
+const stats=i=>tuning[i]||teaBosses[i]
 const {spawnBossDrop}=require('./collection')
 // 关底场地与最后一段主路共用世界坐标。转阶段、登场和退场都按游戏帧计时。
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const tau=Math.PI*2
+// 第一章以招式名区分同个动作在不同阶段的声音。飞行物发射和命中分开，暂停期间不调度声音。
+const reefSounds={
+ 钳击:'reefPincer',碎礁散射:'reefChip',双钳重击:'reefTwins',刺环:'reefSpine',
+ 三重刺环:'reefCrown',连环追击:'reefChase',交错碎礁:'reefCross',双钳震海:'reefQuake',
+ 扇形弹幕:'reefFan',落雷:'reefBolt',星环:'reefHalo',触须横扫:'reefWhip',
+ 雷幕:'reefCurtain',交错弹幕:'reefWeave',连环落雷:'reefChain',双重星环:'reefOrbit',
+ 螺旋弹幕:'reefSpiral',雷狱:'reefPrison',追猎:'reefHunt',暴雨:'reefRain'
+}
 // 普通航程的首领沿用创作台的基础值，强化系数按关卡固定，不随玩家抽到的牌变动。
 // 档案演示、固定关和标准挑战仍使用原数值，挑战榜校验也读取同一份基础值。
 const voyageBoost={
  2:{life:1.6,attack:1.16,span:5},4:{life:2.1,attack:1.2,span:6},
- 7:{life:1.4,attack:1.16,span:9},9:{life:1.5,attack:1.2,span:11}
+ 7:{life:1.4,attack:1.16,span:9},9:{life:1.5,attack:1.2,span:11},
+ 13:{life:1.6,attack:1.14},17:{life:1.7,attack:1.16}
 }
 // 台词使用战斗时钟，每场共用一份不重复的台词池。转段立即让位给固定对白。
 function fixedEnd(b,spans){
@@ -57,16 +69,17 @@ function chatStep(b,s){
 }
 function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBoss,random}){
  function setup(){
-   const spec=deep.bosses[s.level],big=s.level===4||s.level===9
+   const special=teaBosses[s.level],spec=special||deep.bosses[s.level],big=s.level===4||s.level===9||s.level===17
    if(!spec&&!big&&s.level!==2){s.boss=null;return}
    const boost=s.rogue&&!s.challenge?voyageBoost[s.level]:null
-   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=Math.round(tuning[s.level].hp*(boost?.life||1))
+   const dir=big||spec?1:-1,cx=s.goal.x,cy=s.goal.y-dir*365,max=Math.round(stats(s.level).hp*(boost?.life||1))
    s.boss={big,dir,cx,cy,halfX:180,halfY:200,x:cx,y:cy+dir*96,r:spec?spec.r:big?68:39,
      name:spec?spec.name:big?queen.name:crab.fullName,phase:1,hp:max,max,active:false,state:'waiting',
      progress:0,time:0,clock:0,flash:0,strike:0,bolts:[],hazards:[],clawTargets:[],laneTargets:[],serial:0,spawn:1.45,recent:[],
      gate:0,doorTime:0,prep:0,flight:0,after:0,move:'',follow:false}
    if(boost){s.boss.attackScale=boost.attack;s.boss.guardSpan=boost.span}
-   if(spec){s.boss.deep=s.level;deep.reset(s.boss)}
+   if(special){s.boss.tea=s.level;tea.reset(s.boss)}
+   else if(spec){s.boss.deep=s.level;deep.reset(s.boss)}
    if((!big||spec)&&!s.items.some(a=>a.gateSupply))s.items.push({kind:'tank',gateSupply:true,group:-1,x:cx,y:cy-dir*247})
  }
  // 只有击败动画锁住操作。进门和转阶段期间仍可移动、开火并造成伤害。
@@ -76,6 +89,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  }
  function cut(b,state,span){
    if(b.deep)deep.reset(b)
+   if(b.tea)tea.reset(b)
    b.state=state;b.progress=0;b.span=span;b.strike=b.flight=b.after=0;b.volley=null;b.skill='';b.prep=0;b.move='';b.follow=false
    b.bolts.length=b.hazards.length=b.clawTargets.length=b.laneTargets.length=0;s.darts=[]
    if(state!=='shift'){
@@ -121,7 +135,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function hit(n,shot,zone){
    const b=s.boss
    if(!b||!b.active||!canFight()||n<=0)return 0
-   const limits=b.big?(b.deep?[1,.65,.30,0]:[1,.6,.2,0]):[1,.4,0]
+   const limits=b.tea?tea.cuts[b.tea]:b.big?(b.deep?[1,.65,.30,0]:[1,.6,.2,0]):[1,.4,0]
    const floor=Math.round(b.max*limits[b.phase])
    // 每段起手的数秒内，按本段半管血的速度恢复全额伤害额度，最多积攒 1.2 秒。
    // 极端回弹、贴身齐射超出的部分仍扣血。破灯、撞晕等弱点加成在减伤后单独结算。
@@ -132,6 +146,12 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      if(n>room)n=Math.max(1,Math.round(room+(n-room)*.12))
    }
    if(b.deep)n=deep.hit(b,n,sound,shot,zone)
+   if(b.tea){
+     // 普通航程的四片护甲全碎后奖励集中输出。每次转段都恢复护甲和原来的伤害上限。
+     n=tea.hit(b,n,shot)
+     if(tea.exposed(s))n*=2
+     if(!n)return 0
+   }
    // 过渡时仍能走位、开火。海沟首领的招式时长较长，转段时多留一部分生命值。
    if(s.rogue&&b.state==='shift'){
      const start=Math.round(b.max*limits[b.phase-1])
@@ -152,7 +172,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      let x=b.x+side*57
      if(Math.hypot(x-s.p.x,y-s.p.y)<68)x=clamp(b.x-side*65,b.cx-133,b.cx+133)
      // 海沟的首领藏品在退场后随原航道的物件一起出现。
-     if(!b.deep){
+     if(!b.deep&&!b.tea){
        if(b.big){
          if(!s.queenDrop)b.lampDrop={x,y}
        }else if(!s.crabMail)b.mailDrop={x,y}
@@ -167,6 +187,10 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      else b.rageAt=b.time
      b.phase++;b.recent.length=0
      cut(b,'shift',b.big?1.48:1.1)
+     // 两侧护甲脱落时漏出小气泡。玩家可在换招空隙主动游过去，整场不追增援也能周旋。
+     if(b.tea){
+       for(const side of [-1,1])s.items.push({kind:'bubble',x:b.cx+side*96,y:b.cy-46,age:0,amount:8})
+     }
      // 首场首领战给一次主动回氧的机会。左右各一颗，横向避招时能顺路捡到。
      if(s.rogue&&s.level===2&&!s.challenge){
        for(const side of [-1,1])s.items.push({kind:'bubble',x:b.cx+side*112,y:b.cy+77,age:0,amount:12})
@@ -184,12 +208,12 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    // 不要把掉落物直接塞进角色的拾取范围，也别放进门柱或井外。
    const x=clamp(clamp(b.x,s.p.x-104,s.p.x+104),b.cx-115,b.cx+115)
    const y=clamp(clamp(b.y,s.p.y-92,s.p.y+92),b.cy-110,b.cy+110)
-   const item=b.deep&&spawnBossDrop(s,{x:Math.hypot(s.p.x-x,s.p.y-y)<72?s.p.x+(s.p.x>=b.cx?-86:86):x,y})
+   const item=(b.deep||b.tea)&&spawnBossDrop(s,{x:Math.hypot(s.p.x-x,s.p.y-y)<72?s.p.x+(s.p.x>=b.cx?-86:86):x,y})
    notice(item?'掉落「'+item.name+'」，游近拾取':b.lampDrop?'灯母掉了一盏小夜灯，游近拾取':b.mailDrop?'蟹不让掉了一封信，游近拾取':'闸门已开，向'+(b.dir>0?'下':'上')+'游往'+s.goal.name,2.8)
    music();sound('oxygen')
  }
  function spawn(b){
-   if(s.enemies.length>=(b.deep?1:b.big?3:2))return
+   if(s.enemies.length>=(b.deep||b.tea?1:b.big?3:2))return
    // 远离潜水员的一侧亮起舱灯，再放出守卫；同屏数量和掉落均有上限。
    const side=b.side,bx=b.cx+side*154,by=b.cy-b.dir*54
    const type=b.deep?5:b.big&&b.phase>1&&b.serial%3===2?3:0
@@ -255,7 +279,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.hazards=b.clawTargets;b.clawTargets=[]
    b.follow=b.phase===2&&b.move==='claw'&&!second
    b.after=0;b.flight=1;b.strike=1
-   sound('barrage')
+   sound(reefSounds[b.skill])
  }
  function attackCrab(b){
    const rage=b.phase===2
@@ -285,7 +309,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
        h.fromX=h.x
        h.fromY=b.cy+(h.y>=b.cy?-1:1)*(b.halfY-16)
      }
-     sound('barrage')
+     sound(reefSounds[b.skill])
      return
    }
    // 弹数、波数、每波间隔、转角、扇面间距；环形弹按整圆等分。
@@ -297,7 +321,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.volley={n,count,gap,spin,spread,ring:!spread,i:0,angle:Math.atan2(p.y-b.y,p.x-b.x)}
    burst(b)
  }
- function strike(b,n,source=b){return hurt(Math.max(1,Math.round(n*tuning[s.level].damage[b.phase]*(b.attackScale||1))),source)}
+ function strike(b,n,source=b){return hurt(Math.max(1,Math.round(n*stats(s.level).damage[b.phase]*(b.attackScale||1))),source)}
  function damage(b){return b.big?[0,8,11,14][b.phase]:b.phase===2?10:7}
  function bolt(b,a,speed){
    const vx=Math.cos(a),vy=Math.sin(a)
@@ -312,7 +336,8 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    }else{
      for(let j=0;j<v.n;j++)bolt(b,a+(j-(v.n-1)/2)*v.spread+i*v.spin,speed)
    }
-   if(!b.big||i===0||v.gap>=.35)sound('barrage')
+   // 最快的螺旋弹幕每 210 毫秒发射，短声均在下一波前收尾。
+   sound(reefSounds[b.skill])
    if(v.i===v.count)b.volley=null
    else v.wait=v.gap
  }
@@ -334,7 +359,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    }
    // 冲刺或受击保护可能免伤，只有离开全部光带才算激光落空。
    if(!inBeam&&b.big&&b.hazards[0]?.kind==='lane')beamLine(b,'miss')
-   b.after=.32;sound(b.big?'barrage':'clawHit')
+   b.after=.32;sound(reefSounds[b.skill]+'Hit')
    // 第一钳的余波和第二钳的预警同时显示，不额外延长连击间隔。
    if(b.follow)lockClaws(b,true)
  }
@@ -368,6 +393,11 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
      if(shifting&&!b.deep)separate(b,false)
      const previous=b.progress
      b.progress=Math.min(1,b.progress+dt/b.span)
+     if(shifting&&b.tea===17){
+       // 只在掀盖和花瓣散开的那一帧发声，暂停、重绘不会叠音。
+       const at=b.phase===2?.32:.46
+       if(previous<at&&b.progress>=at)sound(b.phase===2?'teaLid':'teaRage')
+     }
      if(b.state==='dying'){
        // 跟随退场时钟跨过快门帧，只响一次。挑战模式保留对白音效，不计底片。
        if(b.deep===9){
@@ -396,9 +426,10 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    if(b.spawn>1&&b.spawn-dt<=1)b.side=s.p.x>b.cx?-1:1
    if((b.spawn-=dt)<=0){
      spawn(b)
-     b.spawn=tuning[s.level].spawn[b.phase]
+     b.spawn=stats(s.level).spawn[b.phase]
    }
    if(b.deep){deep.step(b,s,dt,{hurt,sound,random});return true}
+   if(b.tea){tea.step(b,s,dt,{strike,sound,random});separate(b,true);return true}
    if(b.prep>0){
      b.prep-=dt
      if(b.prep<1e-8){b.prep=0;if(b.big)attackQueen(b);else attackCrab(b)}
@@ -427,7 +458,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
  function separate(b,contactDamage){
    const p=s.p,d=dist(p,b),radius=b.r+p.r
    if(d<radius){
-     if(contactDamage)strike(b,b.big?8+b.phase*3:damage(b)+2)
+     if(contactDamage)strike(b,b.tea?6+b.phase*2:b.big?8+b.phase*3:damage(b)+2)
      const a=Math.atan2(p.y-b.y,p.x-b.x)
      p.x=clamp(b.x+Math.cos(a)*radius,b.cx-b.halfX+p.r,b.cx+b.halfX-p.r)
      p.y=clamp(b.y+Math.sin(a)*radius,b.cy-b.halfY+p.r,b.cy+b.halfY-p.r)

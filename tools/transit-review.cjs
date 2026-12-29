@@ -22,7 +22,7 @@ const scenes=diveSeconds.map((seconds,i)=>{
   c.drawImage(canvas,0,733,width,42,0,775,width,42)
   return {level,home:{name:state.home.name},route:{depth:state.route.depth},frames:Math.round(seconds*60),base:canvas.toDataURL('image/jpeg',.91)}
 })
-const modules=['transit-water','diving-glass','diving-lift'].map(key=>
+const modules=['transit-water','achi-ring','diving-glass','diving-lift'].map(key=>
   "factory['./"+key+"']=function(module,require){\n"+source(key+'.js')+'\n}').join('\n')
 const out=path.join(dir,'第二章过场回看.html')
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

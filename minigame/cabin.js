@@ -1,9 +1,33 @@
 'use strict'
 // 同一站换向后保留颜色、编号和设施。局部 -y 为本段航道，+y 为另一侧的水闸。
 const createDeepDock=require('./deep-dock')
-const colors=['#9bdae9','#75f7ce','#ffc182','#ffda53','#9fc6ff','#fff0ad',...createDeepDock.colors]
-module.exports=function createCabin(c){
+const kiln=require('./kiln-art')
+const colors=['#9bdae9','#75f7ce','#ffc182','#ffda53','#9fc6ff','#fff0ad',...createDeepDock.colors,...kiln.colors]
+module.exports=function createCabin(c,makeCanvas){
  const dock=createDeepDock(c)
+ // 港区与库区的墙板、补氧台和货架只在进出舱时变色。动态门板和茶街摇灯保留实时绘制。
+ let still,station=-1,lit,canCache=!!makeCanvas&&!!c.drawImage
+ function cargoDock(id,start,t,inside){
+   if(canCache){
+     try{
+       if(!still)still=makeCanvas(544,496)
+       if(!still||still===c.canvas)throw Error('需要独立画布')
+       if(still.width!==544)still.width=544
+       if(still.height!==496)still.height=496
+       if(station!==id||lit!==inside){
+         const ctx=still.getContext('2d')
+         ctx.setTransform(2,0,0,2,272,232)
+         ctx.clearRect(-136,-116,272,248)
+         kiln.cabin(ctx,id,start,t,inside,true)
+         station=id;lit=inside
+       }
+       c.drawImage(still,-136,-116,272,248)
+       if(id>=6)kiln.cabinLights(c,t)
+       return
+     }catch(_){still=null;canCache=false}
+   }
+   kiln.cabin(c,id,start,t,inside)
+ }
  const ink='#041c31',steel='#6391a2',aqua='#82ffe0',cream='#ffe49e'
  function rect(x,y,w,h,k){c.fillStyle=k;c.fillRect(x,y,w,h)}
  function panel(x,y,w,h,r,k,s,l=1.5){
@@ -215,7 +239,9 @@ module.exports=function createCabin(c){
    c.save();c.translate(x,y);c.rotate(angle+Math.PI/2)
    if(id>=6){
      const q=Math.max(0,Math.min(1,open))
-     dock.cabin(id-6,start,t,inside,q);hatch(q,t,angle)
+     if(id>=12)cargoDock(id-12,start,t,inside)
+     else dock.cabin(id-6,start,t,inside,q)
+     hatch(q,t,angle)
      c.restore();return
    }
    if(id===3){berth(start,t);c.restore();return}

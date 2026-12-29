@@ -127,8 +127,8 @@ function pilot(s,n,c,attempt){
      return s.mode==='play'
    }}
 }
-function fit(s,p){
- assert.equal(shop.select(s,5,false,p.slots.slice(1)),'')
+function fit(s,p,level=5){
+ assert.equal(shop.select(s,level,false,p.slots.slice(1)),'')
  if(p.cycle===4)return
  for(let i=0;i<2;i++)for(const k of p.rank.slice(0,2))assert.equal(shop.change(s,'up',shop.groups[0].slots[k]),'')
  for(const m of [0,2])if(shop.unlocked(s,m))assert.equal(shop.change(s,'mod',m),'')
@@ -191,5 +191,6 @@ async function batch(){
  assert.equal(rows.filter(r=>r.outcome==='win').length,10*count,'有未完成航程，检查输出中的失败记录')
  assert.equal(new Set(rows.filter(r=>r.stage==='2-1').map(r=>r.slots.join())).size,Math.min(20,+count))
 }
-if(workerData)parentPort.on('message',n=>{if(n===null)parentPort.close();else parentPort.postMessage(run(n))})
+if(require.main!==module)module.exports={profile,pilot,fit}
+else if(workerData)parentPort.on('message',n=>{if(n===null)parentPort.close();else parentPort.postMessage(run(n))})
 else batch().catch(e=>{console.error(e);process.exit(1)})

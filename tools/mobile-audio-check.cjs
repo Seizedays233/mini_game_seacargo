@@ -54,6 +54,8 @@ async function check(){
    }
    const audible=()=>p.waitForFunction(()=>audio?.state==='running'&&navigator.audioSession.type==='playback')
    const released=()=>p.waitForFunction(()=>navigator.audioSession.type==='auto'&&!musicNode&&!activeSounds.size)
+   // 测试目标是登录后主页音轨和系统音频中断，用已出发账号进入。
+   await p.evaluate(()=>deviceWrite('harbor-account-demo',JSON.stringify({started:1})))
    await tap('consent')
    const attempts=await p.evaluate(()=>window.attempts)
    assert(attempts.includes('touchend'),'首次触摸没有在抬手时解锁音频，尝试事件为 '+attempts.join(', '))

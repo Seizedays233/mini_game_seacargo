@@ -1,10 +1,13 @@
 'use strict'
 const {photo}=require('./photo-art')
 const createRelicArt=require('./relic-art')
-const {dropHint,bossDrops}=require('./collection')
+const {albums,dropHint,bossDrops}=require('./collection')
+const {stagePay}=require('./workshop')
+const shade='#041827',tile=128,cols=6
+const icons=[...new Set(albums.flat().map(a=>a.icon).filter(icon=>!icon.startsWith('photo')))]
 // 场景、入手提示和图鉴共用同一套藏品小图。未发现的物件只显示剪影占位。
 module.exports=function createCollectionView(c,s,ui){
- const {box,ring,line,label,register,gradient,measure}=ui
+ const {box,ring,line,label,gradient,measure}=ui
  const dark='#092335',gold='#ffd16a',cream='#fff2cc',mint='#67f1d2',white='#f3ffff',pale='#b5d9e1'
  const tau=Math.PI*2
  const drawRelic=createRelicArt(c,ui)
@@ -42,13 +45,50 @@ module.exports=function createCollectionView(c,s,ui){
    const pending=!owned&&s.level===level&&!!(s.cacheMask&item.bit)
    return {owned,pending,known:owned||pending,locked:level>s.unlocked}
  }
- function smallLock(x,y,color){
-   ring(x,y-3,4.4,null,color,2)
-   box(x-7,y-2,14,10,3,color)
-   line(x,y+1,x,y+4,dark,1.8)
+ // 第一次出现未收集物件时生成整张剪影图集。合成只在离屏画布执行。
+ let shadows
+ function buildShadows(){
+   if(!ui.layer||!c.drawImage)return null
+   try{
+     const w=cols*tile,h=Math.ceil(icons.length/cols)*tile
+     const canvas=ui.layer(w,h)
+     if(!canvas||canvas===c.canvas)return null
+     canvas.width=w;canvas.height=h
+     const ctx=canvas.getContext('2d')
+     if(!ctx||ctx===c)return null
+     const draw=createRelicArt(ctx)
+     icons.forEach((icon,i)=>draw((i%cols+.5)*tile,(Math.floor(i/cols)+.5)*tile,icon,tile/46))
+     ctx.globalCompositeOperation='source-in'
+     if(ctx.globalCompositeOperation!=='source-in')return null
+     ctx.fillStyle=shade;ctx.fillRect(0,0,w,h)
+     return canvas
+   }catch(_){return null}
+ }
+ function silhouette(x,y,item,size){
+   const icon=item.icon
+   // 只画相纸边缘，不读取或绘制未解锁的底片。
+   if(icon.startsWith('photo')){
+     const w=size*(icon==='photo5'?.55:.63),h=size*(icon==='photo5'?.61:.56)
+     c.save();c.translate(x,y);c.rotate(-.15)
+     box(-w/2,-h/2,w,h,1,shade)
+     c.restore();return
+   }
+   if(shadows===undefined)shadows=buildShadows()
+   const i=icons.indexOf(icon)
+   if(shadows&&i>=0){
+     try{
+       c.drawImage(shadows,i%cols*tile,Math.floor(i/cols)*tile,tile,tile,x-size/2,y-size/2,size,size)
+       return
+     }catch(_){shadows=null}
+   }
+   // 部分微信设备没有离屏合成能力，只用纯色轮廓，不能把彩色原图画到主画布。
+   const r=size*.32
+   if(['compass','lens','pearl','gear','echoRecord','tea5','teapotLid'].includes(icon))ring(x,y,r,shade)
+   else if(['letter','crabMail','book','tea3','tea4','tea6'].includes(icon))box(x-r,y-r*.74,r*2,r*1.48,r*.15,shade)
+   else box(x-r*.75,y-r,r*1.5,r*2,r*.4,shade)
  }
  function cell(level,item,x,y,size,on=false){
-   const {known,locked,pending}=status(level,item)
+   const {known,pending}=status(level,item)
    const rare=known&&item.rarity==='稀有'
    const k=on?gold:rare?'#74defe':pending?mint:known?'#488094':'#26485d'
    const bg=on?'#385257':rare?'#144e6b':known?'#104259':'#092537'
@@ -59,8 +99,10 @@ module.exports=function createCollectionView(c,s,ui){
      ring(x,y+1,r-4,rare?'#22779c':'rgba(6,25,41,.34)')
      badge(x,y,item.icon,size/43)
      if(pending)ring(x+r-5,y-r+5,3.4,mint,dark,1.2)
-   }else if(locked)smallLock(x,y,'#557e95')
-   else label('?',x,y+1,21,on?gold:'#83a8b6',true)
+   }else{
+     ring(x,y,r-3,'#3b5e72')
+     silhouette(x,y,item,size)
+   }
  }
  function porthole(x,y,r,item,known){
    c.save();c.translate(x,y);c.scale(r/48,r/48)
@@ -73,7 +115,7 @@ module.exports=function createCollectionView(c,s,ui){
    }
    c.beginPath();c.arc(0,0,35,3.68,4.72);c.strokeStyle='#98dae1';c.lineWidth=2.2;c.stroke()
    if(known)badge(0,Math.sin(s.clock*2)*1.5,item.icon,1.82)
-   else label('?',0,1,33,'#84beca',true)
+   else silhouette(0,0,item,78)
    c.restore()
  }
  function stamp(x,y,text){
@@ -128,26 +170,6 @@ module.exports=function createCollectionView(c,s,ui){
    label(clue,195,cy+(big?-12:15),14,ink,true)
    if(!locked)label(a.key==='last-portrait'?'完成委托后自动入柜。':a.key==='crab-mail'||a.key===bossDrops[i]?.key?'拾取后立即入柜，无需送达。':'拾取后送达终点，藏品就会入柜。',195,cy+(big?20:40),12.5,'#81644b')
  }
- function album(i,y,selected=-1){
-   const q=s.progress(i),r=s.routes[i]
-   const page=(x,n,dir)=>{
-     const active=n>=0&&n<s.routes.length
-     for(const k of [-1,1])line(x-dir*3,y+135+7*k,x+dir*4,y+135,active?mint:'#356074',2.6)
-     if(active)register('album'+n,x-22,y+113,44,44)
-   }
-   page(56,i-1,-1);page(334,i+1,1)
-   const title=r.chapter.id+'-'+r.number+'  '+r.name
-   const left=195-(measure(title,16)+54)/2
-   label(title,left,y+135,16,white,true,'left')
-   label(q.found+' / '+q.total,390-left,y+135,14,q.total===q.found?gold:mint,true,'right')
-   const a=q.list[selected]||q.list.find(v=>status(i,v).pending)||q.list.find(v=>status(i,v).owned)||q.list[0]
-   q.list.forEach((item,j)=>{
-     const x=195+(j-(q.total-1)/2)*68
-     cell(i,item,x,y+188,52,a===item)
-     register('relicSlot'+j,x-31,y+158,62,60)
-   })
-   postcard(i,a,y+229)
- }
  function result(y){
    const q=s.progress(),all=q.score===100
    const time=s.elapsed.toFixed(1)+' 秒',tower=s.route.parAtBoss
@@ -165,23 +187,17 @@ module.exports=function createCollectionView(c,s,ui){
    label(q.score+'%',326,y+167,24,all?gold:mint,true,'right')
    box(60,y+182,270,5,2.5,dark)
    box(60,y+182,270*q.score/100,5,2.5,all?gold:mint)
-   const names=['送达',tower?'塔前≤'+s.route.par+'秒':s.route.par+'秒内','无伤','收集 '+q.found+'/'+q.total]
-   const centers=tower?[79,156,228,298]:[80,151,222,298],stamps=s.stamps[s.level]
-   const values=[50,10,10,30*q.found/q.total]
+   const names=['送达','收集 '+q.found+'/'+q.total,'无伤']
+   const centers=[92,195,298],stamps=s.stamps[s.level]
+   const values=[stamps&1?50:0,q.collectionScore,stamps&4?10:0]
    names.forEach((name,j)=>{
-     const x=centers[j],ok=j===3?q.found===q.total:stamps&(1<<j)
-     const past=ok&&(j===3?!q.added:!s.medals[j])
-     const color=past?mint:ok?gold:pale
-     label((ok?'✓ ':'○ ')+name,x,y+202,12,ok?cream:pale,true)
-     label((past?'已得 ':'')+(j===3||ok?values[j]:0)+'%',x,y+222,past?11.5:14,color,true)
+     const x=centers[j],max=[50,40,10][j],ok=values[j]===max
+     label((ok?'✓ ':'○ ')+name,x,y+202,12.5,ok?cream:pale,true)
+     label(values[j]+'% / '+max+'%',x,y+222,13,ok?gold:pale,true)
    })
-   let hint='邮戳和藏品可分次取得，已获进度保留'
-   if(all)hint='本关邮戳、藏品已集齐'
-   else if(q.found===q.total&&!(stamps&4)&&(stamps&2))hint='限时已达成，下次无伤送达即可满分'
-   else if(q.found===q.total&&(stamps&4)&&!(stamps&2))hint='无伤已达成，下次补上限时邮戳即可满分'
-   else if((stamps&7)===7)hint='邮戳已集齐，下次可以慢慢找藏品'
-   if(s.earned)hint=(s.challenge?'标准挑战  ·  全程 '+(Math.ceil((s.elapsed-1e-8)*1000)/1000).toFixed(3)+' 秒':'普通航程  ·  本关挑战已解锁')+'   津贴 +'+s.earned
-   label(hint,195,y+245,12,all?gold:mint,true)
+   const paid=stagePay(s,s.level)
+   const hint=s.previewBoss||s.dockPreview?'单独试玩':'本关津贴  '+paid+' / 200     '+(s.earned?'本次 +'+s.earned:all?'已领满':'提升完成度可再领')
+   label(hint,195,y+245,12.5,all?gold:mint,true)
  }
- return {badge,pickup,toast,album,result,cell,postcard,status}
+ return {badge,silhouette,pickup,toast,result,cell,postcard,status}
 }

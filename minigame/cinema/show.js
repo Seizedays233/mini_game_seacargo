@@ -40,16 +40,16 @@ module.exports=function createCinema(s,env,c,{label,box,register,clear}){
    clear()
  }
  function ready(){
-   return run&&(run.clip==='intro'?s.mode==='ready':s.mode==='win'&&s.clock-s.screenStart>=run.at)
+   return run&&(run.clip==='intro'?(s.mode==='ready'||s.mode==='intro'):s.mode==='win'&&s.clock-s.screenStart>=run.at)
  }
  function stop(){
    if(!run)return
    run=null;audio.stop()
  }
- function finish(){
+ function finish(seen=true){
    const first=run.clip==='intro'
    stop();clear()
-   if(first)s.begin()
+   if(first)s.finishOpening(seen)
    else{
      // 实际结束时间才结算音效，跳句/暂停/重温不会重跑关卡奖励。
      s.skipFinale()
@@ -79,7 +79,8 @@ module.exports=function createCinema(s,env,c,{label,box,register,clear}){
    if(!ready())return false
    if(!loaded()){
      run.wait+=dt
-     if(run.wait>6)finish()
+     // 加载超时也让玩家出发，保留以后观看开场的机会。
+     if(run.wait>6)finish(false)
      return true
    }
    if(run.held)return true

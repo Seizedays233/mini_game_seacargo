@@ -31,6 +31,7 @@ function tick(g,n=1){while(n-->0)g.tick(1/60)}
 function launch(g,challenge=false,i=0){
  assert.equal(g.reset(i,false,challenge),true)
  assert.equal(g.challenge,challenge)
+ if(g.mode==='intro')g.optIn(false)
  g.begin()
 }
 async function arrive(g,seconds,hits=1){
@@ -211,8 +212,8 @@ async function checkMigration(){
  assert.equal((await sync({...legacy,workshop:{...legacy.workshop,levels:Array(13).fill(9)}})).reason,'INVALID')
  const result13=await sync(legacy)
  assert(result13.ok)
- assert.equal(result13.data.open,5);assert.equal(result13.data.stages.length,10)
- assert.equal(result13.data.enemyCounts.length,10);assert.equal(result13.data.enemyCounts[0].first,2)
+ assert.equal(result13.data.open,5);assert.equal(result13.data.stages.length,18)
+ assert.equal(result13.data.enemyCounts.length,12);assert.equal(result13.data.enemyCounts[0].first,2)
  assert.equal(result13.data.workshop.levels[0],2);assert.equal(result13.data.workshop.levels.length,16)
  assert.deepEqual(result13.data.workshop.picks,[null,null])
  const current={...result13.data,arsenalBits:7}
@@ -253,20 +254,22 @@ async function main(){
  a.air=10.001;tick(a);assert(a.reserveUsed&&a.air>17)
  a.air=10.001;tick(a);assert(a.air<10,'同一局氧气囊只触发一次')
  await arrive(a,48)
- assert.equal(a.earned,20)
- assert.equal(shop.total(a),120)
+ assert.equal(a.earned,0)
+ assert.equal(shop.total(a),100)
  const before=shop.read(a),normalBest=a.bests[0]
  launch(a,true)
  assert.equal(a.oldChallenge,0)
  assert.deepEqual(a.gear,standard);assert.equal(firstShot(a),10)
  a.air=10.001;tick(a);assert(!a.reserveUsed&&a.air<10)
  await arrive(a,43)
+ assert.equal(a.earned,0,'只改善时间不增加津贴')
  assert.equal(a.bests[0],normalBest)
  assert(a.record)
  launch(a,true);assert.equal(a.oldChallenge,43000)
  await arrive(a,46);assert(!a.record)
  launch(a);assert.deepEqual(a.gear,shop.gear(before))
  await arrive(a,39,0)
+ assert.equal(a.earned,20,'首次无伤补发 20 津贴')
  const stats=shop.stats(a)[0]
  assert.equal(stats.bestNormalMs,39000);assert.equal(stats.bestChallengeMs,43000)
  assert.equal(stats.challengeClears,2)

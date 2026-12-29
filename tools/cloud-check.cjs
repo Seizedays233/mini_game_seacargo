@@ -10,7 +10,7 @@ const first=merge(),second=merge()
 for(const [i,items] of require('../minigame/collection').albums.entries()){
  const all=(1<<items.length)-1,input=merge()
  input.stages[i].album=all
- if(i===7||i===9){
+ if([7,9,13,17].includes(i)){
    const trophy=items.at(-1)
    assert.equal(merge(input).stages[i].album,all&~trophy.bit,'未击败首领不能直接解锁掉落物')
    const other=merge()
@@ -119,7 +119,7 @@ async function check(){
  const sync=data=>command('sync',{data})
  assert.equal((await command('bogus')).reason,'INVALID')
  assert.equal((await service({action:'sync',data:first})).reason,'AUTH')
- for(const data of [hostile,forged,orphan,{...first,usedAt:0},{...first,open:10},{...first,layoutAt:now+400000},{...first,layout:{v:1,points:{...position,dash:[-.1,0]}}}]){
+ for(const data of [hostile,forged,orphan,{...first,usedAt:0},{...first,open:18},{...first,layoutAt:now+400000},{...first,layout:{v:1,points:{...position,dash:[-.1,0]}}}]){
    assert.equal((await sync(data)).reason,'INVALID')
  }
  await Promise.all([sync(first),sync(second)])
@@ -171,6 +171,19 @@ async function check(){
  assert.equal((await redeem(next)).reason,'TICKET')
  assert((await redeem(await issue(),{cloudID:'lower'})).ok)
  now+=4*3600000
+ const two={...merge(),open:9,enemyCounts:Array.from({length:10},()=>({})),stages:merge().stages.slice(0,10)}
+ two.stages[9].stamps=1
+ assert.equal((await sync({...two,open:10})).reason,'INVALID')
+ const restored=(await sync(two)).data
+ assert.equal(restored.open,10);assert.equal(restored.stages.length,18)
+ assert.equal(restored.enemyCounts.length,12)
+ const third=copy(restored)
+ third.featureBits=1;third.intros=1<<5;third.open=17;third.stages[17].counts.phone=1
+ assert((await sync(third)).ok)
+ assert.equal((await sync({...third,intros:1<<2})).data.intros,36)
+ const both=(await sync(two)).data
+ assert.equal(both.intros,36)
+ assert.equal(both.featureBits,1);assert.equal(both.stages[17].counts.phone,1)
  delete api.getOpenData
  assert.equal((await login()).canShare,false)
  console.log('PASS cloud account isolation, transaction retries, group proof rejection, owner, expiry, concurrent redemption and cooldown')
@@ -190,7 +203,7 @@ async function check(){
  const replies=await Promise.all([push(fromPhone),push(fromPad),push(fromPhone)])
  assert(replies.every(r=>r.ok))
  const synced=(await push(oldArchive)).data
- assert.deepEqual(synced.enemyCounts,[{mobile:4,pad:1},{},{},{},{mobile:8},{},{},{},{},{}])
+ assert.deepEqual(synced.enemyCounts,[{mobile:4,pad:1},{},{},{},{mobile:8},{},{},{},{},{},{},{}])
  assert.equal(synced.bossMet,20);assert.equal(synced.queenDrop,1)
  assert.equal(synced.stages[4].album,0)
  assert.deepEqual((await push(synced)).data,synced)

@@ -60,27 +60,21 @@ trench.charts.forEach(({name,par,drain,path,depth},i)=>{
  routes.push({name,par,drain,depth,chapter,number:i+1,from:chapter.stations[i],to:chapter.stations[i+1],
    parAtBoss:false,length:measure(path),...story(i)})
 })
+const kiln=require('./kiln')
+chapters.push(kiln.chapter)
+kiln.charts.forEach(({name,par,drain,path,call,reply,ending},i)=>{
+ const chapter=kiln.chapter
+ routes.push({name,par,drain,chapter,number:i+1,from:chapter.stations[i],to:chapter.stations[i+1],
+   parAtBoss:false,length:measure(path),call,reply,ending})
+})
 // 主路长度参与出发位置、剩余里程与续航快照。布点仍以原始里程生成，再统一投影。
 const studioMap=require('./studio-map')
 routes.forEach((route,i)=>{
  const data=studioMap.geometry(i,charts[i])
  if(data&&data!==charts[i])route.length=measure(data.path)
 })
-const {enemies:foes,weapons}=require('./studio-stats')
-const clamHit=Math.round(weapons[0].damage*foes[6].weak)
-const hints=[
- '冲撞时会伸出双钳，往两侧游开。',
- weapons[2].damage>=foes[1].hp?'连射能打出暴击，穿甲枪一发就够。':'注意躲开冲撞，朝同一目标连射能打出暴击。',
- '远距离发射毒刺，利用转角躲避。',
- '它会突然加速冲撞，保持侧移或连射。',
- '它会朝你连甩六发，持续横移或找掩体。',
- '鱼群靠拢时，一发霰弹可以打中好几条。',
- Math.ceil(foes[6].hp/clamHit)===2?'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴补两发铆钉。':'合壳时越打越不肯开口。躲过五发散弹，趁它张嘴还击。',
- '避开绷紧的缆绳，击败看守它的蠕虫。',
- '绕到背后开火，或用飞回来的环刃。',
- '提防迎面而来的回声，开火后记得侧游。'
-]
-const units=foes.map(({name,hp,r},i)=>[name,hp,r,hints[i]])
+const {enemies:foes}=require('./studio-stats')
+const units=foes.map(({name,hp,r})=>[name,hp,r])
 require('./studio-copy').scenes(routes,homecoming)
 const posts=[[],[],[[5200,8,true]],[[3810,-9,true],[6460,12],[9030,10,true]],
   [[1160,-14],[2310,12,true],[3335,9,true],[6520,15],[8680,-15,true]]]
@@ -94,7 +88,7 @@ function layout(s){
  const lane=(d,from,to,h=65,k='cargo')=>{add(d,20,from-20,h,k);add(d,to,370-to,h,k)}
  function spawn(d,x,type=0,group=-1,training=false){
    const y=startY-d,hp=training?20:units[type][1]
-   s.enemies.push({x,y,type,group,elite:type===1,training,ox:x,oy:y,r:units[type][2],hp,max:hp,angle:Math.PI/2,
+   s.enemies.push({x,y,type,group,elite:type===1||type>=10,training,ox:x,oy:y,r:units[type][2],hp,max:hp,angle:Math.PI/2,
      state:'patrol',phase:0,wait:0,freeze:0,flash:0,id:s.enemies.length})
    return s.enemies[s.enemies.length-1]
  }

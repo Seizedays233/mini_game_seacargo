@@ -1,6 +1,7 @@
 'use strict'
 // 选择与配装总览共用同一张邮局工单。面板缩放后回写屏幕命中框，避免小屏点偏。
 const {evolutions,counts,perks,farPerk,discRank,gated,unlocked}=require('./rogue-catalog')
+const {chapterLimit}=require('./rogue')
 const {capacity,recycleHits}=require('./arsenal')
 const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
 const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
@@ -77,6 +78,57 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    star(195,10.5,16,gradient(-3,26,'#fff58d','#ffad35'),'#ffda64')
    shine(192,7,5,'#fffddc')
    for(let d of [-1,1])shine(195+d*33,1,4.7+Math.sin(time*3+d),paper)
+ }
+ // 升星从潜水员身边泛起水纹，星星落在这次强化的枪位上。全程不拦截操作。
+ function reward(fx,px,py,x,y){
+   const t=s.clock-fx.at
+   if(t<0||t>1.08||s.mode!=='play')return
+   const color=s.colors[fx.id],accent=fx.evo?gold:color,burst=fx.evo?12:8
+   const k=clamp(t/.58,0,1),out=1-(1-k)**3
+   c.save()
+   if(k<1){
+     c.globalAlpha=.88*(1-k*k)
+     const radius=23+(fx.evo?60:40)*out
+     for(let i=0;i<4;i++){
+       const a=i*Math.PI/2+k*1.4
+       c.beginPath();c.arc(px,py,radius,a,a+1.03)
+       c.strokeStyle=accent;c.lineWidth=3.5-2.5*k;c.stroke()
+       c.beginPath();c.arc(px,py,radius-4,a+.05,a+.74)
+       c.strokeStyle=paper;c.lineWidth=1.3;c.stroke()
+     }
+     for(let i=0;i<burst;i++){
+       const a=(i+.2)*Math.PI*2/burst,r=radius+(i%3)*5
+       const u=px+Math.cos(a)*r,v=py+Math.sin(a)*r-13*k*k
+       if(i%2)shine(u,v,2+4*Math.sin(Math.PI*k),i%3?paper:gold)
+       else ring(u,v,1.8+i%3,null,accent,1.3)
+     }
+   }
+   const a=clamp((t-.12)/.57,0,1),v=a*a*(3-2*a)
+   const sx=px+(x-px)*v+Math.sin(a*Math.PI)*(x<px?-38:38)
+   const sy=py-34+(y-py+34)*v-Math.sin(a*Math.PI)*51
+   if(a<1){
+     c.globalAlpha=1
+     const size=8+5*(1-v)+Math.sin(Math.min(1,t/.25)*Math.PI)*5
+     c.save();c.translate(sx,sy);c.rotate(v*2*Math.PI)
+     ring(0,0,size+4,'rgba(9,48,67,.85)',accent,1.5)
+     star(0,1,size,'#ef8b2b','#63371b');star(0,0,size-1,'#ffce47','#ffed93')
+     shine(-size*.2,-size*.25,3,paper);c.restore()
+   }
+   if(t>.54){
+     const u=(t-.54)/.54
+     c.globalAlpha=Math.sin(u*Math.PI)
+     box(x-35,y-34,70,68,13,null,accent,3)
+     for(const dir of [-1,1])shine(x+dir*32,y-29+dir*4,7,paper)
+     star(x,y-33,7+3*Math.sin(u*Math.PI),gold,ink)
+   }
+   if(t<.88){
+     const by=py-70-11*out
+     c.globalAlpha=clamp(t*12,0,1)*clamp((.88-t)*6,0,1)
+     box(px-52,by-14,104,28,13,'#072a40',accent,1.6)
+     gun(fx.id,px-28,by,.85)
+     label(fx.paired?'联动！':fx.evo?'进阶！':fx.stars+' 星',px+18,by,14,gold,true)
+   }
+   c.restore()
  }
  // 进阶图标跟随机制，避免连锁电弧、蓄力等技能都被画成穿透。
  function roundArt(id,x,y,idx,k,time){
@@ -262,9 +314,20 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    for(let x of [31,359])for(let y of [18,h-18]){
      ring(x,y,3,'#407589',ink);ring(x-.6,y-1,1.05,paper)
    }
-   label('第'+(s.level<5?'一':'二')+'章',45,25,13,k,true,'left')
-   label('Lv.'+(p.kind==='star'?r.level+1:r.level)+' / 21',345,25,13,k,true,'right')
+   label(require('./chapters').labels[require('./chapters').chapterOf(s.level)],45,25,13,k,true,'left')
+   label('Lv.'+(p.kind==='star'?r.level+1:r.level)+' / '+chapterLimit(s.level),345,25,13,k,true,'right')
    emblem(k,clock)
+    const fx=r.upgradeFx
+    if(fx&&!summary&&clock>=fx.cardAt&&clock-fx.cardAt<.5){
+      const v=(clock-fx.cardAt)*2
+      c.save();c.globalAlpha=1-v
+      for(const d of [-1,1])for(let i=0;i<3;i++){
+        const x=195+d*(25+v*(42+i*13)),y=11+(i-1)*(8+v*10)
+        if(i===1)star(x,y,8-v*3,gold,ink)
+        else shine(x,y,6-v*2,paper)
+      }
+      c.restore()
+    }
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
    const hint=summary?'本关上限 Lv.'+r.cap+'      副枪补弹 '+r.recovery+' / '+recycleHits
@@ -332,7 +395,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    box(53,y+277,169,36,11,'#114354','#4cadad')
    star(69,y+295,8,gold)
    label('本章配装',83,y+295,13,mint,true,'left')
-   label('Lv.'+r.level+' / 21',201,y+295,12,gold,true,'right')
+   label('Lv.'+r.level+' / '+chapterLimit(s.level),201,y+295,12,gold,true,'right')
    chev(211,y+295,3,mint)
    touch(53,y+276,169,38,-1)
  }
@@ -351,5 +414,5 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    }
    for(let j=0;j<n;j++)star(x+w/2-5.5-11*j,y,5,gold)
  }
- return {modal,hud,slotBadge,pause,marks}
+ return {modal,hud,slotBadge,pause,marks,reward}
 }

@@ -28,10 +28,10 @@ function validate(map,check){
    for(const p of z.entries){
      check(p&&['enemy','tank','gun','barrel'].includes(p.kind)&&Object.keys(p).every(k=>['kind','type','min','max','armed','gun','schoolSize'].includes(k)),'布防区仅支持敌人、氧气瓶、武器箱和炸药桶')
      const enemy=p.kind==='enemy',fish=enemy&&p.type===5
-     check(enemy?whole(p.type,0,9):p.type===undefined,'区域敌人类型无效')
+     check(enemy?whole(p.type,0,enemies.length-1):p.type===undefined,'区域敌人类型无效')
      check(whole(p.max,1,fish?4:20)&&whole(p.min,0,p.max),'生成数量下限不能超过上限，鱼群最多 4 群，其他物件最多 20 个')
      check(p.schoolSize===undefined||fish&&size(p.schoolSize),'鱼群数量无效')
-     check(p.armed===undefined||enemy&&p.type!==6&&probability(p.armed),'持枪比例无效')
+     check(p.armed===undefined||enemy&&p.type!==6&&p.type<10&&probability(p.armed),'持枪比例无效')
      check(p.gun===undefined||p.kind==='gun'&&whole(p.gun,1,3),'补给枪位无效')
      total+=p.max*(fish?p.schoolSize||8:1)
    }
@@ -45,7 +45,7 @@ function stream(s,id){
 }
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y)
 function zonePoint(s,z,r,rand){
- const {sea}=s,boss=[2,4,7,9].includes(s.level)
+ const {sea}=s,boss=[2,4,7,9,13,17].includes(s.level)
  const anchor=sea?.designAt||sea?.at
  const avoid=s.level===5?anchor(4180):s.level===8?anchor(1170):null
  // 先在模板水域中取点，随原来的水道一同旋转和投影。狭小区域宁可少出也不堆叠。
@@ -112,7 +112,7 @@ function roll(s,map,all,ch){
        const item={...p,areaId:id,inCut:edge?.kind==='cut',spread:0}
        if(kind==='enemy'){
          const gun=rand()*100<(row.armed||0)?guardGun(s,1+Math.floor(rand()*3)):null
-         Object.assign(item,{type,id:next++,ox:p.x,oy:p.y,r:unit.r,hp:unit.hp,max:unit.hp,elite:type===1,angle:edge?edge.angle+Math.PI:Math.PI/2,
+         Object.assign(item,{type,id:next++,ox:p.x,oy:p.y,r:unit.r,hp:unit.hp,max:unit.hp,elite:type===1||type>=10,angle:edge?edge.angle+Math.PI:Math.PI/2,
            gun,group:-1,state:'patrol',phase:0,wait:0,freeze:0,flash:0})
          if(type===5)item.schoolSize=row.schoolSize??5+Math.floor(rand()*4)
          s.enemies.push(item)

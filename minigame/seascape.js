@@ -1,7 +1,20 @@
 'use strict'
 const {cutView}=require('./channels')
 const abyss=require('./abyss-art')
-function visibleCut(s,e,windows=cutView(s,e.cut,s.sea.locate(s.p))){
+const kiln=require('./kiln-art')
+// 已走过的地形保持可见。怪物索敌仍用当前视野，避免隔墙开火。
+function terrainView(s,cut,loc){
+ const live=cutView(s,cut,loc),known=s.exploration?.knownCut?.(cut)
+ if(!known)return live
+ const merged=[]
+ for(const [lo,hi] of live.concat(known).sort((a,b)=>a[0]-b[0])){
+   const prev=merged[merged.length-1]
+   if(prev&&lo<=prev[1]+1e-6)prev[1]=Math.max(prev[1],hi)
+   else merged.push([lo,hi])
+ }
+ return merged
+}
+function visibleCut(s,e,windows=terrainView(s,e.cut,s.sea.locate(s.p))){
  const out=[]
  for(const [from,to] of windows){
    const lo=Math.max(0,from-e.offset),hi=Math.min(e.len,to-e.offset)
@@ -24,7 +37,7 @@ module.exports=function createSeascape(c,makeCanvas){
    ['#0e1d32','#432f37','#905032','#ffbd78','#315466','#306275','#b99474','#ff9557'],
    ['#101b39','#282852','#3d4b77','#9eaffc','#203f69','#265579','#71b4dc','#55ede2']
  ]
- palettes.push(...abyss.palettes)
+ palettes.push(...abyss.palettes,...kiln.palettes)
  const random=n=>{const k=Math.sin(n*377.22+7.17)*5713.68;return k-Math.floor(k)}
  function brush(c){
    function disk(x,y,r,f,k,w=1){c.beginPath();c.arc(x,y,r,0,tau);if(f){c.fillStyle=f;c.fill()}if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}}
@@ -46,7 +59,7 @@ module.exports=function createSeascape(c,makeCanvas){
  const {disk,line,rect,coral}=brush(c)
  // 缓存两块可平铺的静态材质。每次只保留当前关卡的画布，路线、视野及水雾仍逐帧绘制。
  function textures(){
-   let level=-1,rock,floor,fronds,disabled=!makeCanvas
+   let level=-1,rock,floor,fronds,rail,disabled=!makeCanvas
    function paint(old,w,h,fn){
      const layer=old||makeCanvas(w*2,h*2)
      if(!layer||layer===c.canvas)throw Error('需要独立画布')
@@ -68,10 +81,11 @@ module.exports=function createSeascape(c,makeCanvas){
          const {coral}=brush(a)
          coral(20,10,Math.PI,.68,true);coral(60,30,0,.68,true)
        })
+       if(i>=10)rail=paint(rail,112,56,a=>kiln.railSheet(a,i))
        level=i
      }catch(e){fallback()}
    }
-   function fallback(){disabled=true;rock=floor=fronds=null}
+   function fallback(){disabled=true;rock=floor=fronds=rail=null}
    function cover(buffer,L,T,R,B){
      if(!buffer)return false
      // 每张材质的外沿重叠半个逻辑像素，避免镜头停在半像素时出现细缝。
@@ -82,7 +96,7 @@ module.exports=function createSeascape(c,makeCanvas){
        return true
      }catch(e){fallback();return false}
    }
-   return {prepare,background:(...b)=>cover(rock,...b),floor:(...b)=>cover(floor,...b),
+   return {prepare,get rail(){return rail},background:(...b)=>cover(rock,...b),floor:(...b)=>cover(floor,...b),
      coral(x,y,side){
        if(!fronds)return false
        c.drawImage(fronds,side<0?0:80,0,80,80,x-20,y-(side<0?10:30),40,40)
@@ -90,7 +104,18 @@ module.exports=function createSeascape(c,makeCanvas){
      }}
  }
  const material=textures()
+ // 栏杆和水道的相交关系在同一张地图里固定。按原始航段缓存，不用雾裁切后的临时边作键。
+ const rails=new WeakMap()
+ function hasRail(sea,e,n,side,y){
+   const edge=e.source||e
+   let marks=rails.get(edge)
+   if(!marks)rails.set(edge,marks=new Map())
+   const key=n*side
+   if(!marks.has(key))marks.set(key,!sea.water(edge.a.x+n*edge.ux-y*edge.uy,edge.a.y+n*edge.uy+y*edge.ux,28))
+   return marks.get(key)
+ }
  function rocks(ctx,i,p,L,T,R,B,repeat=false){
+   if(i>=10)return kiln.rocks(ctx,i,p,L,T,R,B,repeat)
    if(i>=5)return abyss.rocks(ctx,i,p,L,T,R,B,repeat)
    const {rect,disk,coral}=brush(ctx)
    rect(L,T,R-L,B-T,p[0])
@@ -103,6 +128,7 @@ module.exports=function createSeascape(c,makeCanvas){
    }
  }
  function tiles(ctx,i,p,L,T,R,B,repeat=false){
+   if(i>=10)return kiln.floor(ctx,i,p,L,T,R,B,repeat)
    if(i>=5)return abyss.floor(ctx,i,p,L,T,R,B,repeat)
    const {rect,disk,line}=brush(ctx)
    rect(L,T,R-L,B-T,p[4])
@@ -139,7 +165,7 @@ module.exports=function createSeascape(c,makeCanvas){
    const vis=(x,y,r)=>x>=L-r&&x<=R+r&&y>=T-r&&y<=B+r
    const edges=[],fog=[],windows=new Map(),loc=s.sea.locate(s.p)
    for(const cut of s.sea.cuts){
-     const ranges=cutView(s,cut,loc)
+     const ranges=terrainView(s,cut,loc)
      windows.set(cut,ranges)
      // 用雾边前后两点之间的方向，让水雾在弯道平滑转向。
      for(const [lo,hi] of ranges)for(const u of [lo,hi]){
@@ -159,7 +185,7 @@ module.exports=function createSeascape(c,makeCanvas){
      for(const [lo,hi] of visibleCut(s,e,ranges)){
        const fadeA=ranges.some(([start])=>start>0&&Math.abs(start-e.offset-lo)<1e-6)
        const fadeB=ranges.some(([,end])=>end<e.cut.len&&Math.abs(end-e.offset-hi)<1e-6)
-       edges.push({...e,a:at(lo),b:at(hi),len:hi-lo,trim:lo,fadeA,fadeB})
+       edges.push({...e,source:e,a:at(lo),b:at(hi),len:hi-lo,trim:lo,fadeA,fadeB})
      }
    }
    const halls=s.sea.halls.filter(h=>vis(h.x,h.y,h.r+40))
@@ -209,6 +235,17 @@ module.exports=function createSeascape(c,makeCanvas){
        if(!vis(e.a.x+u*e.ux,e.a.y+u*e.uy,e.r+60))continue
        for(const side of [-1,1]){
          const y=(e.r-12)*side
+         if(i>=10){
+           // 岔路和宽货场内部没有栏杆；只沿水域外沿挂灯。
+           const x0=e.a.x+u*e.ux-y*e.uy,y0=e.a.y+u*e.uy+y*e.ux
+           // 以护栏本身的位置剔除屏外及首领房底下的灯具，保留会伸出边缘的灯光。
+           const pad=i>=15?60:30
+           if(!vis(x0,y0,pad))continue
+           const b=s.boss
+           if(b?.active&&Math.abs(x0-b.cx)+pad<175&&Math.abs(y0-b.cy)+pad<188)continue
+           if(hasRail(s.sea,e,n,side,y))kiln.rail(c,i,k,u,y,side,n,t,material.rail)
+           continue
+         }
          if(i>=5){abyss.rail(c,i,k,u,y,side,n,t);continue}
          if(i===2){
            disk(u,y,4,'#39877c','#93cfaa',1.5);disk(u+7,y+side*3,2,'#a5deb0')
@@ -270,17 +307,24 @@ module.exports=function createSeascape(c,makeCanvas){
    for(const [a,angle,r,opacity] of fog){
      if(!vis(a.x,a.y,r+110))continue
      c.save();c.translate(a.x,a.y);c.rotate(angle);c.scale(1,1.45)
+     // 雾从未知一侧开始渐隐，不让整团深色水雾盖到已经游过的路上。
+     c.beginPath();c.rect(-22,-r-45,r+180,r*2+90);c.clip()
      c.globalAlpha=opacity
      const inner=Math.hypot(42,(r+27)/1.45),outer=inner+46
      const haze=c.createRadialGradient(42,0,inner,42,0,outer)
      haze.addColorStop(0,p[0]);haze.addColorStop(.52,'rgba(9,49,70,.66)')
      haze.addColorStop(1,'rgba(21,88,102,0)')
+     const veil=c.createLinearGradient(-22,0,3,0)
+     veil.addColorStop(0,'rgba(4,29,44,0)');veil.addColorStop(1,p[0])
+     rect(-22,-r-18,25,2*r+36,veil)
+     c.beginPath();c.rect(2,-r-45,r+180,r*2+90);c.clip()
      disk(42,0,outer,haze)
      const tint=c.createRadialGradient(2,0,0,2,0,r*.95)
      tint.addColorStop(0,'rgba(56,155,164,.28)');tint.addColorStop(1,'rgba(38,104,127,0)')
      disk(2,0,r*.95,tint)
      c.restore()
    }
+   if(i>=10)kiln.overlay(c,s,L,T,W,H,t)
    if(i>=5)return abyss.overlay(c,s,L,T,W,H,t)
    const g=c.createLinearGradient(0,T,0,B)
    g.addColorStop(0,'rgba(170,255,238,.155)');g.addColorStop(1,'rgba(75,202,231,.0)')

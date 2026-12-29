@@ -9,6 +9,7 @@ const scaleDrop=['star-scale','星灯鳞片','starScale',[
  '关掉头灯，四道金光还在眨眼。'
 ],null,null,'稀有','躲开万响的扑击，游近拾取鳞片。']
 const trophies={
+ ...require('./tea-bosses').trophies,
  7:['reel-comb','缺齿小梳','reelComb',[
    '梳背上贴着一张工具领用单。',
    '领用人　卷师傅',
@@ -111,7 +112,8 @@ const albums=[
      '“叔叔，能让它踮着脚走吗？”'
    ],null,2]
  ],
- ...require('./photo-story').albumRows.map((list,i)=>i===3?[...list,scaleDrop]:list)
+ ...require('./photo-story').albumRows.map((list,i)=>i===3?[...list,scaleDrop]:list),
+ ...require('./tea-story').albumRows
 ].map((list,i)=>trophies[i]?[...list,trophies[i]]:list)
  .map(list=>list.map(([key,name,icon,rows,d,side,rarity='普通',dropHint],id)=>({id,key,name,icon,rows,story:rows.join(''),d,side,rarity,dropHint,bit:1<<id})))
 require('./studio-copy').relics(albums)
@@ -130,7 +132,7 @@ const mapRelics=albums.map(list=>list.filter(a=>!a.dropHint))
 const savedMasks=albums.map(list=>list.reduce((mask,a)=>a.key==='crab-mail'?mask:mask|a.bit,0))
 // 按关卡和原藏品 id 定点补给，0 为满氧瓶，1/2/3 为步枪、穿甲枪、声爆炮。
 // 教学瓶、清场瓶和侧舱回程瓶附近只补武器，同局复活时补给种类不变。
-const replaySupplies=[[1],[2,1],[3,0,2],[0,2,0],[3,0,1],[0],[0],[0],[0],[0]]
+const replaySupplies=[[1],[2,1],[3,0,2],[0,2,0],[3,0,1],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]
 function count(bits){let n=0;while(bits){bits&=bits-1;n++}return n}
 function loadAlbum(load){
  const old=Number(load('letters'))||0
@@ -155,14 +157,16 @@ function refreshSupplies(s,items){
    const gun=replaySupplies[s.level][a.id]
    a.gone=true
    items[slot]={kind:gun?'gun':'tank',gun,x:a.x,y:a.y,group:-1}
+   // 异步登录时只调整新出现的替代箱，不改动玩家已经看见的箱子。
+   if(gun)items[slot].gun=require('./arsenal').variedSlot(items[slot],items)
    if(s.challenge)items[slot].extra=a
  }
 }
-function progress(s,i,includeRun=false){
- const list=albums[i],stamps=s.stamps[i],extra=includeRun&&i===s.level?s.cacheMask:0
- const mask=s.album[i]|extra,found=count(mask),total=list.length
- const score=(stamps&1?50:0)+(stamps&2?10:0)+(stamps&4?10:0)+30*found/total
- return {list,mask,found,total,score,added:count(extra)}
+function progress(s,i,includeRun=false,owned=s.album[i]){
+ const list=albums[i],stamps=s.stamps[i]|(s.bests?.[i]>0?1:0),extra=includeRun&&i===s.level?s.cacheMask:0
+ const mask=owned|extra,found=count(mask),total=list.length
+ const {score,collectionScore}=require('./clear-record')
+ return {list,mask,found,total,score:score(stamps,found,total),collectionScore:collectionScore(found,total),added:count(extra)}
 }
 // 藏品线索也遵守首领图鉴的相遇条件。
 function dropHint(s,level,item){

@@ -111,9 +111,10 @@ console.log('PASS swim-through, four guns, piercing, sonic splash, fuse timing a
  assert.equal(g.items.filter(i=>i.kind==='bubble').length,g.kills)
  assert.equal(g.items.filter(i=>i.dropped&&i.gun===2).length,1)
  tick(g,35);assert.equal(g.kills,victims.length+1)
- assert.deepEqual(g.enemyCounts,[1,2,1,1,1,0,0,0,0,0])
+ const expected=g.units.map((_,i)=>[1,2,1,1,1][i]||0)
+ assert.deepEqual(g.enemyCounts,expected)
  g.reset();assert.deepEqual(g.enemyCounts,g.account.enemyCounts())
- assert.deepEqual(g.enemyCounts,[1,2,1,1,1,0,0,0,0,0])
+ assert.deepEqual(g.enemyCounts,expected)
 }
 {
  const g=arena(),b=g.barrels[0]

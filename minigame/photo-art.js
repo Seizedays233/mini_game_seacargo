@@ -256,7 +256,7 @@ function nap(c,detail){
 function photo(c,i,x,y,w,angle=0,shot5){
  c.save();c.translate(x,y);c.rotate(angle);c.scale(w/200,w/200);c.lineCap=c.lineJoin='round'
  const detail=w>=42
- // 尾声抓拍是方片。保留头顶阀门、手套和左下角的腕足，单独调整相纸。
+ // 尾声抓拍是方片。保留头顶悬环、手套和左下角的腕足，单独调整相纸。
  const square=i===5
  c.save()
  if(square)c.scale(162/182,162/145)

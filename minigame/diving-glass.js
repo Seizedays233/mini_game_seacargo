@@ -1,6 +1,7 @@
 'use strict'
 
-// 舷窗内的阿驰和片头共用比例。把头、阀轮、眼睛和两只手分开，握柄不随头盔晃动。
+const headRing=require('./achi-ring')
+// 舷窗内的阿驰和片头共用比例。把头、悬环、眼睛和两只手分开，握柄不随头盔晃动。
 module.exports=function pilotGlass(pen){
  const {c,dot,oval,arc,box,line,poly,glow,grad,rivet,ink,cream,ice,mint,gold,metal,tau,ease}=pen
  const {sin,cos}=Math
@@ -14,20 +15,11 @@ module.exports=function pilotGlass(pen){
    oval(-9,-22,3.6,1.8,'#ffeac2',null,0,-.48)
    for(const side of [-1,1]){
      const x=35*side
-     oval(x,4,9,15.5,grad(x-7,0,x+7,0,'#df7500','#fff875','#ffbb0b','#ab4907'),ink,2.1)
-     oval(x+side*1.1,4,5.4,11.8,'#10122c','#974002',1)
-     line(x+side*2,-7,x+side*2,15,'#ffbd09',2)
-     for(const y of [1,8])line(x-3.1,y,x+4.4,y,'#ffcf16',1.7)
-     line(x-3,-8,x-1,-9,cream,1.5)
+     // 正面只见侧窗的金色框边。
+     oval(x,4,4,15.5,grad(x-4,0,x+4,0,'#cf6d00','#ffdc4a','#ffb600','#aa4607'),ink,2)
+     line(x,-7,x,-3,cream,1.55)
    }
-   // 头顶的阀轮是扁圆环，留出中间的海水色负形。
-   oval(0,-29,13,4.7,gold,ink,2)
-   box(-5,-40,10,10,2,gold,ink,1.8)
-   oval(0,-40,20,7,null,ink,7.2)
-   oval(0,-40,20,7,null,gold,4.2)
-   oval(0,-41.4,19.9,6.6,null,cream,1.25)
-   oval(0,-41,5.2,2.6,'#ffdb21',ink,1.5)
-   oval(0,-41.5,3.4,1.1,'#ed7f00')
+   headRing(c,0,-29,18.4)
    // 护目镜、黄铜铆圈与网格呼吸器。
    c.save();c.translate(look*2,0)
    oval(0,4,29.7,23.6,rim,ink,1.8)

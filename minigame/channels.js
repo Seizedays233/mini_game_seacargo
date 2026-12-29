@@ -60,7 +60,7 @@ const shortcuts=[null,
   [[[310,0,13],[552,4,-10],[803,3,4]],
    [[320,3,-9],[430,0,12],[744,4,-12],[970,1,7],[1108,2,-9]],
    [[305,0,12],[584,4,12],[712,2,-10],[804,1,2]]]]
-for(const data of require('./trench').charts){
+for(const data of [...require('./trench').charts,...require('./kiln').charts]){
  charts.push(data);spurs.push(data.spurs);shortcuts.push(data.shortcuts)
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
@@ -135,12 +135,48 @@ function chart(s,data=charts[s.level]){
    for(const h of halls)if((x-h.x)**2+(y-h.y)**2<=(h.r-r)**2)return true
    return false
  }
+ // 将下一步投影到各段水道或大厅的可行边缘。拐角重叠处选最贴近手指方向的一段。
+ // 半径与 water 保持一致，不缩小人物碰撞体，也不允许借贴墙移动跨过隔壁水道。
+ function glide(p,dx,dy){
+   const x=p.x+dx,y=p.y+dy,r=p.r,step2=dx*dx+dy*dy
+   if(!step2||water(x,y,r))return null
+   let best=step2,answer=null
+   function projectTo(cx,cy,width){
+     const vx=x-cx,vy=y-cy,d2=vx*vx+vy*vy,limit=width-r-.001
+     if(limit<=0||d2>limit*limit+2*limit*Math.sqrt(step2)+step2)return
+     const d=Math.sqrt(d2),cost=(d-limit)**2
+     if(cost>=best||d===0)return
+     const a=cx+vx*limit/d,b=cy+vy*limit/d
+     if((a-p.x)**2+(b-p.y)**2>step2+.0001)return
+     best=cost;answer={x:a,y:b}
+   }
+   for(const e of edges){
+     const u=project(e,x,y)
+     projectTo(e.a.x+e.ux*u,e.a.y+e.uy*u,e.r)
+   }
+   for(const h of halls)projectTo(h.x,h.y,h.r)
+   return answer
+ }
  function barrier(e,u){
    const b=pos(e,u)
    s.walls.push({...b,k:'net',axis:e,half:e.r+5,thick:7})
  }
- for(const cut of cuts)barrier(cut.parts[0],150)
- return {data,start,end,length,main,edges,halls,cuts,branches,nodes,room,water,at,section,locate}
+ for(const cut of cuts){
+   const e=cut.parts[0]
+   let u=150
+   if(s.level>=10){
+     // 宽货场、水巷与捷径在入口汇合。只有两端都已越过宽水域时才能挂网，
+     // 不能让拦网伸到主道上，也不能让玩家从拦网边上直接游进近路。
+     const open=side=>[9,21,31].some(gap=>{
+       const p=pos(e,u,side*(e.r+gap))
+       return water(p.x,p.y,7)
+     })
+     while(u+6<e.len-18&&(open(1)||open(-1)))u+=6
+     cut.netDistance=u
+   }
+   barrier(e,u)
+ }
+ return {data,start,end,length,main,edges,halls,cuts,branches,nodes,room,water,glide,at,section,locate}
 }
 // 舱门仅在正面开放，局部 x 为横向，y 为从屋内向门外的距离。
 function cabin(x,y,angle){

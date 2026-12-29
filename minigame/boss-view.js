@@ -5,112 +5,58 @@ const crab=require('./crab')
 const queen=require('./queen')
 const deepBattle=require('./deep-battle')
 const deepArt=require('./deep-art')
-module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
+const teaArt=require('./tea-art')
+const teaBattle=require('./tea-battle')
+module.exports=function createBattleView(c,{box,line,label,ring,gradient,layer}){
  const trench=deepArt(c)
+ const tea=teaArt(c,layer)
  const creature=createArt(c),tau=2*Math.PI
  const white='#f2fffe',mint='#6cfbd8',amber='#ffd485',ink='#061e32'
  const color=b=>!b.big?(b.phase===2?'#ff593c':'#ffae55'):[null,'#a597ff','#ff71bf','#ff623c'][b.phase]
- // 铁闸嵌在水道两侧。锁舌在门扇碰合后才落下，震动只作用在门体上。
- function sluice(b,y){
-   const k=b.gate||0,closing=b.state!=='dying'&&b.active
-   const dt=(b.doorTime||0)-.72,hit=closing&&dt>=0&&dt<.72
-   const lamp=!closing?mint:k<1&&Math.sin(dt*28)>0?amber:'#ff6944'
-   const latch=closing?Math.min(1,Math.max(0,dt*7)):Math.max(0,k*8-7)
-   c.save();c.translate(0,y)
-   // 门洞与原路同宽，开放时能直接看到由室外延续进来的水道。
-   const edge=y<0?-1:1
-   box(-110,-16,220,32,3,gradient(16*edge,-32*edge,'#166a6c','#12364c'))
-   for(const sign of [-1,1]){
-     const v=sign*12
-     line(-110,v,110,v,'rgba(127,209,216,.27)',1)
-     line(sign*104,v,sign*74,v,'#588298',2)
-   }
-   if(hit&&dt<.2)c.translate(0,Math.sin(dt*88)*2.7*(1-dt*5))
-   const steel=gradient(-12,24,'#7996a8','#203f56')
-   for(const sign of [-1,1]){
-     c.save();c.scale(sign,1)
-     // 门扇平移到液压座内，警示条、铆钉和钢筋保持固定大小。
-     c.save();c.beginPath();c.rect(-2,-19,116,38);c.clip()
-     c.translate((1-k)*104,0)
-     box(0,-13,116,26,3,steel,'#041525',2)
-     line(5,-11,113,-11,'#a8ccda',1.3)
-     box(13,-8,101,16,3,'#0b2438','#6d91a2')
-     for(let j=0;j<5;j++){
-       const x=21+j*17
-       line(x,-6,x+6,6,'#e48c37',6)
-       line(x,-6,x+3,0,'#ffd166',6)
-     }
-     box(1,-15,10,30,2,steel,'#061b30',1.7)
-     line(2,-12,2,12,'#c0dce6',1.2)
-     for(const v of [-10,10])ring(6,v,1.8,'#bdd4dc','#0d3244')
-     c.restore()
-     // 边柱、活塞及舱门信号灯。
-     box(103,-17,32,34,5,'#071e2e','#5c8397',1.5)
-     box(106,-14,12,28,3,steel,'#061420')
-     for(const v of [-10,10])line(109,v,115,v,'#a4c4ce',2)
-     box(120,-12,11,24,4,'#020f22','#314e66')
-     box(123,-9,5,18,2,lamp)
-     if(latch>0){
-       for(const v of [-1,1]){
-         const h=v*(13-latch*7)
-         box(-.5,h-3,15,6,1,steel,'#041525',1.4)
-         line(1,h,10,h,lamp,1.8)
+ const tools={box,line,label,ring,gradient}
+ const ground=require('./arena-art')(c,tools)
+ const gate=require('./arena-gates')(c,tools)
+ // 第三章首领房的柜门、花窗和滚带固定不动。两扇门锁定且水花消退后，
+ // 只保留当前房间的一张透明底图（双倍分辨率，约 2.9 MiB），动态灯笼和水汽单独绘制。
+ let backdrop=null,cachedRoom=0,canCache=!!layer&&!!c.drawImage
+ function stillRoom(b){
+   if(!canCache||!b.active||b.state==='dying'||b.gate!==1||!(b.doorTime>=1.35)||
+       (b.tea!==13&&b.tea!==17))return false
+   try{
+     const w=432,h=432
+     if(cachedRoom!==b.tea){
+       backdrop??=layer(w*2,h*2)
+       if(!backdrop||backdrop===c.canvas)throw Error('需要独立画布')
+       if(backdrop.width!==w*2)backdrop.width=w*2
+       if(backdrop.height!==h*2)backdrop.height=h*2
+       const a=backdrop.getContext('2d')
+       a.setTransform(2,0,0,2,w,h);a.clearRect(-w/2,-h/2,w,h)
+       const pen=require('./relic-art').pens(a)
+       pen.gradient=(y,h,u,v)=>{
+         const g=a.createLinearGradient(0,y,0,y+h)
+         g.addColorStop(0,u);g.addColorStop(1,v);return g
        }
+       require('./arena-art')(a,pen)(b,0,true)
+       const draw=require('./arena-gates')(a,pen)
+       for(const end of [-1,1])draw(b,end*197,0,true)
+       cachedRoom=b.tea
      }
-     if(hit){
-       const q=dt/.72
-       c.globalAlpha*=1-q
-       for(let i=0;i<5;i++){
-         const x=5+q*(13+i*9)+2*Math.sin(q*12+i),h=-q*(42+(i*17)%36)
-         ring(x,h+(i%2)*7,1.6+i*.48,'rgba(115,221,244,.2)','#affaff',1)
-       }
-       if(dt<.25)for(let j=0;j<7;j++){
-         const x=dt*(75+j*24),h=(j%2?1:-1)*dt*(30+j*17)+80*dt*dt
-         line(x*.66,h*.66,x,h,j%2?'#fff6b4':'#ffb74a',2)
-       }
-     }
-     c.restore()
-   }
-   c.restore()
+     c.drawImage(backdrop,-w/2,-h/2,w,h)
+     return true
+   }catch(_){canCache=false;backdrop=null;return false}
  }
  function floor(b,t){
-   const open=b.state==='dead',lamp=open?mint:color(b),dir=b.dir
+   const dir=b.dir
    c.save();c.translate(b.cx,b.cy)
-   box(-194,-211,388,422,35,'#041825','#315163',3)
-   box(-185,-205,370,410,26,gradient(-200,400,b.big?'#182950':'#103450',b.big?'#0b1832':'#062738'),'#497087',1.5)
-   const center=c.createRadialGradient(0,dir*80,4,0,0,215)
-   center.addColorStop(0,b.big?'rgba(85,91,180,.46)':'rgba(32,150,150,.34)');center.addColorStop(1,'rgba(3,16,35,.06)')
-   box(-180,-200,360,400,23,center)
-   // 深海圆闸、刻度、透光格栅。地板上的标线不使用攻击预警色。
-   for(const side of [-1,1]){
-     for(let j=-3;j<=3;j++){
-       const x=side*175,y=j*51
-       box(x-12,y-19,24,38,6,'#0a2035','#375773')
-       for(let k=-1;k<=1;k++)line(x-6,y+k*7,x+6,y+k*7,'#27445e',3)
-       box(x-2+side*10,y-12,4,24,2,j%2?lamp:'#71cbe4')
-     }
-     for(const v of [-1,1]){
-       const x=side*146,y=v*166
-       line(x,y,side*90,v*110,'#0a1b31',11);line(x,y,side*90,v*110,'#335675',2)
-       ring(x,y,17,'#0a2339','#416481',2);ring(x,y,11,'#122c4a','#294e65',2)
-       for(let i=-1;i<=1;i++)line(x-6,y+4*i,x+6,y+4*i,'#52728b',1.5)
-       box(x-13,y+v*22-2,26,4,2,'#6cdce5')
-     }
+   if(stillRoom(b)){
+     ground.animate(b,t)
+     if(b.tea===17)for(const end of [-1,1])gate.lanterns(end*197,t)
+   }else{
+     ground(b,t)
+     // 万响的藏身礁和背流光区参与技能判定，绘制在新场地之上。
+     if(b.deep===9)trench.floor(b)
+     for(const end of [-1,1])gate(b,dir*end*197,t)
    }
-   ring(0,0,142,null,'rgba(3,22,38,.35)',19)
-   for(const r of [152,133,96,60])ring(0,0,r,null,'rgba(101,177,195,.27)',1.4)
-   c.beginPath()
-   for(let i=0;i<60;i++){
-     const a=i*tau/60,u=Math.cos(a),v=Math.sin(a),r=i%5?140:135
-     c.moveTo(u*r,v*r);c.lineTo(u*147,v*147)
-   }
-   c.strokeStyle='rgba(131,191,213,.32)';c.lineWidth=2;c.stroke()
-   for(let i=0;i<8;i++){
-     const a=t*.09+i*tau/8
-     c.beginPath();c.arc(0,0,89,a,a+.34);c.strokeStyle='rgba(92,163,180,.22)';c.lineWidth=3;c.stroke()
-   }
-   if(b.deep)trench.floor(b)
-   for(const end of [-1,1])sluice(b,dir*end*197)
    if(b.state==='fight'&&b.spawn<=1&&b.side){
      const x=b.side*154,y=-dir*54
      ring(x,y,21,'#0c5365',mint,2)
@@ -276,6 +222,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  function paint(s){
    const b=s.boss,t=b.clock
    if(b.deep)return trench.boss(b,t)
+   if(b.tea)return tea.boss(b,t)
    if(!b.big){creature(b,t);return}
    const tint=veins[b.phase]
    if(b.prep>0&&b.laneTargets)for(const h of b.laneTargets)warning(b,h)
@@ -315,6 +262,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const b=s.boss
    if(!b||!b.active||b.state==='ambush'||s.mode==='ready')return null
    if(b.deep)return deepBattle.cue(b)
+   if(b.tea)return teaBattle.cue(b)
    if(b.big){
      const q=queenCues
      if(b.state==='dying')return q.defeat
@@ -341,7 +289,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
  }
  // 气泡与拟声共用同一个出场判断和战斗时钟，不因重复绘制或暂停而重播。
  function cueAge(b,cue){
-   if(b.deep)return cue.age
+   if(b.deep||b.tea)return cue.age
    if(b.state==='dying')return b.progress*b.span
    if(cue===queenCues.enter||cue===cues.enter)return b.time
    if(cue===queenCues.phase2||cue===queenCues.rage)return b.time-b.phaseAt
@@ -402,7 +350,7 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const cue=cueFor(s)
    if(!cue)return
    if(s.boss.deep&&s.boss.state!=='dying')return trenchSpeech(cue,top)
-   if(s.boss.big||s.boss.deep)return queenSpeech(s.boss,cue,x,y,zoom,top,playBottom,playerX,playerY)
+   if(s.boss.big||s.boss.deep||s.boss.tea)return queenSpeech(s.boss,cue,x,y,zoom,top,playBottom,playerX,playerY)
    const b=s.boss,dying=cue===cues.defeat,rage=cue===cues.rage
    const span=dying?b.span:cue.span
    const age=cueAge(b,cue)
@@ -473,10 +421,22 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
    const b=s.boss,p=b.hp/b.max,d=b.state==='dying',col=d?mint:color(b)
    box(12,y+55,366,52,14,'#041729','#3a5971',1.2)
    label(b.name,26,y+71,15,white,true,'left')
-   // 血条只显示首领名字和生命值，阶段变化由角色动作和对白传达。
+   // 护甲全碎后，在原锁标位置提示输出时机，不遮住攻击预警。
    label(Math.ceil(b.hp)+' / '+b.max,362,y+71,13,white,true,'right')
    box(26,y+85,336,12,6,'#30354c')
-   if(b.trailTime>0&&b.trailHp>b.hp)box(26,y+85,b.trailHp/b.max*336,12,6,'#ffe0a3')
+   const locked=b.tea&&!d&&teaBattle.room(b)===0
+   if(locked){
+     // 只有确实免伤时亮起血条边的锁，关盾后隐藏上一击的延迟拖尾。
+     ring(254,y+69,4.3,null,mint,2)
+     box(247,y+69,14,10,2,mint)
+     ring(254,y+73,1.8,ink)
+     line(254,y+74,254,y+76,ink,1.6)
+   }
+   if(teaBattle.exposed(s)){
+     box(187,y+61,73,20,7,'#713826','#ffbf58',1)
+     label('伤害 ×2',223,y+71,13,'#ffeaaa',true)
+   }
+   if(!locked&&b.trailTime>0&&b.trailHp>b.hp)box(26,y+85,b.trailHp/b.max*336,12,6,'#ffe0a3')
    if(p>0)box(26,y+85,p*336,12,6,gradient(y+85,12,col,b.big&&b.phase!==3?'#bb4fbe':'#de4338'))
    // 开战、转阶段和交火期间不透传通用操作提示，战斗结束后才展示结算信息。
    if(d){
@@ -485,5 +445,5 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient}){
      label(b.progress<.66?text:'氧气已补满  ·  出口正在开启',195,y+121,13,mint,true)
    }
  }
- return {floor,paint,speech,hud,speak}
+ return {floor,paint,speech,hud,speak,cover:tea.cover}
 }

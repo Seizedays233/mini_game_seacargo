@@ -9,8 +9,8 @@ assert(Number.isSafeInteger(samples)&&samples>0)
 const seed=i=>100000+(i*7919)%900000
 const spawn=(level,i)=>create({read:()=>null,write:()=>true,rogueStart:{mode:'stage',level,seed:i}})
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
-// 校验原布防和侧翼预算，不把成群生成的跟随鱼当成新增侧翼。
-const guards=s=>s.enemies.filter(e=>!e.schoolMate)
+// 校验原布防和侧翼预算。跟随鱼和守桶补兵单独核对。
+const guards=s=>s.enemies.filter(e=>!e.schoolMate&&!e.powderMate)
 const signature=s=>[guards(s).map(e=>[e.id,e.type,e.x,e.y,e.gun,e.group]),s.items.map(t=>[t.kind,t.x,t.y,t.gun,t.hidden])]
 const hp=list=>list.reduce((v,e)=>v+e.hp,0)
 const rows=[]

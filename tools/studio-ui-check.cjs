@@ -107,8 +107,11 @@ async function seedTools(){
  await click('close')
  assert.deepEqual((await get()).draft,saved)
  assert.deepEqual(game(),{})
- await p.reload();await p.waitForSelector('#point-x')
- await nextMap(()=>click('stage:6'))
+ // 刷新带种子的分享地址会恢复只读预览。先切回模板，再检查布防区是否仍在。
+ await p.reload();await p.waitForSelector('#routeSeed')
+ assert.equal(await p.inputValue('#routeSeed'),seed)
+ assert.equal(await p.locator('.stageTitle span').innerText(),'2-2')
+ await nextMap(()=>click('route:template'))
  await click('unselect')
  await click('route:locate-'+zone)
  await p.waitForSelector('[data-entry=schoolSize]')
@@ -183,8 +186,8 @@ const inspect=async()=>{
   await f.waitForFunction(()=>typeof port!=='undefined'&&port.inspect)
   return f.evaluate(()=>port.inspect())
 }
-for(const level of [2,4,7,9]){
- const phase=level%5===4?3:2
+for(const level of [2,4,7,9,13,17]){
+ const phase=[4,9,17].includes(level)?3:2
  await p.selectOption('#playLevel',String(level))
  await inspect()
  await p.selectOption('#phase',String(phase))
@@ -195,7 +198,7 @@ for(const level of [2,4,7,9]){
 }
 await p.selectOption('#mode','quick')
 await gameFrame.waitFor({state:'visible'})
-for(let l=0;l<10;l++){
+for(let l=0;l<18;l++){
  await p.selectOption('#playLevel',String(l))
  const info=await inspect()
  assert.equal(info.level,l)
@@ -204,7 +207,7 @@ for(let l=0;l<10;l++){
 await p.selectOption('#mode','gallery')
 await gameFrame.waitFor({state:'visible'})
 await wait(450)
-console.log('PASS 4 个首领切换阶段、10 关快速试玩、全图鉴入口')
+console.log('PASS 6 个首领切换阶段、18 关快速试玩、全图鉴入口')
 assert.equal(errs.length,0)
 }finally{
  await b?.close()

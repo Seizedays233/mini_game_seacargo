@@ -67,7 +67,7 @@ async function checkWorkshop(){
  console.log('PASS 旧八项改装仅退回首项、十六项和配装同步、武器和插件多端合并和换号隔离')
 }
 async function checkFieldGuide(){
- const blank=Array(10).fill(0)
+ const blank=Array(12).fill(0)
  const old=JSON.stringify({counts:{phone:1},best:20})
  const legacy=phone({'harbor-v1-bossLog2':old,'harbor-v1-bossLog4':old,
    'harbor-account-clears-guest-head':JSON.stringify({stats:{kills:99},rows:[],offset:0})}).game.account
@@ -88,9 +88,9 @@ async function checkFieldGuide(){
  const a=local.game.account
  assert(!a.meetBoss(1)&&!a.metBoss(1)&&!a.metBoss(2)&&!a.metBoss(4))
  assert(a.meetBoss(2)&&!a.meetBoss(2)&&a.metBoss(2)&&!a.hasCrabMail())
- for(const i of [-1,1.5,10,'0',NaN])assert(!a.defeatEnemy(i))
+ for(const i of [-1,1.5,12,'0',NaN])assert(!a.defeatEnemy(i))
  for(const i of [0,1,2,3,4,4])assert(a.defeatEnemy(i))
- const guestCounts=[1,1,1,1,2,0,0,0,0,0]
+ const guestCounts=[1,1,1,1,2,0,0,0,0,0,0,0]
  const cold=create(local.env).account
  assert(cold.metBoss(2)&&!cold.metBoss(4))
  assert.deepEqual(cold.enemyCounts(),guestCounts)
@@ -104,11 +104,11 @@ async function checkFieldGuide(){
  const b=phone().game.account
  assert(await b.login()&&await b.flush())
  assert(b.metBoss(2)&&b.metBoss(4)&&!b.hasQueenDrop())
- assert.deepEqual(b.enemyCounts(),[1,2,1,1,3,0,0,0,0,0])
+ assert.deepEqual(b.enemyCounts(),[1,2,1,1,3,0,0,0,0,0,0,0])
  a.defeatEnemy(4);b.defeatEnemy(4)
  await Promise.all([a.flush(),b.flush()])
  await a.flush(true);await b.flush(true)
- assert.deepEqual(a.enemyCounts(),[1,2,1,1,5,0,0,0,0,0])
+ assert.deepEqual(a.enemyCounts(),[1,2,1,1,5,0,0,0,0,0,0,0])
  assert.deepEqual(a.enemyCounts(),b.enemyCounts())
  b.defeated(4,31);await b.flush();await a.flush(true)
  assert(!a.hasQueenDrop()&&!a.hasCrabMail())
@@ -127,7 +127,7 @@ async function checkFieldGuide(){
  assert(await returner.login()&&await returner.flush())
  assert(await b.flush(true))
  assert(b.hasQueenDrop()&&!b.takeQueenDrop())
- assert.deepEqual(b.enemyCounts(),[1,3,1,1,5,0,0,0,0,0])
+ assert.deepEqual(b.enemyCounts(),[1,3,1,1,5,0,0,0,0,0,0,0])
  assert.equal(archives.Scout.stages[4].album,0,'夜灯不占沿途藏品位')
  assert.equal(archives.Scout.bossMet,20)
  let resume
@@ -136,7 +136,7 @@ async function checkFieldGuide(){
  returner.defeatEnemy(2);returner.defeatEnemy(2)
  resume()
  assert(await pending&&await b.flush(true))
- assert.deepEqual(b.enemyCounts(),[1,3,3,1,5,0,0,0,0,0],'上一轮同步的回包不能清掉刚击败的小怪')
+ assert.deepEqual(b.enemyCounts(),[1,3,3,1,5,0,0,0,0,0,0,0],'上一轮同步的回包不能清掉刚击败的小怪')
  const low=phone(),write=low.env.write
  let full=true
  low.env.write=(k,v)=>full&&k.endsWith('-Scout-enemyLog')?false:write(k,v)
@@ -145,14 +145,49 @@ async function checkFieldGuide(){
  limited.defeatEnemy(3)
  assert(!await limited.flush())
  assert.equal(limited.state,'storage')
- assert.deepEqual(limited.enemyCounts(),[1,3,3,2,5,0,0,0,0,0])
+ assert.deepEqual(limited.enemyCounts(),[1,3,3,2,5,0,0,0,0,0,0,0])
  full=false
  assert(await limited.flush()&&await b.flush(true))
- assert.deepEqual(b.enemyCounts(),[1,3,3,2,5,0,0,0,0,0],'本机空间恢复后补写，不重复累计')
+ assert.deepEqual(b.enemyCounts(),[1,3,3,2,5,0,0,0,0,0,0,0],'本机空间恢复后补写，不重复累计')
  user='Alice'
  console.log('PASS 分类击退、多端合并、游客归属、首领初遇、灯母夜灯、断网与换号')
 }
+async function checkFirstRun(){
+ const prev=user
+ const {game:s}=phone({},{lobby:true})
+ const a=s.account
+ user='NewDiver'
+ assert(await a.login())
+ s.reset(0,false,false,'ready','fresh')
+ assert.equal(s.mode,'intro')
+ assert(!s.optedOut&&!s.taught&&!s.intros)
+ a.save('started',1)
+ s.finishOpening(false)
+ assert.equal(+a.load('featureBits')||0,0,'加载失败不记录已看完')
+ s.finishOpening();s.optIn(false)
+ a.save('hints',32);a.save('intros',2)
+ assert(await a.flush())
+ assert.equal(archives.NewDiver.started,1)
+ assert.equal(archives.NewDiver.featureBits,4)
+ a.logout()
+ user='SecondDiver'
+ assert(await a.login())
+ assert(!s.chosen&&!s.optedOut&&!s.taught&&!s.intros&&!s.hints)
+ assert(!+a.load('started')&&!+a.load('featureBits'))
+ s.reset(0,false,false,'ready','fresh')
+ s.optIn(true)
+ assert.equal(s.lesson,'move')
+ assert(await a.flush())
+ a.logout()
+ user='NewDiver'
+ assert(await a.login())
+ assert(s.chosen&&s.optedOut&&!s.taught)
+ assert.equal(s.hints,32);assert.equal(s.intros,2)
+ a.logout();user=prev
+ console.log('PASS 同机换号独立记录教学、提示与开场状态')
+}
 async function check(){
+ await checkFirstRun()
  await checkWorkshop()
  await checkFieldGuide()
  const marker='harbor-v1-crabMail',bossKey='harbor-v1-bossLog2',albumKey='harbor-v1-album2'

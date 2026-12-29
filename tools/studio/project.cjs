@@ -56,12 +56,16 @@ function project(data={}){
  const copy=use('./studio-copy')
  copy.validate(data.copy||{})
  const {units,routes}=use('./voyage'),arsenal=use('./arsenal')
- const stages=routes.map(({name,chapter,number,par,length,from,to},level)=>({name,chapter:chapter.name,number,par,length,from,to,level}))
+ const {bossLevels}=use('./archive'),{labels,isLast}=use('./chapters')
+ const stages=routes.map(({name,chapter,number,par,length,from,to},level)=>({
+   name,chapter:chapter.name,chapterId:chapter.id,chapterLabel:labels[chapter.id-1],
+   number,par,length,from,to,level,phases:bossLevels.includes(level)?(isLast(level)?3:2):0
+ }))
  // 只在编辑底图时保留原始点位。实景、试跑和批量检查使用相同的单关入口。
  function spawn(level,seed,studioTemplate=false){
    if(!Number.isInteger(level)||!stages[level])throw Error('关卡不存在')
    seed=routeSeed(seed)
-   const store={'harbor-v1-open':9,'harbor-v1-last':level,'harbor-v1-arsenalBits':7,'harbor-v1-guide':'off','harbor-v1-intros':127,'harbor-v1-taught':11}
+   const store={'harbor-v1-open':stages.length-1,'harbor-v1-last':level,'harbor-v1-arsenalBits':7,'harbor-v1-guide':'off','harbor-v1-intros':127,'harbor-v1-taught':11}
    const read=k=>store[k],write=(k,v)=>{store[k]=v;return true}
    const options={read,write,deviceRead:read,deviceWrite:write,random:()=>.5}
    if(seed)Object.assign(options,{rogueStart:{mode:'stage',level,seed},previewRun:true})
@@ -98,10 +102,7 @@ function trial(data){
    desktop=desktop.replace(from,()=>to)
  }
  replace('if(desktopTools)desk=createDesktop','if(false)desk=createDesktop')
- // 创作台两章均可按阶段调试。第一章大首领的转阶段阈值和深海不同。
- replace('bossPreview===8?2:bossPreview===10?3:0','[3,8].includes(bossPreview)?2:[5,10].includes(bossPreview)?3:0')
- replace('!b.big?.4:phase===2?.65:.30','!b.big?.4:b.deep?(phase===2?.65:.30):(phase===2?.6:.2)')
- replace('if(phase===3){\n     b.riseFrom','if(phase===3&&b.deep){\n     b.riseFrom')
+ // 首领阶段可选范围及切换交给公用试玩入口，避免两份血线随版本漂移。
  replace("upgradeLab?.setup()",`upgradeLab?.setup()
  if(!upgradeLab){
    const mem=new Map()
@@ -111,8 +112,10 @@ function trial(data){
    if(trial){trial['harbor-v1-arsenalBits']=7;trial['harbor-v1-intros']=127}
  }
  const studioSeed=(${routeSeed.toString()})(params.get('seed'))
- if(studioSeed&&review&&!bossPreview&&params.has('preview')&&trial){
-   playerOptions.rogueStart={mode:'stage',level:previewLevel-1,seed:studioSeed}
+ if(review&&!bossPreview&&params.has('preview')&&trial){
+   // 通用预览会给第三章自动分配种子，创作台没传种子时必须保留编辑模板的固定布点。
+   if(studioSeed)playerOptions.rogueStart={mode:'stage',level:previewLevel-1,seed:studioSeed}
+   else delete playerOptions.rogueStart
  }
  const snapshot=params.get('id')
  playerOptions.review=(n,boss,gate,dock)=>{location.search='?id='+snapshot+'&'+(boss?'boss':'preview')+'='+(n+1)+(gate?'&approach=1':'')+(dock?'&dock=1':'')}

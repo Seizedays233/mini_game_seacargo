@@ -12,7 +12,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const errors=[]
    p.on('pageerror',e=>errors.push(e.message))
    await p.route('**/*',r=>r.request().url().startsWith('http://test.local/')?r.fulfill({contentType:'text/html;charset=utf-8',body:html}):r.abort())
-   await p.goto('http://test.local/?boss=10&gallery=1&upgrades=1')
+   await p.goto('http://test.local/?boss=7&gallery=0&upgrades=1&preview=17&desktop=1')
    const frame=(n=0)=>p.evaluate(n=>{
      const {s,lobby,draw}=v
      for(let i=0;i<n;i++)if(lobby.page())s.clock+=1/60;else s.tick(1/60)
@@ -35,10 +35,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const digest=()=>p.evaluate(()=>{const {s}=v;return JSON.stringify([s.goal,s.enemies.map(e=>[e.x,e.y]),s.items.map(e=>[e.x,e.y])])})
    const snap=async id=>{if(process.argv[2]&&!pc)await p.locator('main canvas').screenshot({path:path.join(process.argv[2],id+'.png')})}
    await tap('consent');await tap('signIn')
-   await p.waitForFunction(()=>v.lobby.page()==='home')
-   await tap('depart');const first=await tap('skipIntro')
-   assert.equal(first[1],0);assert(first[2]>0)
+   await p.waitForFunction(()=>!v.lobby.page()&&v.s.cinema.ready(),null,{timeout:5000})
+   assert.equal((await frame())[6],'intro')
    await tap('filmSkip')
+   const first=await tap('skipIntro')
+   assert.equal(first[1],0);assert(first[2]>0)
    const initial=await frame(),map=await digest()
    assert.equal(initial[0],'play')
    await frame(130);await snap('initial')
@@ -59,7 +60,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await tap('chooseRoutes',30);await tap('route-0')
    const reloaded=await tap('routeResume',30)
    assert.equal(reloaded[2],first[2]);assert.equal(await digest(),map)
-   if(reloaded[6])await tap('filmSkip')
+   assert.equal(reloaded[6],'','恢复航程时不能重播已跳过的剧情')
+   assert.equal(reloaded[0],'play')
    await tap('pause');await tap('map',32);await tap('route-0')
    const fresh=await tap('routeRestart',30)
    assert.notEqual(fresh[2],first[2]);assert.notEqual(await digest(),map)
@@ -67,7 +69,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // 第二章跳关测试只在浏览器内存中放开关卡，用真实选关事件生成新航线。
    await tap('pause');await tap('map',32)
    await p.evaluate(()=>{v.s.unlocked=9})
-   await tap('chapterSwitch');await tap('route-8');await tap('routeRestart',32)
+   await tap('chapterSwitch');await tap('chapter-1');await tap('route-8');await tap('routeRestart',32)
    await p.evaluate(()=>{v.s.advanceRadio();v.s.advanceRadio()})
    const prep=await frame(31)
    assert.equal(prep[4],'star',prep)

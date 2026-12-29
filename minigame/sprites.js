@@ -1,9 +1,14 @@
 'use strict'
 const {muzzle:gunTip,windTime}=require('./armed')
 const deepArt=require('./deep-art')
+const heavyArt=require('./heavy-art')
+const rescuePose=require('./achi-rescue')
+const headRing=require('./achi-ring')
+const fin=require('./achi-fin')
 const createWeaponArt=require('./weapon-art')
-function createSprites(c){
+function createSprites(c,layer){
  const trench=deepArt(c)
+ const heavy=heavyArt(c,{dot,line,arc,contour,plate,enamel,shadow})
  const tau=Math.PI*2
  function line(x,y,a,b,k,w){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=k;c.lineWidth=w;c.stroke()}
  function dot(x,y,r,f,k,w=1){c.beginPath();c.arc(x,y,r,0,tau);if(f){c.fillStyle=f;c.fill()}if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}}
@@ -27,7 +32,29 @@ function createSprites(c){
    c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText('O₂',0,1)
    dot(13,-12+Math.sin(t*3),2.2,'#6cbeca','#d8ffff',1);dot(8,-18+Math.cos(t*3),1.3,'#d8ffff');c.restore()
  }
- const gun=createWeaponArt(c)
+ // 武器栏和场景弹药箱使用同一组静态小图。手持枪、蓄力及开火仍逐帧绘制。
+ const drawGun=createWeaponArt(c)
+ let sheet=null,canCache=!!layer&&!!c.drawImage
+ function gun(x,y,id){
+   if(canCache&&Number.isInteger(id)&&id>=0&&id<tint.length){
+     try{
+       if(!sheet){
+         const atlas=layer(156*tint.length,120)
+         if(!atlas||atlas===c.canvas)throw Error('需要独立画布')
+         // 旧版微信的 createCanvas() 不接收尺寸，默认大小只容得下前两把枪。
+         if(atlas.width!==156*tint.length)atlas.width=156*tint.length
+         if(atlas.height!==120)atlas.height=120
+         const ctx=atlas.getContext('2d'),paint=createWeaponArt(ctx)
+         ctx.setTransform(3,0,0,3,0,0)
+         for(let j=0;j<tint.length;j++)paint(26+j*52,20,j)
+         sheet=atlas
+       }
+       c.drawImage(sheet,id*156,0,156,120,x-26,y-20,52,40)
+       return
+     }catch(_){canCache=false;sheet=null}
+   }
+   drawGun(x,y,id)
+ }
  function cache(x,y,t,i){
    const shine=(1+Math.sin(t*3+i))*.5,k=tint[i];shadow(x,y+10,28,10)
    c.save();c.translate(x,y+2*Math.cos(t*3+i));halo(43+shine*5,k)
@@ -46,9 +73,9 @@ function createSprites(c){
      for(const i of [-1,1]){line(i*14,-1,i*14,4,'#ffae42',4);line(4.7*i,-1.5,4.7*i,1.2,'#75ffe1',2.9)}
      arc(0,1,2.35,.55,2.59,'#83ffed',1.1);line(14,5,10,9,ink,2.6);line(10,9,6,9,ink,2.6);dot(5,9,2,'#ffd475',ink)
    }else{
-     ball(0,-1,14.6,'#ffc348','#b54712',ink);rect(-4,-15,8,4,ink);line(-2,-13,2,-13,'#fff798',2.4);line(-4,0,4,0,ink,15);line(-4,-1,4,-1,'#0c5669',12)
-     for(const i of [-1,1])line(i*4.5,-1,i*4.5,1,'#fff3bd',2.55)
-     dot(0,9,5.2,'#3e7282',ink,1.3);for(const i of [-2,0,2])line(i,7,i,11,ink,1.2)
+     ball(0,-1,14.6,'#ffc348','#b54712',ink);headRing(c,0,-13,7.1);line(-4,0,4,0,ink,15);line(-4,-1,4,-1,'#0c5669',12)
+     for(const i of [-1,1])line(i*4.5,-1.3,i*4.5,1.4,'#89fff0',2.9)
+     dot(0,9,5.2,ink,'#ffc629',1.4);for(const i of [-1.7,1.7]){line(i,5.1,i,12.9,'#ffc629',1.1);line(-3.9,9+i,3.9,9+i,'#ffc629',1.1)}
    }
    c.restore()
  }
@@ -202,6 +229,7 @@ function createSprites(c){
  }
  function enemyBody(e,t){
    const {x,y,type}=e
+   if(type>=10)return heavy.enemy(e,t)
    if(type>=5)return trench.enemy(e,t)
    // 所有种类的血条都留在装枪后画，避免与枪口重叠。
    if(type<2)return crab(x,y,e.angle,t,e.state,type===1,1,e.freeze>0,e.flash>.028)
@@ -230,6 +258,7 @@ function createSprites(c){
  // 解除本体的旋转和伸缩后再装枪。枪口在碰撞半径外 15–16 像素，开火时有轻微后坐。
  function enemy(e,t,clean=false){
    const {x,y,gun:i}=e
+   if(e.type===10&&e.state==='wind')heavy.lane(e)
    // 挂索蠕虫保留闪白反馈，受击不能带动绳索两端的固定铆钉。
    const recoil=e.flash>0&&!e.wire
    if(recoil){
@@ -239,7 +268,7 @@ function createSprites(c){
      c.rotate(a);c.scale(1-force*.042,1+force*.033);c.rotate(-a);c.translate(-x,-y)
    }
    enemyBody(e,t)
-   let bar=y-24
+   let bar=y-(e.type>=10?Math.max(37,e.r+10):24)
    if(i!=null){
      const a=e.angle==null?Math.PI/2:e.angle,k=tint[i],fire=e.fireFlash>0
      const muzzle=gunTip(e)-(fire?1:0)
@@ -574,172 +603,7 @@ function createSprites(c){
      plate([-2.5,-36,0,-37-16*d,2.5,-36],'#fff')
    }
  }
- // 从战斗俯视姿势连续翻到三分之二侧面。原点是包心，初始每 2.37 单位等于游戏内 1 像素。
- function suspendedDiver(p,side,weapon,t){
-   const {roll:q,bend:b,kick:k,swing:u,grip,light,release,drift,settle}=p
-   const navy='#04213a',orange='#ff810c',sun='#ffbe25',honey='#ffea80'
-   const mix=(a,z,e=q)=>a+(z-a)*e
-   function oval(x,y,w,h,fill,stroke,lw=1){
-     c.save();c.translate(x,y);c.scale(1,h/w)
-     dot(0,0,w,fill,stroke,lw);c.restore()
-   }
-   function goldBolt(x,y,r){
-     dot(x,y,r,'#f4a20a','#63240e',1.25);dot(x-r*.23,y-r*.29,r*.58,'#ffed7d')
-   }
-   // 前后两脚各有一点相位差，失速后还会漂一小段，卷扬时再轻轻蹬两下。
-   function leg(near){
-     const sign=near?1:-1
-     const trail=drift*(near?.24:-.12)+.31*settle+.45*b+.21*u
-     c.save()
-     c.translate(mix(-4,near?16:14),mix(sign*12,13+6*b+(near?4:-3)))
-     c.rotate(mix(.18*sign,.07+sign*.31+trail+sign*k*.2))
-     line(0,0,21,0,navy,17+10*q)
-     line(0,0,21,0,near?orange:'#b74c12',12+9*q)
-     if(near)line(4,-4-2*q,15,-4-2*q,sun,4)
-     c.translate(18,0);c.rotate(q*(.26+.16*b-.13*sign*k+.09*u))
-     line(-2,0,11,0,navy,19);line(0,0,11,0,near?'#296181':'#194462',13)
-     c.translate(10+sign*2*Math.sin(4*t)*(1-q),0)
-     c.rotate(q*(-.13-.24*b+sign*k*.28+u*.18))
-     // 圆头短脚蹼，厚底与鞋帮连成一体。
-     line(-1,0,11,0,navy,23)
-     line(-1,0,11,0,near?'#ff9812':'#c4580d',17)
-     line(6,-3,11,-3,near?'#ffdc46':'#ff9c13',9)
-     arc(10,0,6.5,4.57,5.9,near?'#fff6bc':'#ffca49',2.6)
-     line(0,-8,0,8,navy,9);line(0,-7,0,7,near?'#5485a4':'#285274',4)
-     c.restore()
-   }
-   function arm(near){
-     const sign=near?1:-1
-     const a=1.1+.27*settle+.10*b+.16*u+sign*(.26*drift+.14*k)
-     // 放开武器时两只手先松开，再朝下收拢。远侧的手从头盔后方绕过。
-     const angle=mix(sign*(Math.PI-.06-1.39*release),near?a:a+.56-tau)
-     c.save();c.translate(mix(-17,near?-5:-26),mix(28*sign,19+(near?9:10)*b))
-     c.rotate(angle)
-     line(0,0,16,0,navy,23+4*q)
-     line(0,0,16,0,near?orange:'#ae420d',17+4*q)
-     if(near)line(2,-6,12,-6,sun,4)
-     c.translate(13,0)
-     c.rotate(mix(sign*(.67-.55*release),.14+.22*u+.15*drift))
-     const forearm=mix(23,near?9:13)
-     line(0,0,forearm,0,navy,20)
-     line(0,0,forearm,0,near?sun:'#d5650c',14)
-     c.translate(forearm,0)
-     const r=9+4.5*q
-     dot(3,0,r,near?'#253e80':'#172e57',navy,3)
-     dot(1,6+3*q,r*.45,near?'#37528a':'#193561',navy,2)
-     if(near)arc(3,0,r-4,4.91,6.03,'#688fce',3.7)
-     line(-7,-9,-7,9,navy,10);line(-7,-9,-7,9,near?sun:'#c36515',5)
-     if(near)line(-7.5,-7,-7.5,-3,honey,2.7)
-     c.restore()
-   }
-   leg(false);arm(false);leg(true)
-   // 背包下露出一小截圆滚滚的潜水服。肩带受力时，衣服和头盔稍晚才跟上来。
-   c.save();c.translate(0,q*(10+8*b+3*settle))
-   oval(0,1,31,28,orange,navy,3.4)
-   arc(0,0,25,.31,1.84,'#da4506',4)
-   line(16,-5,11,21,navy,10);line(16,-5,11,21,'#27728c',4.5)
-   line(-14,-4,-18,18,navy,10);line(-14,-4,-18,18,'#cc261c',5)
-   c.restore()
-   if(release<1){
-     c.save();c.translate(-9*2.37,0);c.rotate(-Math.PI/2)
-     c.scale(2.37*side,2.37);c.rotate(1.76*release);c.scale(1,1-.7*release)
-     c.globalAlpha*=1-release*release
-     heldGun(weapon,t,0,0)
-     c.restore()
-   }
-   // 黄铜大头盔。视窗从俯视的窄缝逐渐转开，提起后目光朝下。
-   c.save()
-   c.translate(mix(-33.2,-55+5*b),q*(13+9*settle+19*b+p.nod*4))
-   c.rotate(q*(-.23-.25*settle-.59*b-.12*p.nod))
-   const radius=31.5+11.5*q
-   c.scale(radius/43,radius/43)
-   const shell=c.createRadialGradient(-8,-23,2,0,0,44)
-   shell.addColorStop(0,'#ffde6a');shell.addColorStop(.33,'#ffab12');shell.addColorStop(.78,'#ff7504');shell.addColorStop(1,'#c93606')
-   dot(0,0,43,shell,navy,3.4)
-   arc(0,0,40.1,3.82,5.96,'#ffdd62',2.5)
-   arc(0,0,36.6,4.2,4.7,'#fff4b3',5.9)
-   dot(6,-36,2.8,'#fffdd8')
-   arc(0,0,39.6,.63,2,'#a33010',3.3)
-   c.save();c.translate(32*q,2*q)
-   c.globalAlpha*=q
-   oval(0,0,12.4,15.8,'#ffae16',navy,2.7)
-   oval(0,0,8.7,11.9,'#371c23',honey,1.6)
-   for(const i of [-1,1])line(3*i,-10,3*i,10,sun,2.1)
-   line(-9,0,9,0,sun,2.4);arc(0,0,12,3.53,5.12,'#fff9bc',2.4)
-   c.restore()
-   // 视窗、表情和呼吸阀共用一个透视变换，不切换人物贴图。
-   c.save();c.translate(mix(-22,-11),4*q);c.scale(.29+.71*q,1)
-   oval(0,0,32,27,'#efa113','#692613',3.2)
-   oval(-.5,-.6,29.7,24.7,'#ffcc29','#ffef97',1.8)
-   const glass=c.createLinearGradient(-8,-22,6,22)
-   glass.addColorStop(0,'#316599');glass.addColorStop(.42,'#071634');glass.addColorStop(1,'#0c365f')
-   oval(0,0,26,20.8,glass,navy,2.8)
-   arc(-2,-2,18,3.94,4.49,'#c0faff',3.4)
-   dot(1,-18,1.6,'#dcfaff')
-   c.save();c.globalAlpha*=q
-   for(const i of [-1,1]){
-     // 打捞全程保持两枚叉眼，随面罩一起转动。
-     c.save();c.translate(i*10.5-1.5,1+settle);c.lineCap='round'
-     for(const [color,width] of [['#12637e',6.6],['#80ffed',3.9]]){
-       line(-4.6,-4.9,4.6,4.9,color,width)
-       line(-4.6,4.9,4.6,-4.9,color,width)
-     }
-     c.restore()
-     goldBolt(i*28,0,1.65);goldBolt(i*18,-19.6,1.55)
-   }
-   c.translate(-4,23)
-   dot(0,0,9,'#f7a315','#702810',1.8);dot(0,0,6.6,'#2d1d25','#ffe992',1.4)
-   for(const x of [-2.4,2.4])line(x,-6,x,6,sun,1.8)
-   line(-6,0,6,0,sun,1.8)
-   c.restore();c.restore()
-   // 舱顶圆阀在翻身时沿头盔曲面移动。
-   c.translate(3-3*q,-39*q)
-   line(0,3,0,-9*q,navy,12);line(0,3,0,-9*q,sun,7)
-   oval(0,0,11,6,'#ffad04','#673608',2)
-   c.translate(0,-12*q);c.scale(1,1-.55*q)
-   const wheel=14.5+3*q
-   dot(0,0,wheel,'#40190b',navy,4.6)
-   for(let j=0;j<3;j++){
-     const a=j*tau/3+p.wheel
-     line(0,0,wheel*Math.cos(a),wheel*Math.sin(a),sun,3.6)
-   }
-   dot(0,0,wheel,null,sun,4.3);arc(0,0,wheel,3.46,5.91,hot,2.2)
-   goldBolt(0,0,4)
-   c.restore()
-   arm(true)
-   // 红邮包及顶部加固提手。背带、缝线、扣环都和包共用受力点。
-   c.save();c.translate(0,1.6*grip);c.rotate((q-1)*Math.PI/2)
-   c.scale(1+.026*grip,1-.048*grip)
-   for(const i of [-1,1]){
-     line(i*19,11,i*24,21+b*7,navy,9)
-     line(i*19,11,i*24,21+b*7,'#922816',5)
-   }
-   line(-9,-5,9,-5,navy,41);line(-9,2,9,2,navy,41)
-   line(-9,-5,9,-5,'#ff472e',35);line(-9,2,9,2,'#b01912',35)
-   rect(-26,-10,52,17,'#e72a16')
-   line(-19,-18,19,-18,'#ff8d53',2.8)
-   for(let j=-2;j<=2;j++)line(j*6-1,15,j*6+1,15,'#ff9361',1.3)
-   for(const i of [-1,1]){
-     line(i*21,-16,i*21,15,'#6b1518',7);line(i*21,-16,i*21,15,'#a62419',3)
-     for(const y of [-14,14])goldBolt(i*21,y,4.1)
-   }
-   plate([-15,-11,15,-11,15,9,-15,9],'#ffe6b9','#8c2016',1.6)
-   for(const i of [-1,1])line(i*14,8,0,-4,'#dc841c',1.25)
-   plate([-14,-10,14,-10,0,1],'#fffde9','#d65315',1.65)
-   dot(0,1,3.7,'#e52322','#861d14',1.1);dot(-1,.1,1.3,'#ff9f63')
-   if(light>0){
-     c.save();c.globalAlpha*=light
-     line(-18,-19,17,-19,'#fff5bc',2.5);c.restore()
-   }
-   c.restore()
-   c.save();c.globalAlpha*=q
-   for(const i of [-1,1]){
-     line(i*13,-19,i*13,-30,navy,8);line(i*13,-19,i*13,-30,'#cb6421',4)
-   }
-   line(-14,-30,14,-30,navy,9);line(-14,-30,14,-30,sun,5)
-   line(-11,-31,9,-31,honey,1.5)
-   c.restore()
- }
+ function suspendedDiver(p,side,weapon,t){rescuePose.draw(c,heldGun,p,side,weapon,t)}
  // 俯视持枪沿准星中轴绘制，枪口和动作仍对应各自的开火位置。
  function rivetBarrel(){
    line(0,-22,0,-27,ink,8);line(0,-22,0,-27,'#5087a3',5)
@@ -827,8 +691,9 @@ function createSprites(c){
    for(const i of [-1,1]){
      const a=18+i*(moving?Math.sin(17*t)*4:Math.sin(4*t))
      line(i*5,4,i*7,a,'#061f32',7);line(i*5,4,i*7,a,'#106080',4)
-     line(i*6,a-1,i*8,a+4,'#dd7913',8);line(i*6,a-1,i*8,a+3,'#ffce32',6);line(i*6,a,i*6,a+3,'#fff6b5',1)
      if(dash)line(i*7,a+7,i*9,a+28,'#b2fff2',3)
+     const kick=i*Math.sin((moving?17:4)*t)
+     fin(c,i*6.35,a-.7,-i*.135+.06*kick,.32,kick)
    }
    line(0,3,0,8,'#043143',25);line(0,3,0,8,'#176581',21)
    const slide=heldGun(weapon,t,charge,flash,burst)
@@ -843,10 +708,13 @@ function createSprites(c){
    for(let i of [-1,1])dot(i*12,-4,4,'#ffe173','#5c431d')
    ball(0,-5,13.3,'#ffbe21','#be4b05')
    line(-8,-12,8,-12,'#523210',7.5);line(-7,-12,7,-12,'#053b52',5);line(-5,-13,2,-13,'#8be3fa',1.7)
-   dot(0,-4,5.3,'#e68b11','#8b5410',1.1);dot(0,-4,4.1,'#ffb41d','#ffe874',1);line(-3,-5,3,-5,'#835024',1)
+   headRing(c,0,-4,4.92,0)
    for(let i of [-1,1])dot(i*10,-5,1.4,'#ffe795','#583414')
-   line(-5,9,5,9,'#05263a',18);line(-5,9,5,9,'#ba460d',15);rect(-10,2,20,13,'#ff7c1c');rect(-10,2,20,2,'#ffc45c')
-   rect(-6.5,5,13,8,'#fff6dd');line(-6,5.6,0,9.5,'#e95b18',1.5);line(0,9.5,6,5.6,'#e95b18',1.5)
+   line(-4,9,4,9,'#140d20',19);line(-4,9,4,9,'#b8041b',16)
+   rect(-10,3,20,13,'#eb0b21')
+   line(-8.5,3.8,8.5,3.8,'#200e14',5);line(-8.5,3.8,8.5,3.8,'#ffd230',3.4)
+   rect(-6.5,7,13,7.5,'#fff6dd');line(-6,7.5,0,11,'#b43316',1.2);line(0,11,6,7.5,'#b43316',1.2)
+   dot(0,11,1.58,'#ed1530','#721217',.52)
    c.restore()
  }
  // 邮局的双桨打捞艇。船头朝下，绞盘出口在 (0,56)，警灯在夹紧邮包后转绿。
@@ -1067,6 +935,6 @@ function createSprites(c){
    }
    c.restore()
  }
- return {diver,suspendedDiver,recoverySub,crab,bottle,bubble,gun,cache,portrait,enemy,venom,venomHit,enemyRound,enemyImpact}
+ return {diver,suspendedDiver,recoverySub,crab,bottle,bubble,gun,cache,portrait,enemy,venom,venomHit,enemyRound,enemyImpact,heavyRound:heavy.round}
 }
 module.exports=createSprites

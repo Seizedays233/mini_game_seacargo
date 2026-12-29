@@ -16,7 +16,8 @@ for(const {level,name} of game.stages){
  assert.equal(batch.errors,0,name+' '+JSON.stringify(issues.slice(0,3)))
  for(const row of batch.rows){
    assert(row.length>0&&row.enemies>0&&row.maxGap>0)
-   if(level>=5)assert(row.schools>0&&row.enemies>=5*row.schools)
+   if(level>=5&&level<10)assert(row.schools>0)
+   assert(row.enemies>=5*row.schools)
    schools+=row.schools
  }
  passed+=batch.passed;warned+=batch.warnings
@@ -25,7 +26,7 @@ for(const {level,name} of game.stages){
 const sample=audit(game,8,999999,3)
 assert.deepEqual(sample.rows.map(r=>r.seed),[999999,100000,100001])
 assert.deepEqual(sample,audit(game,8,999999,3))
-for(const args of [[-1,123456,1],[10,123456,1],[1,99999,1],[1,1000000,1],[1,123456,101],[1,123456,0],[1,123456,1.5]])
+for(const args of [[-1,123456,1],[game.stages.length,123456,1],[1,99999,1],[1,1000000,1],[1,123456,101],[1,123456,0],[1,123456,1.5]])
  assert.throws(()=>audit(game,...args),{status:400})
 function inspect(level,change){
  const instance={...game,spawn(l,seed){

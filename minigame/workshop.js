@@ -1,7 +1,8 @@
 'use strict'
 const {workshop,modIds}=require('./archive')
 const arsenal=require('./arsenal')
-// 装备只在出发时结算。津贴由去重后的通关、邮戳与收藏记录计算，不单存可重复发放的余额。
+const {progress}=require('./collection')
+// 装备只在出发时结算。津贴由各关永久进度计算，同一进度多次送达不重复发放。
 const {parts:gearParts,plugins:mods,prices}=require('./studio-stats')
 const parts=[
  '提高铆钉枪每发伤害','增加储氧量，氧气表始终按百分比显示',
@@ -36,17 +37,30 @@ function grant(s,i){
 }
 const paid=n=>prices.slice(0,n).reduce((a,b)=>a+b,0)
 const cost=levels=>levels.reduce((a,n)=>a+paid(n),0)
-const cleared=(s,i)=>!!(s.stamps[i]&1||s.bests[i]>0)
+const cleared=(s,i)=>!!(s.stamps[i]&1||s.bests?.[i]>0)
 function stats(s){
  try{return s.account.clearStats()?.stages||[]}catch(_){return []}
 }
+function stagePay(s,i,owned=s.album[i]){
+ return cleared(s,i)?2*progress(s,i,false,owned).score:0
+}
 function total(s,logs=stats(s)){
- return s.stamps.reduce((sum,stamp,i)=>{
-   if(!cleared(s,i))return sum
-   let items=s.album[i],extra=0
-   while(items){items&=items-1;extra+=10}
-   return sum+80+20*Math.max(1,logs[i]?.clears||0)+(stamp&2?20:0)+(stamp&4?20:0)+extra
- },0)
+ const grant=s.account?.user==='demo'&&s.account.demo?s.account.trialCredit||0:0
+ return s.stamps.reduce((sum,_,i)=>sum+stagePay(s,i),0)+(s.legacyCredit||0)+grant
+}
+// 旧版可以靠重复送达购买装备。只保留已购部分超出新总额的差额，降级后仍可退款。
+// 补差随该账号方案保存一次，之后的新进度不抵扣这笔差额。
+function restoreCredit(s){
+ const plan=read(s)
+ s.legacyCredit=plan.legacyCredit||0
+ if(s.legacyCredit||!plan.levels.some(Boolean))return
+ const earned=total(s)
+ if(!earned)return
+ const deficit=cost(plan.levels)-earned
+ if(deficit<=0)return
+ s.legacyCredit=plan.legacyCredit=deficit
+ plan.at=Math.max(s.account.now(),plan.at+1)
+ s.account.save('workshop',JSON.stringify(plan))
 }
 function read(s){
  let raw
@@ -107,4 +121,4 @@ function savePlan(s,plan){
  s.account.flush()
  return ''
 }
-module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,read,cost,gear,loadout,change,select,clearEarlyPicks}
+module.exports={parts,groups,plugins,unlocked,grant,prices,cleared,stats,total,stagePay,restoreCredit,read,cost,gear,loadout,change,select,clearEarlyPicks}

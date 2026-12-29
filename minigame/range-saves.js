@@ -1,6 +1,7 @@
 'use strict'
 // 靶场只借用配装。快照不含航程种子、资源、收集、账号或奖励，也不作为续关存档读取。
 const arsenal=require('./arsenal')
+const {chapterLimit}=require('./rogue')
 const shop=require('./workshop')
 const {modIds}=require('./archive')
 const {validRoutes,validPerks,isLink,paired,linkStart,evolutions}=require('./rogue-catalog')
@@ -10,7 +11,7 @@ const length=(a,n)=>Array.isArray(a)&&a.length===n
 const blank=()=>arsenal.weapons.map(()=>({stars:0,evos:[],perks:[]}))
 const gunSlots=shop.groups[0].slots
 function valid(s){
- if(!s||s.v!==1||!index(s.level,10)||!index(s.weapon,4)||!length(s.slots,4)||s.slots[0]!==0||
+ if(!s||s.v!==1||!index(s.level,require('./chapters').stageCount)||!index(s.weapon,4)||!length(s.slots,4)||s.slots[0]!==0||
     new Set(s.slots).size!==4||!s.slots.every(id=>index(id,7))||!length(s.guns,7)||
     !length(s.levels,16)||!s.levels.every(n=>index(n,6))||!Array.isArray(s.mods)||s.mods.length>2||
     !s.mods.every(k=>modIds.includes(k))||new Set(s.mods).size!==s.mods.length)return false
@@ -24,7 +25,7 @@ function valid(s){
    total+=n
  }
  // 已拿到的联动可能在改装降级后变为未激活。保留原路线，仍由实战的 ready 判定是否生效。
- return total<=21
+ return total<=chapterLimit(s.level)
 }
 function build(level,slots,gear){
  return {v:1,level,slots:slots.slice(),weapon:0,guns:blank(),mods:gear.mods.slice(),
@@ -77,7 +78,9 @@ function encode(snapshot){
    n|=value<<bits;bits+=width
    while(bits>=6){body+=chars[n&63];bits-=6;n>>>=6}
  }
- put(level,4);put(weapon,2)
+ // 旧码的关卡位不变。保留值 15 后附加两位以容纳 3-6 至 3-8。
+ put(Math.min(15,level),4);put(weapon,2)
+ if(level>=15)put(level-15,2)
  for(const id of slots.slice(1))put(id,3)
  for(let i=0;i<2;i++)put(modIds.indexOf(mods[i])+1,2)
  for(const v of levels)put(v,3)
@@ -93,7 +96,7 @@ function encode(snapshot){
 function decode(value){
  if(typeof value!=='string'||value.length>128)return null
  const code=value.replace(/\s/g,'')
- if(!/^SH1-[a-zA-Z0-9_-]{19,52}$/.test(code))return null
+ if(!/^SH1-[a-zA-Z0-9_-]{19,57}$/.test(code))return null
  const body=code.slice(4,-2)
  if(check(body)!==code.slice(-2))return null
  let pos=0,bits=0,n=0
@@ -103,7 +106,7 @@ function decode(value){
    n>>>=width;bits-=width
    return v
  }
- const level=read(4),weapon=read(2),slots=[0,read(3),read(3),read(3)]
+ const marker=read(4),weapon=read(2),level=marker===15?15+read(2):marker,slots=[0,read(3),read(3),read(3)]
  if(slots.some(id=>!index(id,7)))return null
  const mods=[read(2),read(2)].filter(Boolean).map(i=>modIds[i-1])
  const levels=Array.from({length:16},()=>read(3)),guns=blank()

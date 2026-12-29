@@ -49,7 +49,8 @@ const copy={
  'talk.route.9.ending':'交接完毕。',
  'talk.lure.safe':'躲开了！',
  'book.enemy.0.story':'身上有个邮戳。\n问就是不记得。',
- 'book.enemy.0.response':'看准空隙！',
+ 'book.enemy.0.tip':'靠近就冲撞\n看准空隙反击',
+ 'book.enemy.0.response':'旧版图鉴提示',
  'book.boss.2.mail.text':'甲\n乙\n丙\n丁',
  'book.boss.4.repair.reply':'想早点下班。',
  'book.boss.4.story':'灯还亮着。',
@@ -80,7 +81,9 @@ assert.equal(draft.voyage.routes[9].ending,copy['talk.route.9.ending'])
 assert.deepEqual(draft.voyage.routes[4].finale.gate[0].slice(1),['给你让条路。'])
 assert.equal(notes.telegram.safe,'躲开了！')
 assert.deepEqual(draft['enemy-file'].entries[0].story,['身上有个邮戳。','问就是不记得。'])
-assert.equal(draft.voyage.units[0][3],'看准空隙！')
+assert.deepEqual(draft['enemy-file'].entries[0].tip,['靠近就冲撞','看准空隙反击'])
+assert(!fields.some(f=>f.key.endsWith('.response')))
+assert.throws(()=>validate({'book.enemy.888.response':'无此角色'}))
 assert.deepEqual(draft['crab-file'].notice.lines,['甲','乙','丙','丁'])
 assert.equal(draft.queen.file.repair.reply,'想早点下班。')
 assert.deepEqual(draft['crab-file'].files[4].story,['灯还亮着。'])
@@ -94,6 +97,36 @@ assert.equal(notes.keyboard[4],'一次发射'+(pellets===9?'九':pellets)+'颗�
 assert.equal(notes.touch[4],notes.keyboard[4])
 assert.equal(load(copy,{'weapon.4.pellets':9})['studio-notes'].keyboard[4],'一次发射九颗。')
 assert.equal(notes.items[2],'请尽快拾取。')
+// 首次拾取的说明从实际弹框读取，武器名、实时弹量和按钮保持游戏原值。
+function pickupCard(id,keyboard=false,rogue=true){
+ const out=[],noop=()=>{},c={save:noop,translate:noop,scale:noop,restore:noop,measureText:v=>({width:v.length*12})}
+ const s={keyboard,rogue,guns:[0,6,id,1],lastGun:2,ammo:[12,3,17,110],colors:[],weapons:require('../minigame/arsenal').weapons}
+ require('../minigame/pilot')(c,s,{gun:noop},{},{box:noop,register:noop,label:t=>out.push(t)}).modal(0)
+ return out
+}
+const pickups=fields.filter(f=>f.group==='初遇'&&f.icon==='weapon')
+for(let id=1;id<=6;id++){
+ const each=pickups.filter(f=>f.typeId===id)
+ assert.deepEqual(each.map(f=>f.key),['trait','line1',...(id<4?['desktop']:[]),'line2'].map(k=>'pickup.'+id+'.'+k))
+ assert(pickupCard(id).every(t=>!/[{}]/.test(t)))
+}
+assert.equal(pickupCard(5)[3],'握枪停火 1.5 秒，单发伤害升至 98 点。')
+load({'pickup.common.title':'新装备','pickup.common.touch':'点这里换弹','pickup.common.desktop':'键鼠换弹','pickup.common.classic':'固定关卡',
+  'pickup.1.trait':'速射','pickup.1.line1':'推摇杆','pickup.1.desktop':'按左键','pickup.1.line2':'每秒 {射速} 发。',
+  'pickup.4.line2':'{弹数}颗共 {全中} 点。','pickup.5.line1':'{蓄满} 秒后 {满蓄伤害} 点。','pickup.6.line2':'回程 {回程} 点。'},
+  {'weapon.1.rate':9,'weapon.4.pellets':9,'weapon.4.damage':10,'weapon.5.chargeTime':2,'weapon.5.bonus':100,'weapon.6.back':40})
+assert.deepEqual(pickupCard(1),['新装备','潮汐步枪','速射   ·   17 发   ·   打空自动换弹','推摇杆','每秒 9 发。','知道了','点这里换弹'])
+assert.equal(pickupCard(1,true)[3],'按左键')
+assert.equal(pickupCard(1,true)[6],'键鼠换弹')
+assert.equal(pickupCard(1,true,false)[6],'固定关卡')
+assert.equal(pickupCard(4)[4],'九颗共 90 点。')
+assert.equal(pickupCard(5)[3],'2 秒后 114 点。')
+assert.equal(pickupCard(6)[4],'回程 40 点。')
+load({'pickup.common.confirm':'明白','pickup.common.reload':'自动装填','pickup.common.fixed':'弹量有限'})
+assert.equal(pickupCard(1)[5],'明白')
+assert(pickupCard(1)[2].endsWith('自动装填'))
+assert(pickupCard(1,true,false)[2].endsWith('弹量有限'))
+assert.throws(()=>load({'pickup.1.line1':'错用 {回程} 点。'}),/占位符/)
 const restored=load({})
 assert.deepEqual(restored['crab-file'].files,base['crab-file'].files)
 assert.deepEqual(restored['photo-story'].intro,base['photo-story'].intro)

@@ -1,4 +1,5 @@
 'use strict'
+const {chapterOf,labels:chapterLabels,isLast}=require('./chapters')
 const createDive=require('./core')
 const upgradedShot=require('./rogue-fire')
 const {discRange,discRank}=require('./rogue-catalog')
@@ -7,6 +8,8 @@ const drawLure=require('./lure-art')
 const lure=require('./lure')
 const drawCommission=require('./commission')
 const photoStory=require('./photo-story')
+const teaStory=require('./tea-story')
+const features=require('./feature-notices')
 const notes=require('./studio-notes')
 const arsenal=require('./arsenal')
 const {weapons:wp}=require('./studio-stats')
@@ -23,6 +26,7 @@ const createSprites=require('./sprites')
 const createReef=require('./reef')
 const createPilot=require('./pilot')
 const createBattleView=require('./boss-view')
+const {trapped:underCup,currentCup}=require('./tea-battle')
 const {createFile,canRead}=require('./crab-file')
 const {createEnemyFile}=require('./enemy-file')
 const createCrabMail=require('./crab-mail')
@@ -42,14 +46,16 @@ const presets=require('./range-saves')
 const createChamber=require('./range-engine')
 const createRangeView=require('./range-view')
 function createPort(canvas,env,session){
- const c=canvas.getContext('2d'),s=session?createChamber(env,session.loadout,session.mode):createDive(env),art=createSprites(c),map=createReef(c)
+ const c=canvas.getContext('2d'),s=session?createChamber(env,session.loadout,session.mode):createDive(env),art=createSprites(c,env.layer),map=createReef(c)
  if(session){s.readLayout=session.readLayout;s.keyboard=!!env.desktop&&!session.phone}
  else if(env.previewRun)env.studioStart?.(s)
+ const teaFilm=require('./tea-film').create(c,env)
+ let feature=null,featureAge=0,featureDock=null
  const brand=createBrand(c,s,art,{box,ring,line,label,register,gradient},env)
  const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register},env.layer)
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
- const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,shot5:cinema.shot5})
- const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient}),transit=createTransit(c)
+ const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,layer:env.layer,shot5:cinema.shot5})
+ const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient,layer:env.layer}),transit=createTransit(c)
  const teach=createGuide(c,{box,ring,line,label:playLabel,measure})
  const controls=createControls(c,s,art,{box,ring,line,label,gradient,clear})
  const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer,shot5:cinema.shot5}
@@ -76,7 +82,7 @@ function createPort(canvas,env,session){
  }
  function askRoute(prior,level,resume,restart){
    if(!prior)return false
-   const saved=s.recentRoute(1+Math.floor(level/5))
+   const saved=s.recentRoute(1+chapterOf(level))
    routeChoice={prior,level,resume,restart,saved}
    clear();buttons=[]
    return true
@@ -113,6 +119,7 @@ function createPort(canvas,env,session){
    nextChapter:()=>act('next'),
    currentLevel:()=>parked||trialHome?s.level:(s.recentRoute()?.level??s.unlocked),
    rect:(x,y,w,h)=>({left:margin*scale/ratio+x*scale,top:y*scale,width:w*scale,height:h*scale}),
+   hasLaunchTarget:()=>!!(launchOptions?.query?.rescue||launchOptions?.query?.relic),
    entered:async()=>{const options=launchOptions;launchOptions=null;await enter(options||{},true)},
    confirmRoute:(level,go)=>{
      if(env.lobby){
@@ -129,7 +136,7 @@ function createPort(canvas,env,session){
      if(resume&&(parked||env.askRoute||env.lobby&&s.rogue)&&s.mode==='pause'&&s.level===i&&!challenge)s.resume()
      else{
        if(trialHome){env.bossPreview=env.lurePreview=0;env.gatePreview=env.dockPreview=false}
-       const origin=env.lobby&&!challenge?(resume&&s.recentRoute()?.level===i?'continue':'fresh'):
+       const origin=env.lobby&&!challenge?(resume&&(s.recentRoute()?.level===i||i===0&&+s.account.load('started'))?'continue':'fresh'):
          env.askRoute&&!trialHome&&!challenge?'pick':'select'
        if(!s.reset(i,false,challenge,'ready',origin))return false
      }
@@ -173,7 +180,8 @@ function createPort(canvas,env,session){
    s.lookX=axis.ux;s.lookY=axis.uy
    s.begin()
  }
- let previewFinale=!!(env.finalePreview&&s.route.finale),previewTime=0
+ const previewTea=!!(env.finalePreview&&s.level===17)
+ let previewFinale=!!(env.finalePreview&&(s.route.finale||previewTea)),previewTime=0
  let previewWait=previewFinale&&!!env.previewAudioReady&&!env.previewAudioReady()
  const panel=()=>lobby.active()||share.active()||settings.active()||cabinetOpen||previewFinale
  let pads=null
@@ -182,7 +190,7 @@ function createPort(canvas,env,session){
  let margin=0
  let starting=false,frozen=false,phone=!!session?.phone,mouse=null,playerX=195,playerY=330
  const navy='#06253b',mint='#69f2d2',gold='#ffc15c',white='#f5ffff',pale='#b3d6df'
- let survey='',book=-1,albumPage=0,albumItem=-1,menu=false,guide=null,H=844,scale=1,ratio=1,top=0,bottom=0,cam=0,row,cy,R,midx,playBottom,slotW,slotX,cardY,buttons=[],pending={},keys={},space=false
+ let survey='',book=-1,menu=false,guide=null,H=844,scale=1,ratio=1,top=0,bottom=0,cam=0,row,cy,R,midx,playBottom,slotW,slotX,cardY,buttons=[],pending={},keys={},space=false
  function box(x,y,w,h,r,fill,stroke,lw=1){
    r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r)
    c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h);c.quadraticCurveTo(x,y+h,x,y+h-r)
@@ -202,14 +210,41 @@ function createPort(canvas,env,session){
  }
  function gradient(y,h,a,b){const k=c.createLinearGradient(0,y,0,y+h);k.addColorStop(0,a);k.addColorStop(1,b);return k}
  let child=null,dimensions
+ let fullRatio=1,scaledLevel=-1,sampleMs=0,sampleCount=0,slowCount=0
+ function setPixels(value){
+   const [w,,,,,windowWidth]=dimensions
+   ratio=value
+   canvas.width=Math.round(windowWidth*ratio/scale);canvas.height=Math.round(H*ratio)
+   margin=(windowWidth-w)*.5*ratio/scale
+ }
+ // 只改变绘制像素。窗口、摇杆坐标和 60 Hz 物理步长保持不变，切关恢复原画质。
+ function checkFrameTime(ms){
+   if(!dimensions||fullRatio<1.8||range)return
+   const inStage=s.level>=10&&s.level<=17&&!lobby.active()&&!previewFinale
+   if(scaledLevel>=0){
+     if(inStage&&scaledLevel===s.level&&!['win','lost','transit'].includes(s.mode))return
+     setPixels(fullRatio);scaledLevel=-1
+   }
+   if(!inStage||s.mode!=='play'||feature||s.dock.call||s.dock.aboard||ms<=0||ms>150){
+     sampleMs=sampleCount=slowCount=0;return
+   }
+   sampleMs+=ms;sampleCount++
+   if(ms>36)slowCount++
+   if(sampleMs<1600)return
+   // 正常的 30 帧锁帧、单次资源加载和偶发抖动均不触发。
+   if(slowCount*2>=sampleCount&&sampleMs>36*sampleCount){
+     setPixels(Math.max(1.5,fullRatio*.75));scaledLevel=s.level
+   }
+   sampleMs=sampleCount=slowCount=0
+ }
  function resize(w,h,dpr,safeTop=0,safeBottom=0,windowWidth=w){
    dimensions=[w,h,dpr,safeTop,safeBottom,windowWidth]
    if(child)return child.resize(...dimensions)
    lobby.cancel();scale=w/W;H=h/scale
    const density=Math.min(2.25,dpr||1,4096/Math.max(windowWidth,h))
-   ratio=desktop&&!env.wx?Math.max(2,Math.min(3,dpr*scale)):density*scale
-   canvas.width=Math.round(windowWidth*ratio/scale);canvas.height=Math.round(H*ratio)
-   margin=(windowWidth-w)*.5*ratio/scale
+   fullRatio=desktop&&!env.wx?Math.max(2,Math.min(3,dpr*scale)):density*scale
+   scaledLevel=-1;sampleMs=sampleCount=slowCount=0
+   setPixels(fullRatio)
    top=safeTop/scale;bottom=safeBottom/scale
    const use=H-top-bottom;R=clamp(use*.075,47,57);cy=H-bottom-R-22;row=cy-R-74;slotW=71;slotX=10
    controls.resize(H,top,bottom,R)
@@ -261,11 +296,19 @@ function createPort(canvas,env,session){
    room.load(original)
  }
  function pause(quiet=true){
+   if(feature)return
    if(range){range.pause();clear();return}
    if(frozen||starting||lobby.active())return
    s.pause(quiet);readingLamp=false;book=-1;menu=false;survey='';clear()
  }
  function act(id){
+   if(feature){
+     if(id!=='featureOK')return
+     features.acknowledge(s,feature)
+     feature=features.pending(s);featureAge=0;buttons=[]
+     last=acc=0;clear();s.click()
+     return
+   }
    if(range&&id.startsWith('range')){range.act(id);return}
    if(id==='chamber'){enterChamber();return}
    if(routeChoice){routeDecision(id);return}
@@ -311,7 +354,15 @@ function createPort(canvas,env,session){
      else s.skipFinale()
      return
    }
-   if(id==='nextPier'){clear();s.advancePier();return}
+   if(id==='nextPier'){
+     clear()
+     if(previewFinale&&previewTea){
+       const i=Math.floor(previewTime/teaStory.span)+1
+       if(i>=teaStory.ending.length)act('skipFinale')
+       else{previewTime=i*teaStory.span;s.click()}
+     }else s.advancePier()
+     return
+   }
    if(id==='replayFinale'){clear();s.replayFinale();return}
    if(id==='transit'){clear();s.skipTransit();return}
    if(id==='autoPhoto'){s.dock.autoIntro=!s.dock.autoIntro;s.click();return}
@@ -334,8 +385,7 @@ function createPort(canvas,env,session){
    }
    if(id==='reload'){s.reloadGun();return}
    if(id==='coach'){if(desktop&&!phone&&env.switchPhone)env.switchPhone();clear();menu=false;book=-1;if(s.lesson||s.catchup){s.skip();s.resume()}else s.training();return}
-   if(book===3&&id.startsWith('relicSlot')){albumItem=+id.slice(9);s.click();return}
-   if(id.startsWith('album')){albumPage=+id.slice(-1);albumItem=-1;s.click();return}
+   if(book===3&&(id.startsWith('relicSlot')||id.startsWith('cab'))){cabinet.act(id,true);s.click();return}
    if(id==='readLetter'&&s.mode==='win'&&s.boss?.letterUnlocked&&canRead(s)){
      book=4;bossIndex=2;bossPage=2;s.boss.letterUnlocked=false;s.click();return
    }
@@ -351,34 +401,34 @@ function createPort(canvas,env,session){
      book=4;bossIndex=4;bossPage=2;s.boss.lampUnlocked=false;s.click();return
    }
    if(book===4&&id.startsWith('boss')){
-     if(id==='bossList'){faunaChapter=Math.floor(bossIndex/5);bossIndex=-1}
+     if(id==='bossList'){faunaChapter=chapterOf(bossIndex);bossIndex=-1}
      else if(id.startsWith('bossChapter'))faunaChapter=+id.slice(-1)
      else if(id.startsWith('bossOpen')&&s.bossMet[+id.slice(8)]){bossIndex=+id.slice(8);bossPage=0;bossFile.reset()}
      else if(id.startsWith('bossPage')&&s.bossMet[bossIndex])bossPage=+id.slice(-1)
      s.click();return
    }
    if(book===0&&id.startsWith('enemy')){
-     if(id.startsWith('enemyOpen')&&enemyFile.unlocked(+id.slice(-1))){enemyIndex=+id.slice(-1);enemyPage=0}
+     if(id.startsWith('enemyOpen')&&enemyFile.unlocked(+id.slice(9))){enemyIndex=+id.slice(9);enemyPage=0}
      else if(id.startsWith('enemyPage'))enemyPage=+id.slice(-1)
-     else if(id==='enemyList'){faunaChapter=enemyIndex>=5?1:0;enemyIndex=-1}
-     else if(id.startsWith('enemyChapter'))faunaChapter=+id.slice(-1)
+     else if(id==='enemyList'){enemyFile.catalog.show(enemyIndex);enemyIndex=-1}
+     else if(enemyIndex<0)enemyFile.catalog.act(id)
      else if(id==='enemyPrev'||id==='enemyNext'){
        enemyIndex=enemyFile.step(enemyIndex,id==='enemyNext'?1:-1)
      }
      s.click();return
    }
-   if(id==='tab3'){albumPage=s.level;albumItem=-1}
+   if(id==='tab3')cabinet.open()
    if(id==='closebook'){
      s.click();lift(()=>{book=enemyIndex=bossIndex=-1;readingLamp=false});return
    }
    if(id==='library'||id.startsWith('tab')){
      enemyIndex=bossIndex=-1;readingLamp=false
-     if(id==='library')faunaChapter=s.level>=5?1:0
+     if(id==='library')faunaChapter=chapterOf(s.level)
      book=id==='library'?0:+id.slice(-1);s.click();return
    }
    if(menu&&id.startsWith('stage')){
      s.click()
-     const level=+id.slice(-1)
+     const level=+id.slice(5)
      const start=()=>lift(()=>{
        menu=false;env.dockPreview=env.gatePreview=false;env.bossPreview=env.lurePreview=0
        s.reset(level,false,false,'ready',env.rogueStart?'pick':'select')
@@ -390,7 +440,7 @@ function createPort(canvas,env,session){
      }else if(s.mode==='lost'){
        env.askRoute({level:s.level,seed,trial:s.rogue.isTrial},level,
          ()=>lift(()=>{menu=false;act('reset')},true),start)
-     }else if(s.mode==='win'&&!s.rogue.isTrial&&s.level%5<4){
+     }else if(s.mode==='win'&&!s.rogue.isTrial&&!isLast(s.level)){
        env.askRoute({level:s.level+1,seed},level,()=>lift(()=>{menu=false;act('next')},true),start)
      }else start()
      return
@@ -398,13 +448,13 @@ function createPort(canvas,env,session){
    if(id==='reset'||id==='next'||id.startsWith('stage')){
      s.click();clear();menu=false;book=-1
      if(id!=='reset'){env.dockPreview=env.gatePreview=false;env.bossPreview=env.lurePreview=0}
-     if(id==='next'&&s.level===4&&env.lobby&&s.rogue){
-       const prior=s.recentRoute(2)
-       if(askRoute(prior,5,()=>s.reset(prior.level,false,false,'ready','continue'),()=>s.next()))return
+     if(id==='next'&&isLast(s.level)&&env.lobby&&s.rogue){
+       const prior=s.recentRoute(2+chapterOf(s.level))
+       if(askRoute(prior,s.level+1,()=>s.reset(prior.level,false,false,'ready','continue'),()=>s.next()))return
      }
      if(id==='next'&&s.rogue?.nextChapterSaved)return env.exitReview?.()
      if(id==='next')s.next()
-     else s.reset(id==='reset'?s.level:+id.slice(-1),id==='reset'&&s.replay,id==='reset'&&s.challenge,'ready',id==='reset'||id==='stage'+s.level?'retry':'select')
+     else s.reset(id==='reset'?s.level:+id.slice(5),id==='reset'&&s.replay,id==='reset'&&s.challenge,'ready',id==='reset'||id==='stage'+s.level?'retry':'select')
      return
    }
    if(id==='map'){menu=true;s.click();return}
@@ -435,6 +485,7 @@ function createPort(canvas,env,session){
    if(starting||lifting||showingDefeat())return
    if(controls.active())return controls.down(id,X/scale,Y/scale)
    const x=X/scale,y=Y/scale,b=buttons.find(b=>inside(b,x,y))
+   if(feature){if(b?.id==='featureOK')pending[id]=b;return}
    if(range&&(range.blocked()||range.clean())){
      if(b)pending[id]=b
      return
@@ -455,6 +506,10 @@ function createPort(canvas,env,session){
    }
    if(b){
      if(b.id==='bossScroll'){pending[id]={...b,drag:bossFile.beginScroll(x,y)};return}
+     if(b.id==='routeScroll'||b.id.startsWith('route-')){
+       pending[id]={...b,routeDrag:{x,y,last:y,moved:false}}
+       return
+     }
      if(b.id==='dash'){s.dash();return}
      pending[id]=b;return
    }
@@ -475,6 +530,13 @@ function createPort(canvas,env,session){
  function motion(id,X,Y){
    if(controls.active())return controls.motion(id,X/scale,Y/scale)
    const tap=pending[id]
+   if(tap?.routeDrag){
+     const d=tap.routeDrag,y=Y/scale
+     if(!d.moved&&Math.hypot(X/scale-d.x,y-d.y)<6)return
+     d.moved=true
+     lobby.scrollBy(d.last-y);d.last=y
+     return
+   }
    if(tap?.drag){bossFile.drag(tap.drag,Y/scale);return}
    if(tap?.id==='radio'&&Math.hypot(X/scale-tap.x,Y/scale-tap.y)>16)delete pending[id]
    const active=held||s
@@ -494,6 +556,10 @@ function createPort(canvas,env,session){
    if(s.left&&s.left.id===id){s.left=null;s.move(0,0)}
    if(s.right&&s.right.id===id){s.right=null;s.off()}
    const b=pending[id];delete pending[id]
+   if(b?.routeDrag){
+     const d=b.routeDrag
+     if(d.moved||b.id==='routeScroll'||Math.hypot(X/scale-d.x,Y/scale-d.y)>=6)return
+   }
    if(b?.id==='chooseUpgrade'){
      if(!cancel&&b.cards===s.rogue?.cards&&upgradeButton(X/scale,Y/scale)?.index===b.index)upgrade(b.index)
      return
@@ -507,10 +573,15 @@ function createPort(canvas,env,session){
    if(!cancel&&b&&inside(b,X/scale,Y/scale)&&buttons.some(j=>j.id===b.id))act(b.id)
  }
  function wheel(X,Y,delta){
-   if(starting||lifting||!buttons.some(b=>b.id==='bossScroll'&&inside(b,X/scale,Y/scale)))return false
-   return bossFile.scrollBy(delta/scale)
+   if(starting||lifting)return false
+   if(buttons.some(b=>b.id==='routeScroll'&&inside(b,X/scale,Y/scale))){
+     for(const tap of Object.values(pending))if(tap.routeDrag)tap.routeDrag.moved=true
+     return lobby.scrollBy(delta/scale)
+   }
+   return buttons.some(b=>b.id==='bossScroll'&&inside(b,X/scale,Y/scale))&&bossFile.scrollBy(delta/scale)
  }
  function key(code,on){
+   if(feature){if(on&&(code==='Enter'||code==='Space'))act('featureOK');return}
    if(range&&range.key(code,on))return
    if(showingDefeat())return
    if(unlockAt!=null){
@@ -525,13 +596,21 @@ function createPort(canvas,env,session){
      bossFile.scrollBy(code==='ArrowDown'?48:-48);return
    }
    if(starting||lifting)return
+   if(on&&(code==='ArrowDown'||code==='ArrowUp')&&buttons.some(b=>b.id==='routeScroll')){
+     lobby.scrollBy(code==='ArrowDown'?lobby.routeStep:-lobby.routeStep);return
+   }
    if(controls.active()){if(on&&code==='Escape')controls.cancel();return}
    if(previewFinale){
-     if(on&&['Escape','Enter','Space'].includes(code))act(previewWait&&code!=='Escape'?'playFinale':'skipFinale')
+     if(on&&['Escape','Enter','Space'].includes(code))act(code==='Escape'?'skipFinale':previewWait?'playFinale':previewTea?'nextPier':'skipFinale')
      return
    }
-   if(on&&cabinetOpen&&!share.active()&&(code==='ArrowLeft'||code==='ArrowRight')){
-     act(code==='ArrowLeft'?'cabPrev':'cabNext');return
+   if(on&&!share.active()&&(cabinetOpen||book===3||book===0)){
+     const enemy=!cabinetOpen&&book===0,detail=enemy?enemyIndex>=0:cabinet.reading()
+     if(code==='ArrowLeft'||code==='ArrowRight'){
+       const prev=code==='ArrowLeft'
+       act((enemy?'enemy':'cab')+(detail?(prev?'Prev':'Next'):(prev?'Less':'More')));return
+     }
+     if(code==='Escape'&&detail){act(enemy?'enemyList':'cabBack');return}
    }
    if(lobby.active()&&!settings.active()&&!share.active()&&!cabinetOpen){
      if(on&&code==='Escape'){
@@ -591,10 +670,6 @@ function createPort(canvas,env,session){
    }
    if(survey){if(on&&(code==='Escape'||code==='KeyM'))act('closeSurvey');return}
    if(on&&book===4&&bossIndex>=0&&code==='Escape'){act(readingLamp?'closeLamp':s.mode==='win'?'closebook':'bossList');return}
-   if(on&&book===0&&enemyIndex>=0){
-     if(code==='Escape'){act('enemyList');return}
-     if(code==='ArrowLeft'||code==='ArrowRight'){act(code==='ArrowLeft'?'enemyPrev':'enemyNext');return}
-   }
    if(on&&code==='Escape'){if(book!==-1)act('closebook');else if(menu)act('back');else if(s.mode==='pause')act('resume');else pause(false);return}
    if(on&&code==='KeyM'&&!s.dock.call&&s.exploration&&(s.mode==='play'||s.mode==='ready')){act('surveyNow');return}
    if(s.awaitingRadio()){
@@ -774,21 +849,32 @@ function createPort(canvas,env,session){
    }
    const burst=scatter.latest(s.effects)
    const recoil=s.guns[s.weapon]===4&&burst&&scatter.kick(burst)
-   if(!range?.clean()&&(s.aiming||s.shooting||s.mode==='ready'&&!s.dockPreview)&&s.canFight()&&!s.dock.aboard){
+   if((!underCup(boss)||s.guns[s.weapon]===2)&&!range?.clean()&&(s.aiming||s.shooting||s.mode==='ready'&&!s.dockPreview)&&s.canFight()&&!s.dock.aboard){
      const a=p.angle,id=s.guns[s.weapon],color=s.colors[id],dx=Math.cos(a),dy=Math.sin(a)
      const reach=id===6?discRange(s.rogue?discRank(s.rogue.guns[id]):0):
        id===4?wp[4].range:desktop&&!phone&&mouse&&!space?Math.hypot(mouse.x-playerX,mouse.y-playerY)/zoom:157
      if(id===4&&burst)c.globalAlpha=1-.78*Math.min(1,burst.life/.22)
-     if(id===4)for(const dir of [-1,1]){
-       const ang=a+dir*wp[4].spread*(wp[4].pellets-1)*Math.PI/360,u=Math.cos(ang),v=Math.sin(ang)
-       for(let d=29;d<reach-3;d+=13)line(p.x+u*d,p.y+v*d,p.x+u*(d+4),p.y+v*(d+4),color,1.4)
+     if(id===4){
+       c.beginPath()
+       for(const dir of [-1,1]){
+         const ang=a+dir*wp[4].spread*(wp[4].pellets-1)*Math.PI/360,u=Math.cos(ang),v=Math.sin(ang)
+         for(let d=29;d<reach-3;d+=13){c.moveTo(p.x+u*d,p.y+v*d);c.lineTo(p.x+u*(d+4),p.y+v*(d+4))}
+       }
+       stroke(color,1.4)
      }
-     for(let d=28;d<reach-3;d+=12)line(p.x+dx*d,p.y+dy*d,p.x+dx*(d+4),p.y+dy*(d+4),'rgba(245,255,236,.86)',1.55)
+     c.beginPath()
+     for(let d=28;d<reach-3;d+=12){c.moveTo(p.x+dx*d,p.y+dy*d);c.lineTo(p.x+dx*(d+4),p.y+dy*(d+4))}
+     stroke('rgba(245,255,236,.86)',1.55)
      c.globalAlpha=1
      const x=p.x+dx*reach,y=p.y+dy*reach
      ring(x,y,11,null,color,1.6)
      if(id===5)arc(x,y,17,s.charge/arsenal.chargeTime,s.charge===arsenal.chargeTime?gold:color,2.8)
-     for(let i=0;i<4;i++){let u=Math.cos(i*tau/4),v=Math.sin(i*tau/4);line(x+u*8,y+v*8,x+u*15,y+v*15,color,1.8)}
+     c.beginPath()
+     for(const dir of [-1,1]){
+       c.moveTo(x+dir*8,y);c.lineTo(x+dir*15,y)
+       c.moveTo(x,y+dir*8);c.lineTo(x,y+dir*15)
+     }
+     stroke(color,1.8)
    }
    for(const b of s.shots){
      if(b.k===4||b.echo||b.delay>0)continue
@@ -813,6 +899,7 @@ function createPort(canvas,env,session){
    }
    // 迎面射击时，危险弹头仍在玩家的弹道和准星上方。
    for(const b of s.darts){
+     if(b.cargo||b.cinder){art.heavyRound(b,t);continue}
      if(b.heat){
        // 细尾迹只留在弹后，五颗弹丸的明亮外圈紧贴实际判定。
        const d=Math.min(14,Math.max(0,(clam.life-b.life)*clam.speed)),u=Math.cos(b.a),v=Math.sin(b.a)
@@ -884,6 +971,18 @@ function createPort(canvas,env,session){
      art.diver(0,0,angle,t,!!(s.mx||s.my||boarding||s.dock.aboard),s.guns[s.weapon],p.inv>0,p.dash>0,p.shield,p.deflect,
        s.charge/arsenal.chargeTime,s.flash,burst)
      c.restore()
+   }
+   if(boss?.cast?.move==='gaiwan'){
+     battle.cover(boss)
+     if(underCup(boss)){
+       const cup=currentCup(boss)
+       const above=cup.y>boss.cy+102||(cup.y>boss.cy-102&&cup.y<boss.y)
+       const x=clamp(cup.x,boss.cx-118,boss.cx+118),y=cup.y+(above?-72:69)
+       box(x-59,y-13,118,27,8,'#062034f5','#f7c760',1.2)
+       label('冲刺或连射破盏',x,y-2,13,white,true)
+       box(x-49,y+7,98,3,1.5,'#275068')
+       if(cup.damage>0)box(x-49,y+7,98*cup.damage,3,1.5,gold)
+     }
    }
    if(scene==='shadow')drawLure(c,s)
    if(s.flash>0&&s.guns[s.weapon]!==5)ring(p.x+Math.cos(p.angle)*31,p.y+Math.sin(p.angle)*31,4+42*s.flash,'#fffcc2','#ffb745',2)
@@ -1012,25 +1111,25 @@ function createPort(canvas,env,session){
    const {call,reply:answer,finale}=s.route
    const dialogue=scene&&finale[scene.key],phrase=voice.radio(s)
    const reply=phrase.actor==='Chi',rows=phrase.rows,age=scene?scene.age:s.dock.radio
-   // 航行中收至左上方，为小地图和战斗画面留出位置，左右手均可继续操作。
-   const x=auto?10:19,y=top+(auto?82:84),w=auto?236:352
-   const lead=auto?16:compact?18:20,font=auto?Math.min(13,220/Math.max(...rows.map(r=>r.length))):compact?14.5:15.5
+   // 移动只改变翻页方式。底板、头像和台词从第一帧到末句都保持原位。
+   const x=19,y=top+84,w=352
+   const lead=compact?18:20,font=compact?14.5:15.5
    const lineCount=scene?Math.max(...dialogue.map(a=>a.length-1)):Math.max(call.length,answer.length)
-   const h=auto?25+lineCount*lead:(compact?74:82)+(lineCount-2)*lead,head=y+(h-lineCount*lead)/2
+   const h=(compact?74:82)+(lineCount-2)*lead,head=y+(h-lineCount*lead)/2
    const accent=reply?gold:mint,name=reply?courier.name:'邮局调度员 · 阿波'
-   const px=auto?26:51,py=auto?head:y+h/2,r=auto?9:21
+   const px=51,py=y+h/2,r=21
    box(x,y+3,w,h,13,'rgba(1,17,29,.38)')
-   box(x,y,w,h,13,auto?'rgba(4,32,49,.83)':'rgba(4,32,49,.97)',reply?'#d9aa5e':'#66a5ac',1.3)
+   box(x,y,w,h,13,'rgba(4,32,49,.95)',reply?'#d9aa5e':'#66a5ac',1.3)
    if(reply)brand.portrait(px,py,r)
    else art.portrait(px,py,r,'dispatch')
-   label(name,auto?42:83,head,auto?12:13,accent,true,'left')
+   label(name,83,head,13,accent,true,'left')
    let remaining=phrase.count(age)
    for(let i=0;i<rows.length&&remaining>0;i++){
      const text=rows[i]
-     label(text.slice(0,remaining),auto?18:83,head+(i+1)*lead,font,white,true,'left')
+     label(text.slice(0,remaining),83,head+(i+1)*lead,font,white,true,'left')
      remaining-=text.length
    }
-   const bars=auto?211:reply?127:195,talking=phrase.speaking(age)
+   const bars=reply?127:195,talking=phrase.speaking(age)
    for(let j=0;j<5;j++){
      const d=talking?2+Math.abs(Math.sin(age*24+j*.9))*4:2
      line(bars+j*4.5,head-d,bars+j*4.5,head+d,accent,2)
@@ -1094,9 +1193,9 @@ function createPort(canvas,env,session){
      label('剩余路程',348,t+11,11,'#d0ecec',true);label(Math.ceil(nav.remain/10)+' m',348,t+32,15,white,true)
      box(22,t+62,346,4,2,'#143e4b');box(22,t+62,Math.max(5,346*progress),4,2,mint)
      ring(22+346*progress,t+64,4.5,gold,navy,1.3)
-     if(!dodging&&!report)pilot.mini(top)
+     if(!dodging&&!report&&!s.dock.autoRadio&&!s.dock.call)pilot.mini(top)
      if(!dodging)collection.toast(report?top+61:top)
-     if(!report&&!dodging&&s.level>=5&&!s.challenge&&s.mode==='play'&&s.clock-s.dock.photoAt<2.5){
+     if(!report&&!dodging&&s.level>=5&&s.level<10&&!s.challenge&&s.mode==='play'&&s.clock-s.dock.photoAt<2.5){
        const a=s.clock-s.dock.photoAt
        box(126,t+76,138,29,14,'#092538',a<.3?white:gold)
        label('咔嚓  ·  剩余 '+s.dock.remaining+' 张',195,t+91,13,gold,true)
@@ -1145,6 +1244,8 @@ function createPort(canvas,env,session){
    if(!range&&s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
      rogueView.hud(row,desktop&&!phone)
    }
+   const fx=!range&&s.rogue?.upgradeFx
+   let rewardX,rewardY
    for(let i=0;i<4;i++){
      const pos=pads&&pads['gun'+i],v=pos?pos.y-31:row
      const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],locked=!s.owned[i],empty=i&&!s.ammo[i]&&!s.reserveAmmo[i],mark=guided&&guide.control==='gun'+i
@@ -1164,9 +1265,12 @@ function createPort(canvas,env,session){
      else if(id>=2&&s.cd[i]&&!empty)box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
      if(mark||s.pickupTime>0&&s.lastGun===i)box(x-2,v-2,69,66,13,null,mark?'#ffea69':clr,2.5+Math.sin(s.clock*9))
      if(s.rogue)rogueView.slotBadge(id,x,v)
+     if(fx&&fx.id===id){rewardX=x+32.5;rewardY=v+31}
      register('gun'+i,x-2,v-1,69,65)
    }
+   if(rewardX!=null)rogueView.reward(fx,playerX,playerY,rewardX,rewardY)
    reloadButton()
+   const breakCup=underCup(s.boss)&&!s.p.boost&&s.air>s.dashRules.cost
    if(desktop&&!phone){
      for(let i=0;i<4;i++){
        const x=slotX+i*slotW
@@ -1180,10 +1284,10 @@ function createPort(canvas,env,session){
        line(x,y+12,x+5,y+17,disabled?pale:navy,2.4)
        line(x+5,y+17,x,y+22,disabled?pale:navy,2.4)
      }
-     const caption=lure.ready(a)?'空格 / Shift  冲刺':cd?'冲刺冷却  '+(Math.ceil(cd*10)/10).toFixed(1)+' 秒':s.air<=s.dashRules.cost?'氧气不足':'空格 / Shift  '+(gate?'冲刺破网':'无敌冲刺')+' −'+Number(s.dashRules.cost.toFixed(1))+'%'
+     const caption=lure.ready(a)?'空格 / Shift  冲刺':cd?'冲刺冷却  '+(Math.ceil(cd*10)/10).toFixed(1)+' 秒':s.air<=s.dashRules.cost?'氧气不足':'空格 / Shift  '+ (breakCup?'冲刺破盏':gate?'冲刺破网':'无敌冲刺')+' −'+Number(s.dashRules.cost.toFixed(1))+'%'
      label(range&&!cd?'空格 / Shift  冲刺':caption,137,y+17,13,disabled?pale:navy,true)
      if(cd)box(20,y+30,210*(1-cd/s.dashRules.cooldown),3,1.5,gold)
-     if(urgent)box(8,y-2,234,39,12,null,'#fff8cf',3+Math.sin(a.age*14))
+     if(urgent||breakCup)box(8,y-2,234,39,12,null,'#fff8cf',3+Math.sin((breakCup?s.clock:a.age)*14))
      register('dash',10,y,230,35)
      box(247,y,133,35,10,'#062235','#427383')
      label('R  换弹',313,y+18,12,pale,true)
@@ -1200,8 +1304,8 @@ function createPort(canvas,env,session){
    stick(moveX,moveY,s.left,false);stick(aimX,aimY,s.right,true)
    const dx=pads?pads.dash.x:195,dy=pads?pads.dash.y:cy
    const d=s.p.boost,off=!lure.ready(a)&&(d>0||s.air<=s.dashRules.cost)
-   if(urgent){
-     const u=(a.age*2.5)%1
+   if(urgent||breakCup){
+     const u=((breakCup?s.clock:a.age)*2.5)%1
      ring(dx,dy,35+9*u,null,'rgba(255,212,113,'+(1-u)+')',4)
      ring(dx,dy,33,null,'#fff6c8',3)
    }
@@ -1210,7 +1314,7 @@ function createPort(canvas,env,session){
    if(d){arc(dx,dy,29,1-d/s.dashRules.cooldown,mint,3);label(d.toFixed(1),dx,dy,15,white,true)}
    else for(let j=-1;j<=1;j+=2){const x=dx+j*6;line(x-5,dy-9,x+3,dy,white,3.6);line(x-5,dy+9,x+3,dy,white,3.6)}
    register('dash',dx-35,dy-35,70,70)
-   label(range||lure.ready(a)?'冲刺':'无敌冲刺 −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
+   label(range||lure.ready(a)?'冲刺':(breakCup?'冲刺破盏':'无敌冲刺')+' −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
    if(s.mode==='ready'||s.elapsed<9||s.lesson){
      label(s.mode==='ready'?'拖动出发':'移动',moveX,moveY+R+11,12,white,true)
      label('轻瞄 · 推远开火',aimX,aimY+R+11,12,white,true)
@@ -1251,7 +1355,7 @@ function createPort(canvas,env,session){
  function catalog(y){
    if(book===0&&!enemyFile.unlocked(enemyIndex))enemyIndex=-1
    if(book===4&&!s.bossMet[bossIndex])bossIndex=-1
-   board(y,2,'潜航图鉴')
+   board(y,2,'潜航图鉴',book===0?enemyFile.progress():book===3?cabinet.progress():null)
    const button=(id,dy,text,main,x=38,w=314,h=45)=>plateButton(id,x,y+dy,w,h,text,main,15)
    ;['敌人','武器','道具','收集品','首领'].forEach((n,i)=>{
      const x=32+i*66
@@ -1260,7 +1364,7 @@ function createPort(canvas,env,session){
    const back=lobby.active()?'返回主界面':s.mode==='win'?'返回结算':'返回暂停菜单'
    if(book===0){
      if(enemyIndex>=0)enemyFile.detail(y+10,enemyIndex,enemyPage,button)
-     else{faunaTabs('enemy');enemyFile.list(y,faunaChapter);button('closebook',481,back,false)}
+     else{enemyFile.catalog.controls(tools,y);enemyFile.list(y);button('closebook',481,back,false)}
      return
    }
    if(book===4){
@@ -1270,12 +1374,16 @@ function createPort(canvas,env,session){
        const text=readingLamp?'继续投递':s.mode==='win'?back:'首领列表'
        button(exit,481,text,false)
      }
-     else{faunaTabs('boss');bossFile.list(y,faunaChapter);button('closebook',481,back,false)}
+     else{
+       for(let j=0;j<chapterLabels.length;j++)plateButton('bossChapter'+j,38+106*j,y+111,102,28,chapterLabels[j],j===faunaChapter,13)
+       bossFile.list(y,faunaChapter);button('closebook',481,back,false)
+     }
      return
    }
-   if(book===3){collection.album(albumPage,y,albumItem);button('closebook',481,back,false);return}
-   function faunaTabs(prefix){
-     for(let j=0;j<2;j++)plateButton(prefix+'Chapter'+j,38+160*j,y+111,154,28,j?'第二章':'第一章',j===faunaChapter,13)
+   if(book===3){
+     cabinet.draw(y,true)
+     if(!cabinet.reading())button('closebook',481,back,false)
+     return
    }
    const guns=s.keyboard?notes.keyboard:notes.touch
    const specs=[wp[0].ammo+' 发一匣 · 每秒 '+wp[0].rate+' 发',wp[1].ammo+' 发 · 每秒 '+wp[1].rate+' 发',
@@ -1377,15 +1485,13 @@ function createPort(canvas,env,session){
    }else if(s.exploration){
      label(s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,48,y+30,14,mint,true,'left')
      button('survey',10,'地图  '+s.exploration.percent()+'%  ›',false,225,119,39)
-   }else label((s.level<5?'第一章 · ':'第二章 · ')+s.route.chapter.name+'    /    '+s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,195,y+31,13,mint,true)
+   }else label((chapterLabels[chapterOf(s.level)]+' · ')+s.route.chapter.name+'    /    '+s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,195,y+31,13,mint,true)
    const lossTitle=s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'
-   const heading=paused?(s.challenge?'标准挑战暂停':'航程暂停'):win?(s.challenge?'标准挑战完成':s.level===4?'第一章 · 已送达':last?'第二章 · 已送达':'抵达'+s.goal.name):lossTitle
+   const heading=paused?(s.challenge?'标准挑战暂停':'航程暂停'):win?(s.challenge?'标准挑战完成':isLast(s.level)?chapterLabels[chapterOf(s.level)]+' · 已送达':'抵达'+s.goal.name):lossTitle
    label(heading,195,y+(win?64:paused?68:76),win?26:Math.min(29,Math.floor(295/heading.length)),win?gold:white,true)
    if(paused){
      const challenge=s.cleanRun()?'本次无伤':'本次无伤已中断'
-     const target=s.route.parAtBoss?'塔前':'送达'
-     const time=s.approachTime??s.elapsed
-     const timing=s.previewBoss||s.dockPreview?'单独试玩':target+' '+time.toFixed(1)+' / '+s.route.par+' 秒'
+     const timing=s.previewBoss||s.dockPreview?'单独试玩':'用时 '+s.elapsed.toFixed(1)+' 秒'
      label(timing+'   ·   '+challenge,195,y+94,12,s.cleanRun()?mint:pale,true)
      const q=s.routes.map((_,i)=>s.progress(i,false))
      button('cabinet',109,'藏品柜  '+q.reduce((n,r)=>n+r.found,0)+'/'+q.reduce((n,r)=>n+r.total,0),false,53,137,45)
@@ -1462,11 +1568,11 @@ function createPort(canvas,env,session){
        button('reset',272,s.challenge?'再次挑战':'再练一次',true)
        actions.push(['map','选择关卡'])
      }else if(!last){
-       button('next',272,s.rogue?.nextChapterSaved?'返回入口 · 继续第二章':(s.level===2?'驶向':s.level===3?'乘升降舱前往':s.level===4?'开启第二章 · ':'继续前往')+s.routes[s.level+1].name,true)
-       actions.push(s.route.finale?['replayFinale','重温回港']:['reset','再跑一次'],['map','选择关卡'])
+       button('next',272,s.rogue?.nextChapterSaved?'返回入口 · 继续'+chapterLabels[chapterOf(s.level)+1]:(s.level===2?'驶向':s.level===3?'乘升降舱前往':s.level===4?'开启第二章 · ':s.level===9?'开启第三章 · ':'继续前往')+s.routes[s.level+1].name,true)
+       actions.push(s.route.finale?['replayFinale','重温回港']:s.level===9?['replayFinale','重温相册']:['reset','再跑一次'],['map','选择关卡'])
      }else{
        button('map',272,'查看本章航线',true)
-       actions.push(['replayFinale','重温相册'])
+       actions.push(['replayFinale','重温茶会'])
        actions.push(['reset','再跑一次'])
      }
      if((env.lobby||env.exitReview)&&!s.rogue?.nextChapterSaved)actions.push(['harborHome',env.rogueStart?'返回入口':'主界面'])
@@ -1569,7 +1675,19 @@ function createPort(canvas,env,session){
    }
  }
  function drawScene(){
+   if(!previewFinale&&!range&&!starting&&!routeChoice&&!lobby.active()&&s.mode==='ready'&&featureDock!==s.dock){
+     featureDock=s.dock;feature=features.pending(s);featureAge=0
+     if(feature){clear();s.click()}
+   }
+   if(feature&&(s.dock!==featureDock||lobby.active()||s.mode!=='ready'))feature=null
    drawGame()
+   if(feature){
+     c.setTransform(ratio,0,0,ratio,margin,0);c.globalAlpha=1
+     buttons=[]
+     box(0,0,W,H,0,'rgba(0,12,32,.79)')
+     features.draw(c,{label,box,line,ring,register,gradient},feature,top+(H-top-bottom)/2,featureAge,s.level)
+     return
+   }
    if(unlockReady())drawUnlock()
    else{
      unlockAt=null
@@ -1589,19 +1707,28 @@ function createPort(canvas,env,session){
  }
  // 关卡预览也使用同一副吊链，保留独立试玩原有的收集进度和邮戳。
  function previewRoutes(y){
-   board(y,4,s.route.chapter.name,s.level<5?'第一章':'第二章')
+   board(y,4,s.route.chapter.name,chapterLabels[chapterOf(s.level)])
    s.routes.forEach((r,i)=>{
      if(r.chapter.id!==s.route.chapter.id)return
-     const t=y+78+78*(i%5),open=i<=s.unlocked
+     const open=i<=s.unlocked
+     if(r.chapter.id===3){
+       const v=y+72+49*(r.number-1)
+       box(32,v,326,45,11,open?'#10465b':'#092438',open?'#5d9da8':'#204559')
+       label('3-'+r.number,58,v+23,14,open?mint:pale,true)
+       label(r.name,87,v+23,14,open?white:pale,true,'left')
+       if(open&&s.bests[i])label('最佳 '+s.bests[i].toFixed(1)+' 秒',211,v+23,12,pale,true)
+       label(open?s.progress(i,false).score+'%   ›':'未解锁',333,v+23,14,open?gold:pale,true,'right')
+       if(open)register('stage'+i,32,v,326,45)
+       return
+     }
+     const t=y+78+78*(r.number-1)
      box(32,t,326,68,14,open?'#10465b':'#092438',open?'#5d9da8':'#204559')
      label(r.chapter.id+'-'+r.number,60,t+34,15,open?mint:'#7492a3',true)
      label(r.name,91,t+22,15,open?white:pale,true,'left')
-     const target=r.parAtBoss?r.par+' 秒内抵达塔前':'目标 '+r.par+' 秒内送达'
      const best=s.bests[i]&&(r.parAtBoss?'全程最佳 ':'最佳 ')+s.bests[i].toFixed(1)+' 秒'
-     label(!open?'通关 '+s.routes[i-1].chapter.id+'-'+s.routes[i-1].number+' 后解锁':best||target,91,t+46,12,pale,false,'left')
+     label(!open?'通关 '+s.routes[i-1].chapter.id+'-'+s.routes[i-1].number+' 后解锁':best||'暂无记录',91,t+46,12,pale,false,'left')
      if(open){
        const q=s.progress(i,false)
-       for(let j=0;j<3;j++)ring(204+j*14,t+22,4.5,s.stamps[i]&(1<<j)?gold:'#19354b','#6c8899',1)
        label(q.score+'%',291,t+22,16,q.score===100?gold:mint,true)
        label('收集 '+q.found+'/'+q.total,291,t+46,12,pale,true)
        register('stage'+i,32,t,326,68)
@@ -1664,6 +1791,10 @@ function createPort(canvas,env,session){
    else lobby.drawBoard(boardY)
    if(lifting||s.clock-droppedAt<.36)buttons=[]
  }
+ function teaEnding(t){
+   const span=teaStory.span
+   teaFilm(true,H,top,bottom,Math.floor(t/span),t%span,{label,register,box,gradient})
+ }
  let activeCall
  function drawGame(){
    if(s.rogue)s.rogue.buttons=[]
@@ -1685,15 +1816,16 @@ function createPort(canvas,env,session){
    }
    if(controls.active()){controls.draw();return}
    if(previewFinale){
-     brand.loadFinale()
+     if(!previewTea)brand.loadFinale()
      if(previewWait){
        c.fillStyle='#000';c.fillRect(0,0,W,H)
        const cy=top+(H-top-bottom)*.47
        box(85,cy-26,220,52,26,'#0c3546','#75e9da',1.5)
        c.fillStyle=mint;c.beginPath();c.moveTo(120,cy-9);c.lineTo(134,cy);c.lineTo(120,cy+9);c.fill()
-       label('点击播放回港片段',211,cy,17,white,true)
+       label(previewTea?'点击播放街坊茶会':'点击播放回港片段',211,cy,17,white,true)
        register('playFinale',0,0,W,H)
-     }else brand.finale(H,top,bottom,previewTime,true)
+     }else if(previewTea)teaEnding(previewTime)
+     else brand.finale(H,top,bottom,previewTime,true)
      return
    }
    if(!settings.active()&&!share.active()){
@@ -1710,7 +1842,8 @@ function createPort(canvas,env,session){
    if(cinema.draw(H,top,bottom))return
    if(s.mode==='intro'){brand.intro(H,top,bottom);return}
    if(s.mode==='ready'&&s.dock.photoIntro>=0&&s.awaitingRadio()){
-     drawCommission(c,H,top,bottom,{label,register,box},s.dock,brand.storyArt())
+     if(s.level===10)teaFilm(false,H,top,bottom,s.dock.photoIntro,s.dock.introAge,{label,register,box,gradient})
+     else drawCommission(c,H,top,bottom,{label,register,box},s.dock,brand.storyArt())
      return
    }
    if(s.route.finale&&!cinema.canEnd())brand.loadFinale()
@@ -1759,6 +1892,7 @@ function createPort(canvas,env,session){
      const t=s.clock-s.screenStart-s.dock.finaleAt
      if(t>=0){
        if(s.level===9)picture.slide(c,H,top,bottom,{label,register,box,shot5:cinema.shot5},Math.floor(t/photoStory.span),t%photoStory.span,s.clock)
+       else if(s.level===17)teaEnding(t)
        else brand.finale(H,top,bottom,t)
        return
      }
@@ -1774,6 +1908,7 @@ function createPort(canvas,env,session){
    if(Math.hypot(x,y)>2)s.aim(x,y,mouse.held?41:14)
  }
  function point(op,id,X,Y,button){
+   if(feature)return false
    if(range&&(range.blocked()||range.clean()))return false
    if(starting||controls.active()||panel())return false
    if(frozen)return
@@ -1803,7 +1938,7 @@ function createPort(canvas,env,session){
  }
  function inspect(){
    const nav=s.nav(),b=s.boss
-   return {level:s.level,name:s.route.name,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reserveAmmo:s.reserveAmmo.slice(),
+   return {level:s.level,name:s.route.name,feature:feature?.title,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reserveAmmo:s.reserveAmmo.slice(),
      chamber:range?.status(),loss:s.mode==='lost'?(s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'):null,
      rogue:s.rogue&&{level:s.rogue.level,cap:s.rogue.cap,kind:s.rogue.cards?.kind,free:s.rogue.free,stars:s.guns.map(id=>s.rogue.guns[id].stars),
        seed:s.rogue.seed,isTrial:s.rogue.isTrial,saveFailed:!!s.rogue.saveFailed},
@@ -1845,6 +1980,7 @@ function createPort(canvas,env,session){
    else s.refreshMusic()
  }
  function step(){
+   if(feature)return
    if(!frozen)freeze(true)
    if(!frozen)return
    if(!lobby.active()&&!range?.blocked()){range?.tick(false);s.tick(1/60)}draw()
@@ -1852,6 +1988,11 @@ function createPort(canvas,env,session){
  let last=0,acc=0
  function frame(now){
    if(frozen)return
+   checkFrameTime(last?now-last:0)
+   if(feature){
+     if(last)featureAge+=clamp((now-last)/1000,0,.1)
+     last=now;acc=0;draw();return
+   }
    if(last&&now-last>1600&&s.mode==='play')pause()
    acc+=last?clamp((now-last)/1000,0,.15)*(range?range.speed():1):0;last=now
    const dt=1/60
@@ -1862,8 +2003,13 @@ function createPort(canvas,env,session){
        if(env.previewAudioReady?.())previewWait=false
        if(!previewWait){
          const prev=previewTime
-         previewTime=(prev+dt)%s.route.finale.duration
-         s.pierSound(previewTime<prev?0:prev,previewTime)
+         if(previewTea){
+           previewTime=(prev+dt)%(teaStory.span*teaStory.ending.length)
+           if(s.sound&&env.sound)teaStory.playEnding(previewTime,dt,env.sound)
+         }else{
+           previewTime=(prev+dt)%s.route.finale.duration
+           s.pierSound(previewTime<prev?0:prev,previewTime)
+         }
        }
      }else{
        if(desktop&&!range?.automatic())aimAtMouse()

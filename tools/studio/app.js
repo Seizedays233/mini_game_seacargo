@@ -8,9 +8,27 @@ const btn=(act,i,text='',title='',cls='quiet')=>'<button class="'+cls+(text?'':'
 const clone=structuredClone,encode=x=>JSON.stringify(x),equal=(x,y)=>encode(x)===encode(y)
 const opt=(n,text,v)=>'<option value="'+esc(n)+'" '+(n===v?'selected':'')+'>'+esc(text)+'</option>'
 const art=n=>'/art/'+n+'.png',img=(file,alt='')=>'<img draggable="false" src="'+file+'" alt="'+esc(alt)+'">'
-const nums=n=>Math.round(n*10)/10,stageName=i=>Math.floor(i/5)+1+'-'+(i%5+1),isNode=o=>o&&['main','spur','cut'].includes(o.kind)
+const nums=n=>Math.round(n*10)/10,stageName=i=>state.stages[i].chapterId+'-'+state.stages[i].number,isNode=o=>o&&['main','spur','cut'].includes(o.kind)
+const chapters=()=>state.stages.filter(s=>s.number===1)
+// 本机服务可能比页面启动得早。旧接口仅提供章名和关卡序号，不能按每章固定关数分组。
+function completeStageMeta({stages,fields}){
+ if(stages.every(s=>s.chapterId&&s.chapterLabel&&s.phases!=null))return
+ const phases=new Map()
+ for(const f of fields){
+   const match=/^boss\.(\d+)\.damage(\d+)$/.exec(f.key)
+   if(match)phases.set(+match[1],Math.max(phases.get(+match[1])||0,+match[2]))
+ }
+ let chapter=0
+ for(const stage of stages){
+   if(stage.number===1)chapter++
+   stage.chapterId??=chapter
+   stage.chapterLabel||='第'+('一二三四五六七八九十'[stage.chapterId-1]||stage.chapterId)+'章'
+   stage.phases??=phases.get(stage.level)||0
+ }
+}
+const specialFoe=type=>type===6||type>=10
 const kindName={zone:'布防区',enemy:'敌人',wall:'墙体',tank:'氧气瓶',gun:'武器箱',relic:'藏品',net:'拦网',pump:'风扇',barrel:'炸药桶',main:'主路节点',spur:'支路节点',cut:'捷径节点',vents:'热泉',currents:'横流',cables:'绷索'}
-const tabs={'地图':'map','台词':'chat','图鉴':'book','武器':'gun','敌人':'enemy','装备':'armor'}
+const tabs={'地图':'map','台词':'chat','图鉴':'book','初遇':'cards','武器':'gun','敌人':'enemy','装备':'armor'}
 const ui={tab:'地图',level:1,id:'e14',tool:'select',snap:false,palette:'敌人',entity:{台词:'万响',图鉴:'万响'},filter:'',collapsed:new Set()}
 const undo=[],redo=[]
 let pendingMap=Promise.resolve()
@@ -28,7 +46,7 @@ function avatar(f){
    if([0,8,9,10,13,14,15].includes(n))return art('weapon'+[0,8,9,10,13,14,15].indexOf(n))
    if(n>=16)return art(n>16?'plugin'+n:'relic')
  }
- if(f.icon==='scene'&&[2,4,7,9].includes(f.level))return art('boss'+f.level)
+ if(f.icon==='scene'&&state.stages[f.level]?.phases)return art('boss'+f.level)
  if(['weapon','enemy','boss','equipment'].includes(f.icon)&&Number.isInteger(n))return art(f.icon+n)
  if(f.icon==='relic')return art('relic'+f.badge.toLowerCase())
  if(f.icon==='item')return art(['tank','bubble','dropbubble','barrel'][n]??'tank')
@@ -218,12 +236,12 @@ function cancelPlace(){if(ui.tool==='zone')ui.tool='select';put=null;$('placemen
 function shelf(){
  if(!layout)return
  if(ui.generated)return routes.shelf()
- const ch=ui.level<5?0:1
- if(ui.shelfChapter==null)ui.shelfChapter=ch
- const options=palette().filter(o=>o.kind!=='enemy'||Math.floor(o.type/5)===ui.shelfChapter)
+ const list=chapters()
+ if(!list[ui.shelfChapter])ui.shelfChapter=Math.max(0,list.findIndex(s=>s.chapterId===state.stages[ui.level].chapterId))
+ const options=palette().filter(o=>o.kind!=='enemy'||state.enemyChapters.get(o.type)===list[ui.shelfChapter]?.chapterId)
  $('shelf').innerHTML='<div class="row"><div class="tabs"><b class="flex">'+icon('layer')+'素材库</b><i class="divider"></i>'+
   ['敌人','道具','机关'].map(name=>btn('shelf:'+name,'',name,'','quiet '+(name===ui.palette?'on':''))).join('')+
-  (ui.palette==='敌人'?'<i class="divider"></i>'+btn('shelfChapter','', (ui.shelfChapter?'第二章':'第一章')+icon('rotate',13),'切换素材章节'):'')+
+  (ui.palette==='敌人'&&list.length?'<i class="divider"></i>'+btn('shelfChapter','',list[ui.shelfChapter].chapterLabel+icon('rotate',13),'切换素材章节'):'')+
   '</div><div class="zoneActions">'+btn('route:zone','grid','框选布防','拖拽画框设置刷怪和补给规则','zoneButton')+btn('unselect','sliders','生成设置','补氧、增援和布防区清单','quiet')+'</div></div><div class="assets">'+
   options.map(o=>'<button draggable="true" data-asset="'+o.key+'" class="asset '+(put?.key===o.key?'on':'')+'" title="'+esc(o.label)+'">'+img(mapImage(o))+esc(o.label)+'</button>').join('')+'</div>'
 }
@@ -234,13 +252,13 @@ $('shelf').addEventListener('dragstart',e=>{
 function rail(){
  const r=$('rail'),y=r.scrollTop
  if(ui.tab==='地图'){
-   const tree=[0,1].map(c=>{
-     const rows=state.stages.slice(5*c,5*c+5),closed=ui.collapsed.has(c)
-     return btn('chapter:'+c,closed?'right':'down',(c?'第二章':'第一章')+' · '+rows[0].chapter,'','chapter')+
+   const tree=chapters().map(({chapter,chapterLabel,chapterId},c)=>{
+     const rows=state.stages.filter(s=>s.chapterId===chapterId),closed=ui.collapsed.has(c)
+     return btn('chapter:'+c,closed?'right':'down',chapterLabel+' · '+chapter,'','chapter')+
        (closed?'':rows.map(({level:i,name})=>'<button data-act="stage:'+i+'" class="stage '+(ui.level===i?'active':'')+'"><code>'+stageName(i)+'</code><span class="cut">'+esc(name)+'</span>'+
-        (!equal(draft.maps?.[i],state.live.maps?.[i])?'<i class="dot"></i>':'')+([2,4,7,9].includes(i)?icon('crown',15):'')+'</button>').join(''))
+        (!equal(draft.maps?.[i],state.live.maps?.[i])?'<i class="dot"></i>':'')+(state.stages[i].phases?icon('crown',15):'')+'</button>').join(''))
    }).join('')
-   r.innerHTML='<div class="heading">'+icon('map')+'关卡列表 <span class="count push">10</span></div><div class="tree">'+tree+'</div><div class="railend">'+btn('objects','layer','物件清单','搜索与定位当前关卡的物件','')+'</div>'
+   r.innerHTML='<div class="heading">'+icon('map')+'关卡列表 <span class="count push">'+state.stages.length+'</span></div><div class="tree">'+tree+'</div><div class="railend">'+btn('objects','layer','物件清单','搜索与定位当前关卡的物件','')+'</div>'
  }else entities()
  r.scrollTop=y
 }
@@ -289,8 +307,8 @@ function inspector(){
      const trigger=supply&&p.canDelete?field('出现条件',sel('trigger',opt('','开局可拾取',p.trigger||'')+enemies.sort((a,b)=>distance(a)-distance(b)).map(t=>opt(t.id,'击败 '+t.name+' · '+t.id+' 后',p.trigger)).join('')))+
        '<p class="fine">'+(p.trigger?'黄色虚线指向守卫。击败它后，补给会出现在选定位置。删除守卫会解除绑定。':'可绑定指定守卫，按与补给点的距离由近到远排列。')+'</p>':p.hidden?'<p class="fine">消灭对应区域的敌人后出现。</p>':''
      body+='<div class="section">'+field(enemy?'敌人类型':'物件类型',sel(enemy?'type':'kind',kinds,p.fixedKind||(!enemy&&!p.canDelete)))+
-      (enemy||p.kind==='gun'?field(enemy?'携带武器':'补给武器',sel('gun',guns,p.type===6||p.fixedKind)):'')+
-      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.gun===0?'铆钉枪备弹无限，击败后只掉落氧气泡。':p.gun>0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
+      (enemy||p.kind==='gun'?field(enemy?'携带武器':'补给武器',sel('gun',guns,specialFoe(p.type)||p.fixedKind)):'')+
+      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.type>=10?'大型敌人使用专属招式，建议放在宽阔水域。':p.gun===0?'铆钉枪备弹无限，击败后只掉落氧气泡。':p.gun>0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
    }
    body+=routes.rules(p)
    if(!locks)body+='<div class="section"><div class="bottomActions">'+(p.canDelete?btn('copy','copy','复制','','')+btn('delete','trash','删除','','danger'):btn('resetPoint','restore','还原此处','',''))+'</div></div>'
@@ -306,7 +324,7 @@ function entities(){
  for(const f of fs){
    if(keys.has(f.entity))continue
    keys.add(f.entity)
-   const title=labels[f.icon]||ui.tab
+   const title=f.icon==='enemy'&&f.typeId>=10?'大型敌人':labels[f.icon]||ui.tab
    if(!groups.has(title))groups.set(title,[])
    groups.get(title).push(f)
  }
@@ -448,13 +466,13 @@ async function preview(){
    const v=$('mode').value,sel=$('playLevel'),boss=v==='boss',fast=['point','quick'].includes(v)
    if(v==='point')sel.value=ui.level
    if(v==='lure')sel.value='8'
-   for(const o of sel.options)o.disabled=boss&&![2,4,7,9].includes(+o.value)
-   if(boss&&sel.selectedOptions[0].disabled)sel.value=+sel.value<5?'2':'7'
+   for(const o of sel.options)o.disabled=boss&&!state.stages[+o.value].phases
+   if(boss&&sel.selectedOptions[0].disabled)sel.value=state.stages.find(s=>s.phases&&s.level>=+sel.value).level
    const l=+sel.value
    sel.parentElement.hidden=['lure','gallery','point'].includes(v)
    const ph=$('phase'),gu=$('playGun')
    ph.parentElement.hidden=!boss;gu.parentElement.hidden=!fast
-   ph.innerHTML=['完整开场','第一阶段','第二阶段','第三阶段'].slice(0,l%5===4?4:3).map((n,i)=>opt(i,n,ph.value?+ph.value:0)).join('')
+   ph.innerHTML=['完整开场','第一阶段','第二阶段','第三阶段'].slice(0,1+state.stages[l].phases).map((n,i)=>opt(i,n,ph.value?+ph.value:0)).join('')
    gu.innerHTML=(l<5?[0,1,2,3]:[0,4,5,6]).map(i=>opt(i,state.weapons[i],gu.value?+gu.value:f?.icon==='weapon'?f.typeId:0)).join('')
    const q=new URLSearchParams({id})
    if(seed&&!boss&&v!=='gallery')q.set('seed',seed)
@@ -498,14 +516,30 @@ function help(){
  showDialog('操作指南','<div class="guide"><h3>随机航线</h3><p>编辑模板时，框选布防可在水域内随机放敌人和补给。雪鳞鱼按群设置，未指定条数的相邻鱼点会合群。生成设置中可单独关闭补氧调节与侧翼增援。普通模式采用规则，首次教学沿用直道。</p><p>输入六位种子并回车查看生成结果。四图对比和批量体检可直接打开对应种子，同图试跑能在这一张图上实测。要修改布局，先回到模板。模板下的试跑用于检查固定布点。</p><h3>编辑地图</h3><p>点物件改属性或直接拖动。按 N 只选择水道节点，按 V 恢复选择，按 H 平移。空格拖拽可以临时平移，滚轮围绕指针缩放。画布会自动横放，坐标始终相对关卡起点，X 向右，Y 向下。开启网格吸附后每步 10 单位。</p><p>从素材库拖入敌人、道具或机关。设置氧气瓶和武器箱的出现条件，可以指定击败哪个守卫后才显示。方向键微调，Shift 加速，Delete 删除，Ctrl + D 复制。左下角物件清单可以定位重叠的目标。</p><h3>草稿与试跑</h3><p>改动自动保存在本机草稿中，Ctrl + Z 撤销，Ctrl + Y 重做。试跑可以从选中点附近开始，也能查看关卡开场、首领各阶段和全图鉴。</p><p>「武器」页可编辑基础参数，试算升星和进阶组合。强化方案只在单靶试算中使用。关卡试跑使用地图、文案和基础参数草稿。</p><h3>备份</h3><p>通过「保存版本」保留当前方案，在版本记录中载入或导入导出草稿。创作台只写入本机草稿目录。</p></div>')
 }
 const weaponLinks=['#perks','#routes','#weapons']
+const encounterLinks=['#encounters','#pickups']
+let encounters
+function openEncounter(page,name){
+ if(name){ui.entity[page]=name;return act('tab:'+page).catch(fail)}
+ ui.introPage=page
+ return (ui.tab==='初遇'?render():act('tab:初遇')).catch(fail)
+}
 async function render(reset=true){
  const isMap=ui.tab==='地图'
- const hash=ui.tab==='武器'?'#'+(ui.weaponPage||'weapons'):''
- if(hash!==location.hash&&(hash||weaponLinks.includes(location.hash)))
+ const hash=ui.tab==='初遇'?'#'+(ui.introPage||'encounters'):ui.tab==='武器'?'#'+(ui.weaponPage||'weapons'):''
+ if(hash!==location.hash&&(hash||weaponLinks.includes(location.hash)||encounterLinks.includes(location.hash)))
    window.history.replaceState(null,'',location.pathname+location.search+hash)
  document.body.classList.toggle('lab-active',lab.active())
  $('work').hidden=!isMap;$('form').hidden=isMap
  $('nav').innerHTML=Object.entries(tabs).map(([t,i])=>btn('tab:'+t,i,t,'',ui.tab===t?'active':'')).join('')
+ if(ui.tab==='初遇'){
+   if(!encounters){
+     const {createEncounters}=await import('./encounters.js')
+     encounters??=createEncounters({$,esc,icon,btn,art,img,getState:()=>state,fieldValue,setValue,toast,go:openEncounter})
+     if(ui.tab!=='初遇')return
+   }
+   encounters.open(ui.introPage)
+   encounters.draw(!reset);status();return
+ }
  rail();bar()
  if(isMap)await load(reset)
  else form(!reset)
@@ -535,7 +569,7 @@ async function act(value){
    case 'stage':
      cancelPlace();ui.level=+v;ui.id=null;ui.shelfChapter=null;ui.tool='select';return render()
    case 'shelf':cancelPlace();ui.palette=v;return shelf()
-   case 'shelfChapter':cancelPlace();ui.shelfChapter=1-ui.shelfChapter;return shelf()
+   case 'shelfChapter':cancelPlace();ui.shelfChapter=(ui.shelfChapter+1)%chapters().length;return shelf()
    case 'place':
      if(put?.key===v){cancelPlace();return}
      put=palette().find(t=>t.key===v);ui.tool='select';bar();shelf()
@@ -637,8 +671,8 @@ document.addEventListener('change',async e=>{
    if(!p||el.value===''&&k!=='trigger'){inspector();return}
    const changes={[k]:v}
    if(k==='type'&&v!==5)changes.schoolSize=undefined
-   if(k==='type'&&v===6)changes.gun=-1
-   if(k==='gun'&&v<0||k==='kind'||k==='type'&&v===6)changes.fixedGun=undefined
+   if(k==='type'&&specialFoe(v))changes.gun=-1
+   if(k==='gun'&&v<0||k==='kind'||k==='type'&&specialFoe(v))changes.fixedGun=undefined
    if(k==='kind')changes.gun=v==='tank'?0:1
    changePoint(p,changes)
  }
@@ -686,13 +720,19 @@ document.addEventListener('keydown',e=>{
 })
 async function init(){
  state=await api('state')
+ completeStageMeta(state)
+ // 素材所属章节取自小怪首次出现的关卡，各章可以有不同数量的敌人。
+ state.enemyChapters=new Map(state.fields.filter(f=>/^book\.enemy\.\d+\.tip$/.test(f.key))
+   .map(f=>[f.typeId,state.stages[f.level]?.chapterId??state.stages[0].chapterId]))
  draft=state.draft
- const query=new URLSearchParams(location.search),stage=/^([12])-([1-5])$/.exec(query.get('stage'))
+ const query=new URLSearchParams(location.search),stage=state.stages.find(s=>stageName(s.level)===query.get('stage'))
  if(stage&&/^[1-9]\d{5}$/.test(query.get('seed'))){
-   ui.level=(+stage[1]-1)*5+(+stage[2]-1)
+   ui.level=stage.level
    ui.seed=+query.get('seed');ui.generated=true;ui.id=null
  }
- if(weaponLinks.includes(location.hash)){
+ if(encounterLinks.includes(location.hash)){
+   ui.tab='初遇';ui.introPage=location.hash.slice(1)
+ }else if(weaponLinks.includes(location.hash)){
    ui.tab='武器';ui.weaponPage=location.hash.slice(1)
  }
  $('history').innerHTML=icon('history')+'版本记录'
@@ -702,6 +742,7 @@ async function init(){
  $('coords').textContent='X 0  ·  Y 0'
  await render()
  window.addEventListener('hashchange',()=>{
+   if(encounterLinks.includes(location.hash))return openEncounter(location.hash.slice(1))
    if(!weaponLinks.includes(location.hash))return
    ui.weaponPage=location.hash.slice(1)
    if(ui.tab==='武器')render().catch(fail)

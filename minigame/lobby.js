@@ -1,4 +1,5 @@
 'use strict'
+const {chapterOf,startOf,labels:chapterTitles}=require('./chapters')
 const shop=require('./workshop')
 const arsenal=require('./arsenal')
 const catalog=require('./rogue-catalog')
@@ -16,11 +17,25 @@ module.exports=function createLobby(c,s,ui,env){
  const trialHome=!!(env.previewRun&&env.exitReview)
  const currentLevel=()=>ui.currentLevel?.()??s.unlocked
  let page=env.lobby?'login':'',agree=false,submitting=false,msg='',hintUntil=0
- let chapter=0
+ let chapter=0,chapterMenu=false,routeScroll=0
+ const routeStep=52,rowHeight=48,routeHeight=routeStep*4+rowHeight+2
+ const chapterLength=i=>startOf(i+1)-startOf(i)
+ const scrollMax=()=>Math.max(0,(chapterLength(chapter)-1)*routeStep+rowHeight+2-routeHeight)
+ function chooseChapter(i){
+   chapter=i;chapterMenu=false;msg=''
+   // 当前关居中，最后一关靠底。查看其他章节时从首关开始。
+   const target=chapterOf(focus)===i?(focus-startOf(i)-2)*routeStep:0
+   routeScroll=Math.min(scrollMax(),Math.max(0,target))
+ }
+ function scrollBy(dy){
+   if(page!=='routes'||chapterMenu||gunSlot||!Number.isFinite(dy)||!scrollMax())return false
+   routeScroll=Math.min(scrollMax(),Math.max(0,routeScroll+dy))
+   return true
+ }
  // 未进入配装时 gunSlot 为 0，打开后为 -1（未选），选定要换下的副枪后为 1~3。
  // 从下排开始点时只标记候选，不默认覆盖第一个枪位。
  let gunSlot=0,incomingGun=0,gunHistory=[],gunChange=null,linkMain=-1,newLoadout=false
- let loadoutSeen=false,routeAt=0
+ let loadoutSeen=false,routeAt=0,upgradeFlash=null
  let started=false,tab=0,part=0,group=0,standard=false,fromGame=false,plan,logs,available,loadout,found,focus,loginRect,token=0
  const notice=text=>{msg=text;hintUntil=s.clock+3.1}
  function refresh(){
@@ -30,18 +45,18 @@ module.exports=function createLobby(c,s,ui,env){
    available=shop.total(s,logs)-shop.cost(plan.levels)
    loadout=available<0?shop.gear():shop.gear(plan)
    found=shop.plugins.map((_,i)=>shop.unlocked(s,i))
-   const next=s.routes.findIndex((_,i)=>!shop.cleared(s,i))
-   focus=next<0?s.unlocked:Math.min(next,s.unlocked)
+   focus=fromGame?s.level:currentLevel()
  }
  function open(name,game=false){
-   page=name;msg='';fromGame=game;tab=0
+   page=name;msg='';fromGame=game;tab=0;upgradeFlash=null
    gunSlot=0;incomingGun=0;gunHistory=[];gunChange=null;linkMain=-1;newLoadout=false
-   if(name==='routes'||name==='times')chapter=Math.floor((game?s.level:currentLevel())/5)
+   chapterMenu=false
    s.harborMusic(page==='login'?null:!!page&&!fromGame)
    if(name==='login'){
      agree=false;submitting=false;token++;identity.clear()
    }else if(name){
      refresh()
+     if(name==='routes'||name==='times')chooseChapter(chapterOf(focus))
      if(name==='routes'){
        standard=game&&s.challenge
        routeAt=s.clock
@@ -61,11 +76,12 @@ module.exports=function createLobby(c,s,ui,env){
  // 新武器解锁后直接打开第二章的普通配装，仍按正式邮路保存、检查已有进度。
  function equipNew(game){
    open('routes',game)
-   chapter=1;standard=false;newLoadout=true
+   chooseChapter(1);standard=false;newLoadout=true
    openLoadout()
  }
  function back(){
    if(!page)return
+   if(chapterMenu){chapterMenu=false;return}
    if(linkMain>=0){linkMain=-1;msg='';return}
    if(gunSlot){
      if(pickingGun())return cancelGuns()
@@ -77,12 +93,20 @@ module.exports=function createLobby(c,s,ui,env){
    ui.lift(()=>{if(fromGame)page='';else open('home')})
  }
  const consent=avatar=>privacyDate+(avatar?'-avatar':'-default')
+ // 普通首登复用开航入口，好友求救和藏品分享优先。
+ function arrive(){
+   const first=env.lobby&&!s.previewRun&&!ui.hasLaunchTarget?.()&&!+a.load('started')
+   if(first&&go(0,false))return
+   open('home')
+ }
  async function start(){
+   // 发布页的全存档使用一次性浏览器模拟账号，完全不接触微信登录和授权。
+   if(env.fullTrial&&a.demo&&!env.wx&&await a.login()){arrive();return true}
    const user=a.get('auto'),saved=a.get('consent')
    if(!user||![consent(true),consent(false)].includes(saved))return false
    const avatar=saved===consent(true)
    if(await identity.restore(avatar)&&await a.start()){
-     open('home');return true
+     arrive();return true
    }
    identity.clear()
    notice('请重新确认登录')
@@ -99,7 +123,7 @@ module.exports=function createLobby(c,s,ui,env){
      if(!result.ok){notice(result.message);return}
      if(!await a.login()){identity.clear();notice('登录失败，请检查网络后重试');return}
      a.put('consent',consent(avatar))
-     open('home')
+     arrive()
      await ui.entered()
    }catch(_){notice('登录未完成，请稍后重试')}
    finally{if(t===token)submitting=false}
@@ -112,10 +136,18 @@ module.exports=function createLobby(c,s,ui,env){
  function go(i,challenge,resume=false){
    if(!ui.launch(i,challenge,resume))return
    if(!trialHome&&!+a.load('started')){a.save('started',1);a.flush()}
-   started=true;open('')
+   started=true;open('');return true
  }
  function act(id){
-   if(id==='chapterSwitch'){chapter=1-chapter;msg='';return}
+   if(chapterMenu){
+     if(id==='chapterCancel'||id==='chapterDismiss'||id==='harborBack')chapterMenu=false
+     if(id.startsWith('chapter-')){
+       const n=Number(id.slice(8))
+       if(Number.isInteger(n)&&n>=0&&n<chapterTitles.length)chooseChapter(n)
+     }
+     return
+   }
+   if(id==='chapterSwitch'&&(page==='routes'||page==='times')&&!gunSlot){chapterMenu=true;msg='';return}
    if(page==='login'){
      if(a.busy)return
      if(id==='consent'||id==='policy'){
@@ -169,6 +201,7 @@ module.exports=function createLobby(c,s,ui,env){
        const mod=id.startsWith('mod-')
        const error=shop.change(s,mod?'mod':id,mod?+id.slice(4):part)
        refresh();notice(error||'')
+       upgradeFlash=!error&&id==='up'?{at:s.clock,part}:null
      }
    }
  }
@@ -254,13 +287,15 @@ module.exports=function createLobby(c,s,ui,env){
      c.drawImage(avatar,18,head-18,36,36);c.restore()
    }else brand.portrait(36,head,18)
  }
- const titles=['见习邮差','投递员','远洋邮差','窄峡信使','深潜信使','青屿港之星','海沟访客','热泉信使','深井行者','盐湖巡游者','深海投递员']
+ const titles=['见习邮差','投递员','远洋邮差','窄峡信使','深潜信使','青屿港之星','海沟访客','热泉信使','深井行者','盐湖巡游者','深海投递员',
+   '白瓷信使','水巷快手','货场熟客','末班守约人','暗渠领航员','窑火信使','茶街座上客','青花护送员']
+ const rankTitle=n=>titles[Math.min(n,titles.length-1)]
  function home(top,end){
    const head=top+30
    box(14,head-21,144,42,21,'rgba(2,30,58,.86)','#72d8f2',1.3)
    portrait(head)
    const rank=s.stamps.filter(v=>v&1).length
-   label(titles[rank],64,head-7,13,white,true,'left')
+   label(rankTitle(rank),64,head-7,13,white,true,'left')
    label(trialHome?'独立试玩':'已送达  '+rank+'/'+s.routes.length,64,head+9,11,mint,true,'left')
    label('›',147,head,17,pale,true)
    register('profile',12,head-24,148,48)
@@ -281,9 +316,9 @@ module.exports=function createLobby(c,s,ui,env){
    box(52,y-79,286,68,18,'rgba(3,30,53,.95)','#5299ae',1.3)
    label(trialHome?'当前试玩':'当前进度',68,y-59,12.5,pale,true,'left')
    s.routes.forEach((_,i)=>{
-     if(Math.floor(i/5)!==Math.floor(level/5))return
+     if(chapterOf(i)!==chapterOf(level))return
      const col=shop.cleared(s,i)?mint:i===level?gold:'#35576c'
-     box(132+14*(i%5),y-62,11,5,2.5,col)
+     box(132+(level>=10?9:14)*(s.routes[i].number-1),y-62,level>=10?7:11,5,2.5,col)
    })
    label(r.chapter.id+'-'+r.number,68,y-33,16,mint,true,'left')
    label(r.name,106,y-33,16,white,true,'left')
@@ -332,14 +367,14 @@ module.exports=function createLobby(c,s,ui,env){
    }else btn('harborBack',33,y+481,323,45,'返回主界面')
  }
  const btn=ui.plateButton
- const selectedGuns=()=>arsenal.loadout(s,chapter*5,standard,plan.picks[+standard])
+ const selectedGuns=()=>arsenal.loadout(s,startOf(chapter),standard,plan.picks[+standard])
  const pickingGun=()=>gunSlot>0||incomingGun>0
  function cancelGuns(){
    gunSlot=-1;incomingGun=0;msg=''
  }
  function applyGuns(picks,text,slot=0,undo=false){
    const before=plan.picks[+standard],guns=selectedGuns()
-   const error=shop.select(s,chapter*5,standard,picks)
+   const error=shop.select(s,startOf(chapter),standard,picks)
    if(error)return notice(error)
    if(undo)gunHistory.pop()
    else{
@@ -371,7 +406,7 @@ module.exports=function createLobby(c,s,ui,env){
      const k=Number(id.slice(7))
      if(!Number.isInteger(k)||k<1||k>=s.weapons.length||guns.includes(k))return
      if(!arsenal.unlocked(s,k))return notice(arsenal.lockHint(k))
-     if(!arsenal.allowed(s,k,chapter*5,standard))return notice('本章挑战不能携带后续章节的武器')
+     if(!arsenal.allowed(s,k,startOf(chapter),standard))return notice('本章挑战不能携带后续章节的武器')
      msg=''
      if(gun===k)return cancelGuns()
      if(slot<1){incomingGun=k;return}
@@ -387,7 +422,7 @@ module.exports=function createLobby(c,s,ui,env){
  }
  const gunUse=['无限备弹','快速连射','直线贯穿','范围爆破','近身散射','停火蓄力','往返切割']
  function gunPanel(y){
-   const guns=selectedGuns(),picking=pickingGun(),level=chapter*5
+   const guns=selectedGuns(),picking=pickingGun(),level=startOf(chapter)
    const bench=arsenal.weapons.map((_,k)=>k).filter(k=>!guns.includes(k))
    const canSwap=bench.some(k=>arsenal.allowed(s,k,level,standard))
    const selected=incomingGun||guns[gunSlot]
@@ -465,61 +500,113 @@ module.exports=function createLobby(c,s,ui,env){
  function loadoutButton(y){
    const locked=!arsenal.canSelect(s),fresh=!locked&&!loadoutSeen
    const edge=locked?'#345469':fresh?gold:'#59dcca'
-   box(32,y+2,326,39,12,'#031a2c')
-   box(32,y,326,39,12,locked?'#0b293c':fresh?'#25445a':'#124958',edge,fresh?1.8:1.2)
-   label('武器配装',82,y+20,15,locked?'#99b7c7':white,true,'left')
+   box(32,y+2,326,56,13,'#031a2c')
+   box(32,y,326,56,13,locked?'#0b293c':gradient(y,56,fresh?'#275569':'#185567','#103849'),edge,fresh?1.8:1.2)
+   register('loadGuns',32,y,326,56)
    if(locked){
-     padlock(56,y+20)
-     label('通关第一章后解锁',337,y+20,13,'#a2bfd1',true,'right')
+     padlock(56,y+28)
+     label('武器配装',78,y+28,16,'#99b7c7',true,'left')
+     label('通关第一章后解锁',337,y+28,13,'#a2bfd1',true,'right')
      return
    }
-   const elapsed=s.clock-routeAt
-   equipment(weaponStats[selectedGuns()[1]],56,y+20,34)
-   if(fresh)ui.newStamp?.(193,y+20,elapsed-.28,.83)
-   else label(plan.picks[+standard]?'自选':'章节推荐',189,y+20,12.5,mint,true)
-   box(237,y+5,115,29,9,fresh?gold:mint)
-   label('更换武器',288,y+20,14,ink,true)
-   const arrow=328+(fresh?2*Math.sin(elapsed*5):0)
-   line(arrow,y+15,arrow+5,y+20,ink,2)
-   line(arrow+5,y+20,arrow,y+25,ink,2)
-   register('loadGuns',32,y,326,39)
+   const elapsed=s.clock-routeAt,guns=selectedGuns()
+   label('武器配装',46,y+18,15.5,white,true,'left')
+   if(fresh)ui.newStamp?.(80,y+39,elapsed-.28,.78)
+   else label(plan.picks[+standard]?'自选':'章节推荐',47,y+39,12.5,mint,true,'left')
+   for(let slot=1;slot<=3;slot++){
+     const x=138+(slot-1)*43
+     ring(x,y+28,19,'#092b40','#40798b',1)
+     equipment(weaponStats[guns[slot]],x,y+28,36)
+   }
+   box(253,y+9,96,38,10,fresh?gold:mint)
+   label('更换武器',295,y+28,14,ink,true)
+   const arrow=331+(fresh?2*Math.sin(elapsed*5):0)
+   line(arrow,y+23,arrow+5,y+28,ink,2)
+   line(arrow+5,y+28,arrow,y+33,ink,2)
+ }
+ function chapterButton(y){
+   btn('chapterSwitch',244,y+14,110,37,'选择章节',false,14)
+   line(335,y+31,339,y+35,mint,1.8);line(339,y+35,343,y+31,mint,1.8)
+ }
+ function chapterPicker(y){
+   ui.board(y,panels[page],page==='routes'?'选择关卡':'航程记录')
+   box(17,y+5,356,534,19,'rgba(1,17,29,.65)')
+   const count=chapterTitles.length,step=Math.min(74,Math.floor(362/count))
+   const h=count*step+118,top=y+(544-h)/2
+   box(30,top+4,330,h,18,'#021324')
+   box(30,top,330,h,18,gradient(top,h,'#1b5065','#092b41'),'#6eb7c0',1.5)
+   label('选择章节',195,top+29,20,white,true)
+   for(let i=0;i<count;i++){
+     const first=startOf(i),v=top+57+step*(i+.5)-4,active=chapter===i
+     const unlocked=first<=s.unlocked,color=active?gold:unlocked?mint:'#93b4c5'
+     box(43,v-step/2+4,304,step-8,12,active?'#185565':unlocked?'#0e394d':'#0b293a',active?gold:'#326074',active?1.7:1)
+     label(chapterTitles[i],58,v,14,color,true,'left')
+     line(112,v-11,112,v+11,'#508091',1)
+     label(s.routes[first].chapter.name,126,v,16,unlocked?white:pale,true,'left')
+     if(active)label('当前',331,v,13,gold,true,'right')
+     else if(!unlocked)padlock(319,v)
+     else{
+       line(317,v-5,322,v,color,2);line(317,v+5,322,v,color,2)
+     }
+     register('chapter-'+i,43,v-step/2+4,304,step-8)
+   }
+   btn('chapterCancel',43,top+h-55,304,42,'取消')
+   register('chapterDismiss',0,y,390,544)
  }
  function routes(y){
    if(gunSlot)return gunPanel(y)
-   panel(y,s.routes[chapter*5].chapter.name,()=>btn('chapterSwitch',244,y+14,110,37,chapter?'‹  第一章':'第二章  ›'))
+   panel(y,s.routes[startOf(chapter)].chapter.name,()=>chapterButton(y))
    btn('ordinary',32,y+69,157,42,'普通航程',!standard)
    btn('standard',201,y+69,157,42,'标准挑战',standard)
-   const caption=standard?'统一装备与补给，全程计时，不可复活或续战':'使用当前改装和插件，送达后解锁本关挑战'
+   const caption=standard?'统一装备与补给，不能复活或续战':'使用当前改装和插件，送达后解锁本关挑战'
    const alert=msg&&s.clock<hintUntil
    label(alert?msg:caption,195,y+130,13,alert||standard?gold:mint,true)
-   s.routes.forEach((r,i)=>{
-     if(Math.floor(i/5)!==chapter)return
-     const unlocked=i<=s.unlocked&&(!standard||shop.cleared(s,i))
-     const ms=standard?logs[i]?.bestChallengeMs:s.bests[i]*1000
-     const pos=y+149+(i%5)*57,focusRow=unlocked&&!standard&&i===focus
-     box(31,pos,328,53,13,focusRow?'#185563':unlocked?'#10394e':'#092639',focusRow?gold:unlocked?'#46869b':'#23465a',focusRow?1.6:1)
-     const color=unlocked?white:'#86a5b7'
+   const top=y+145,end=top+routeHeight,start=startOf(chapter),max=scrollMax()
+   c.save();c.beginPath();c.rect(30,top,320,routeHeight);c.clip()
+   for(let i=start;i<start+chapterLength(chapter);i++){
+     const pos=top+1+(i-start)*routeStep-routeScroll
+     const from=Math.max(pos,top),to=Math.min(pos+rowHeight,end)
+     if(from>=to)continue
+     const r=s.routes[i],cleared=shop.cleared(s,i),unlocked=i<=s.unlocked&&(!standard||cleared)
+     const current=unlocked&&!standard&&i===focus,accent=current?gold:mint
+     const number=r.chapter.id+'-'+r.number
+     box(32,pos,316,rowHeight,12,current?'#185563':unlocked?'#10394e':'#092639',current?gold:unlocked?'#46869b':'#23465a',current?1.7:1)
+     const mid=pos+rowHeight/2
+     label(r.name,83,mid-9,15,unlocked?white:'#88a9ba',true,'left')
      if(unlocked){
-       ring(60,pos+26,17,'#07283e',focusRow?gold:mint,1.4)
-       label(r.chapter.id+'-'+r.number,60,pos+27,13,focusRow?gold:mint,true)
+       ring(57,mid,17,'#07283e',accent,1.4)
+       label(number,57,mid+1,13,accent,true)
+       const ms=standard?logs[i]?.bestChallengeMs:s.bests[i]*1000
+       const score=s.progress(i,false).score,paid=shop.stagePay(s,i)
+       label(ms?'最佳  '+seconds(ms):'暂无记录',83,mid+10,12,pale,false,'left')
+       label('累计 '+score+'%',318,mid-9,14,accent,true,'right')
+       label('津贴 '+paid+'/200',318,mid+10,12,paid?gold:pale,false,'right')
+       line(330,mid-5,336,mid,white,2);line(330,mid+5,336,mid,white,2)
      }else{
-       ring(60,pos+23,7,null,'#537389',2.5)
-       box(51,pos+23,18,13,3,'#7393a7');line(60,pos+28,60,pos+31,ink,2)
+       padlock(57,mid)
+       label(lockedHint(i),83,mid+10,12,'#80a5b7',false,'left')
+       label(number,327,mid,14,'#769ab0',true,'right')
      }
-     label(r.name,89,pos+17,15,color,true,'left')
-     const hint=unlocked?ms?(standard?'挑战最佳  ':'普通最佳  ')+seconds(ms):standard?'尚无挑战成绩':(r.parAtBoss?'抵塔时限  ':'送达时限  ')+r.par+' 秒':lockedHint(i)
-     label(hint,89,pos+37,12,unlocked?pale:'#7699ae',false,'left')
-     if(unlocked){
-       const q=s.progress(i,false)
-       label(standard?'挑战':q.score+'%',305,pos+26,16,focusRow?gold:mint,true,'right')
-       line(325,pos+21,331,pos+26,color,2);line(325,pos+31,331,pos+26,color,2)
-     }else label(r.chapter.id+'-'+r.number,327,pos+26,14,'#769ab0',true,'right')
-     register('route-'+i,31,pos,328,53)
-   })
-   loadoutButton(y+436)
+     // 只注册裁剪后实际可见的区域，列表滑动不能遮挡下方配装按钮。
+     register('route-'+i,32,from,316,to-from)
+   }
+   // 仅在仍可滑动的边缘淡出半行，首尾完整的关卡保留原色。
+   const shade='rgba(9,42,61,.98)',clear='rgba(9,42,61,0)'
+   if(routeScroll%routeStep>1&&routeScroll%routeStep<rowHeight+1)
+     box(30,top,320,14,0,gradient(top,14,shade,clear))
+   if((max-routeScroll)%routeStep>1&&(max-routeScroll)%routeStep<rowHeight+1)
+     box(30,end-14,320,14,0,gradient(end-14,14,clear,shade))
+   c.restore()
+   if(max){
+     const h=routeHeight*routeHeight/(routeHeight+max)
+     box(353,top,5,routeHeight,2.5,'#041e30')
+     box(353,top+(routeHeight-h)*routeScroll/max,5,h,2.5,'#71c8ce')
+     register('routeScroll',30,top,330,routeHeight)
+   }
+   loadoutButton(y+414)
  }
  function records(y){
-   panel(y,chapter?'第二章记录':'第一章记录',()=>btn('chapterSwitch',244,y+14,110,37,chapter?'‹  第一章':'第二章  ›'))
+   panel(y,chapterTitles[chapter]+'记录',()=>chapterButton(y))
    btn('recordTimes',32,y+68,157,41,'航程用时',!tab)
    btn('recordMarks',201,y+68,157,41,'邮戳与首领',!!tab)
    label('关卡',45,y+131,13,pale,true,'left')
@@ -528,7 +615,15 @@ module.exports=function createLobby(c,s,ui,env){
    label('挑战最佳',304,y+131,13,gold,true)
    box(31,y+148,328,265,13,'#072c41','#2b5366')
    s.routes.forEach((r,i)=>{
-     if(Math.floor(i/5)!==chapter)return
+     if(chapterOf(i)!==chapter)return
+     if(chapter===2){
+       const h=y+148+(r.number-1)*33
+       if(r.number>1)line(44,h,346,h,'#285065')
+       label(r.name,45,h+17,13.5,white,true,'left')
+       label(seconds(s.bests[i]*1000),204,h+17,13,s.bests[i]?mint:pale,true)
+       label(shop.cleared(s,i)?seconds(logs[i]?.bestChallengeMs):'未解锁',304,h+17,13,pale,true)
+       return
+     }
      const h=y+148+(i%5)*53,l=logs[i],q=s.progress(i,false)
      if(i%5)line(44,h,346,h,'#285065')
      label(r.name,45,h+17,14,white,true,'left')
@@ -542,13 +637,13 @@ module.exports=function createLobby(c,s,ui,env){
  }
  function recordMarks(y){
    label('送达',157,y+131,13,pale,true)
-   label('限时',238,y+131,13,pale,true)
+   label('速通',238,y+131,13,pale,true)
    label('无伤',324,y+131,13,pale,true)
    box(31,y+148,328,180,13,'#072c41','#2b5366')
    s.routes.forEach((r,i)=>{
-     if(Math.floor(i/5)!==chapter)return
-     const v=y+166+(i%5)*36,open=i<=s.unlocked,stamps=s.stamps[i]
-     if(i%5)line(44,v-18,346,v-18,'#285065')
+     if(chapterOf(i)!==chapter)return
+     const v=chapter===2?y+159+(r.number-1)*22.5:y+166+(i%5)*36,open=i<=s.unlocked,stamps=s.stamps[i]
+     if(r.number>1)line(44,v-(chapter===2?11:18),346,v-(chapter===2?11:18),'#285065')
      label(r.name,45,v,13.5,open?white:'#84a6b9',true,'left')
      if(!open){
        const prev=s.routes[i-1]
@@ -572,7 +667,7 @@ module.exports=function createLobby(c,s,ui,env){
    label('最快击破',310,y+350,13,pale,true)
    box(31,y+367,328,94,13,'#072c41','#2b5366')
    line(44,y+414,346,y+414,'#285065')
-   ;(chapter?[{level:7,name:"卷师傅"},{level:9,name:"万响"}]:[crab,queen]).forEach((boss,j)=>{
+   ;(chapter===2?[{level:13,name:'甲有余'},{level:17,name:'盖婶'}]:chapter?[{level:7,name:"卷师傅"},{level:9,name:"万响"}]:[crab,queen]).forEach((boss,j)=>{
      const i=boss.level,r=s.routes[i],met=s.bossMet[i],record=s.bossRecords[i],v=y+391+j*47
      label(r.chapter.id+'-'+r.number,45,v,12,mint,true,'left')
      label(met?boss.fullName||boss.name:'未遇见的首领',73,v,13,met?white:pale,true,'left')
@@ -594,6 +689,25 @@ module.exports=function createLobby(c,s,ui,env){
  function upgrades(x,y,w,n){
    const d=(w+3)/5
    for(let j=0;j<5;j++)box(x+j*d,y,d-3,5,2.5,n>j?gold:'#031d30')
+ }
+ function lightUpgrade(x,y,h,n,t){
+   const v=t/.65,k=1-(1-v)**3
+   const w=h>60?135:h<50?106:102,step=(w+3)/5
+   const u=x+(h>60?12:h<50?42:46)+step*(n-1)
+   const mid=y+(h>60?64.5:h<50?25.5:33.5)
+   c.save()
+   c.globalAlpha=Math.min(1,3*(1-v))
+   box(x,y,159,h-6,12,'rgba(255,216,95,.11)',gold,2.2)
+   box(u,mid-3.5,step-3,7,3.5,'#fff6bc',gold,1)
+   for(let j=0;j<5;j++){
+     const a=Math.PI*(1.13+.18*j)
+     const px=u+(step-3)/2+Math.cos(a)*(6+20*k)
+     const py=mid+Math.sin(a)*(5+(j%2?10:17)*k)
+     const r=3.4*(1-v)+1
+     line(px-r,py,px+r,py,j%2?white:gold,1.6)
+     line(px,py-r*1.3,px,py+r*1.3,j%2?white:gold,1.6)
+   }
+   c.restore()
  }
  // 改装只解锁进阶候选，开局后的携带与星级由抽卡逻辑判定。
  function linkLevels(){
@@ -726,6 +840,8 @@ module.exports=function createLobby(c,s,ui,env){
        label('Lv.'+n,x+150,p+16,11.5,on?gold:mint,true,'right')
        upgrades(x+46,p+31,102,n)
      }
+     if(on&&upgradeFlash?.part===i&&s.clock-upgradeFlash.at<.65)
+       lightUpgrade(x,p,h,n,s.clock-upgradeFlash.at)
      register('part-'+i,x,p,159,h-6)
    })
    if(!group){
@@ -742,11 +858,11 @@ module.exports=function createLobby(c,s,ui,env){
    label(value(part,n)+(price?'   →   '+value(part,n+1):'   满级'),345,y+374,14.5,mint,true,'right')
    btn(n?'down':'',31,y+403,143,41,n?'退回  +'+shop.prices[n-1]:'退回一级',false,14)
    btn(price?'up':'',184,y+403,175,41,price?'强化   −'+price+' 津贴':'已达最高等级',price&&available>=price)
-   const hint=available<0?'正在核对津贴，暂用基础装备':alert?msg:'首通 100，再送达 20，限时或无伤各 20，藏品 10'
+   const hint=available<0?'正在核对津贴，暂用基础装备':alert?msg:'每提高 1% 完成度得 2 津贴，每关最多 200'
    label(hint,195,y+462,12,available<0||alert?gold:pale)
  }
  function personal(y){
-   panel(y,'个人资料',titles[s.stamps.filter(v=>v&1).length])
+   panel(y,'个人资料',rankTitle(s.stamps.filter(v=>v&1).length))
    btn('suitStats',32,y+68,157,41,'潜水属性',!tab)
    btn('gunStats',201,y+68,157,41,'武器与配件',!!tab)
    if(!tab){
@@ -815,6 +931,7 @@ module.exports=function createLobby(c,s,ui,env){
    c.fillStyle='rgba(0,18,38,'+.78*shade+')';c.fillRect(0,0,390,H)
  }
  function drawBoard(y){
+   if(chapterMenu)return chapterPicker(y)
    if(page==='garage')garage(y)
    else if(page==='routes')routes(y)
    else records(y)
@@ -828,6 +945,6 @@ module.exports=function createLobby(c,s,ui,env){
    const y=top+(end-top-544)/2
    if(page==='profile')personal(y)
  }
- return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,act,open,equipNew,back,refresh,start,active:()=>!!page,page:()=>page,
+ return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,act,open,equipNew,back,refresh,start,scrollBy,routeStep,active:()=>!!page,page:()=>page,
    cancel:()=>{if(submitting&&!a.busy)identity.cancel()}}
 }

@@ -424,7 +424,7 @@ function overlay(c,s,L,T,W,H,t){
    rect(c,L,T,W,H,g)
    light(c,p.x,p.y,145,'rgba(255,222,137,.12)')
  }
- for(let j=0;j<(i===5?90:34);j++){
+ for(let j=0;i<10&&j<(i===5?90:34);j++){
    const n=random(j+5),speed=8+16*n
    const x=L-22+mod(random(j*7+3)*(W+44)-L*.72+(i===8?t*speed:Math.cos(t*.9+j)*10),W+44)
    const y=T-35+mod(n*(H+70)-T*.72-t*speed*(i===8?.07:1),H+70)

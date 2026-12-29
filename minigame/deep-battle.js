@@ -221,6 +221,11 @@ function loopCenters(b,p,twin){
  const x=clamp(p.x,b.cx-87,b.cx+87),y=clamp(p.y,b.cy-94,b.cy+94)
  return [{x:x-57,y},{x:x+57,y}]
 }
+// 抽到招式的同一帧播放专属起手音，二段动作仍按各自的锁定、落点时刻触发。
+const windUp={
+ rush:'trenchHarpoon',slam:'trenchSlam',snare:'trenchSnare',haul:'trenchHaul',swing:'trenchSwing',
+ breath:'trenchBreath',sonar:'trenchSonar',snap:'trenchSnap',hush:'trenchHush',hunt:'trenchHunt',trio:'trenchTrio'
+}
 // 动作、碰撞和场内预警共用 cast.move，不再生成招式说明和躲法。
 function start(b,p,sound,random){
  const move=drawMove(b,random),x=b.cx,y=b.cy,i=b.round++,from=pos(b)
@@ -243,7 +248,6 @@ function start(b,p,sound,random){
      const side=i%2?1:-1,pivot={x:x+side*173,y},angle=side>0?pi:0
      b.cast={move,age:0,span:4.53,from,pivot,radius:214,start:angle-side*.70,end:angle+side*.70}
    }
-   sound('anchorFire')
  }else if(move==='breath'){
    b.cast={move,age:0,span:3.65,from}
    if(b.phase===2){
@@ -252,7 +256,6 @@ function start(b,p,sound,random){
        from,to:{x:x+Math.sign(from.x-x)*176,y:y-159}
      }))}
    }
-   sound('echoCharge')
  }else if(move==='sonar'){
    // 缺口尽量朝向场地内部，隔着井壁或贴边时也能顺着弧线游入。
    const dx=p.x-b.x,dy=p.y-b.y,side=dx*(y-b.y)-dy*(x-b.x)>=0?1:-1
@@ -266,11 +269,9 @@ function start(b,p,sound,random){
        angle:b.cast.angle-side*(2*arc+.10),arc,radius:reverse?440:26,reverse}
      b.cast.span=reverse?7.38:5.88
    }
-   sound('echoCharge')
  }else if(move==='snap'){
    b.cast={move,age:0,span:b.phase===1?4.25:5.35,from,spots:[],biteR:57}
    if(b.phase===2)b.cast.fork=true
-   sound('echoMark')
  }else if(move==='hush'){
    const side=random()<.5?1:-1,offset=b.phase===3?76:58
    b.cast={move,age:0,span:3.7,from,hit:2.32,safeR:b.phase===1?61:49,
@@ -281,19 +282,17 @@ function start(b,p,sound,random){
        origin:b.cast.safe.map(pos),dest:b.cast.safe.map(q=>({x:q.x,y:2*y-q.y}))}
    }
    checkShelter(b.cast,p)
-   sound('lightOut')
  }else if(move==='hunt'){
    b.cast={move:'hunt',age:0,span:5.83,from,mark:null,markAt:null,target:null,side:i%2?-1:1}
    if(b.phase===3){b.cast.span=7.13;b.cast.echo=null}
-   sound('lightOut')
  }else{
    const real=b.lastReal==null?Math.floor(random()*3):(b.lastReal+1+Math.floor(random()*2))%3
    b.lastReal=real
    const fish=[pos(b),pos(b),pos(b)]
    b.cast={move:'trio',age:0,span:5.02,from,fish,real,scale:.229,lamp:{x:b.x,y:b.y-283*.229},
      hits:0,broken:null,targets:null}
-   sound('echoCharge')
  }
+ sound(windUp[move])
 }
 // 只在武器真正扣弹时记声。换弹、空枪、飞行中的子弹都不会刷新落点。
 function onShot(b,p,sound){
@@ -385,7 +384,7 @@ function reel(b,a,p,old,hurt,sound){
    if(cross(delay+crash)){
      if(b.phase===2&&!a.rebound){
        // 第一次借壁反弹，重新架锚时把第二条冲撞路线完整亮出来。
-       a.rebound=aimRush(b,p);sound('gateLock');sound('anchorFire')
+       a.rebound=aimRush(b,p);sound('gateLock');sound(windUp.rush)
      }else stagger(b,a,sound,'gateLock')
    }
  }else if(a.move==='slam'){
@@ -492,7 +491,7 @@ function echo(b,a,p,old,hurt,sound){
    }
    if(cross(2.45)){
      if(a.backwash){
-       sound('echoCharge')
+       sound(windUp.breath)
      }else{
        b.exposed=a.span-t;sound('gillVent')
      }
@@ -551,7 +550,7 @@ function echo(b,a,p,old,hurt,sound){
      if(t>=3.3){
        a.launch=pos(b)
        a.target=a.mark?spot(b,a.mark):{x:b.cx+(p.x>b.cx?-102:102),y:b.cy+84}
-       sound('echoCharge')
+       sound(windUp.hunt)
      }
    }
    if(cross(4.3))sound('echoLunge')

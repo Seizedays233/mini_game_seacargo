@@ -1,21 +1,21 @@
 [
-  "studio-stats", "studio-copy", "arsenal", "map-rules", "studio-map", "photo-story",
+  "chapters", "kiln", "kiln-art", "studio-stats", "studio-copy", "arsenal", "map-rules", "studio-map", "photo-story",
   "voice", "trench-dialogue", "deep-battle", "trench-actors", "trench-fx",
   "deep-art", "photo-art", "dive-memory", "commission", "trench",
   "abyss-art", "deep-dock", "brand", "crab", "queen",
-  "channels", "shoal", "voyage", "collection", "lure", "lure-art",
+  "channels", "shoal", "voyage", "tea-story", "tea-bosses", "tea-service", "tea-stove", "tea-fury", "tea-battle", "tea-gaiwan", "tea-effects", "tea-landlady", "tea-art", "collection", "lure", "lure-art",
   "sonic", "exploration", "armed", "boss", "docking",
   "product", "archive", "workshop", "identity", "clear-record",
   "clear-log", "profile", "powder", "explosives", "powder-art",
   "oxygen", "rescue-snapshot", "rescue", "impact", "rogue-map",
-  "rogue-catalog", "rogue-links", "rogue-fire", "rogue", "core",
-  "reef", "weapon-art", "sprites", "guidance", "seascape", "cabin",
-  "submarine", "pilot", "transit-water", "diving-glass", "diving-lift", "transit", "boss-art", "crab-file",
-  "enemy-file", "crab-mail", "boss-view", "relic-art", "collection-view", "controls",
+  "rogue-catalog", "rogue-links", "rogue-fire", "rogue", "heavy-foes", "heavy-art", "core",
+  "reef", "achi-ring", "achi-fin", "achi-rescue", "weapon-art", "sprites", "guidance", "seascape", "cabin",
+  "submarine", "pilot", "transit-water", "diving-glass", "diving-lift", "tea-film", "transit", "boss-art", "crab-file",
+  "catalog-order", "enemy-file", "crab-mail", "arena-art", "arena-gates", "boss-view", "tea-relics", "relic-art", "collection-view", "controls",
   "cabinet", "relic-share", "equipment-art", "handbook", "settings",
   "hit-view", "harbor-ui", "lobby", "scatter-art", "studio-notes",
   "cinema/files", "cinema/drawing", "cinema/queen", "cinema/octopus", "cinema/script",
   "cinema/scene", "cinema/intro", "cinema/home", "cinema/ending", "cinema/player",
   "cinema/sound", "cinema/show", "rogue-view", "range-saves", "range-engine",
-  "range-view", "port"
+  "range-view", "feature-notices", "port"
 ]

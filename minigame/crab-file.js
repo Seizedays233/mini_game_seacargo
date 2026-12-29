@@ -4,11 +4,14 @@ const queen=require('./queen')
 const createArt=require('./boss-art')
 const {bosses}=require('./deep-battle')
 const deepArt=require('./deep-art')
+const teaArt=require('./tea-art')
+const tea=require('./tea-bosses')
 const ink='#103446',mint='#70f5dc',paper='#fff5db',gold='#ffcd71',rust='#a43e29'
 const {bossLevels}=require('./archive')
 const {bossDrops}=require('./collection')
 // 各章共用同一张档案卡。新增首领只填小传、后记、档案与掉落资料，不增加页签。
 const files={
+ ...tea.files,
  [crab.level]:{
    role:'潜艇码头门卫',tags:['固执','敬业','脾气差'],item:'未送达的信',
    story:[
@@ -87,9 +90,9 @@ require('./studio-copy').bosses(files,notice,queen.file)
 // 遇见解锁小传和档案，击败解锁小传末尾的后记，拾取才解锁第三栏。
 function canRead(s){return !!s.crabMail}
 function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,collection}){
- const drawBoss=createArt(c),trench=deepArt(c)
+ const drawBoss=createArt(c),trench=deepArt(c),porcelain=teaArt(c)
  const portrait={x:0,y:0,state:'fight',phase:1,progress:1,flash:0,strike:0,big:false}
- const name=i=>bosses[i]?.name||(i===queen.level?queen.name:crab.fullName)
+ const name=i=>tea.bosses[i]?.name||bosses[i]?.name||(i===queen.level?queen.name:crab.fullName)
  const known=i=>s.bossMet[i]
  const owns=i=>i===crab.level?canRead(s):i===queen.level?s.queenDrop:!!(s.album[i]&bossDrops[i].bit)
  // 只在已拿到藏品且真正打开第三栏时记录已读。暂停、结算和图鉴入口均走这里。
@@ -132,7 +135,7 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
    }
  }
  function porthole(i,x,v){
-   const big=i===4||i===9,seen=known(i)
+   const big=i===4||i===9||i===17,seen=known(i)
    ring(x,v,38,'#062c40','#5397a2',1.5)
    ring(x,v,34,seen?gradient(v-34,68,...(big?['#575498','#172953']:['#158d98','#07455b'])):gradient(v-34,68,'#678b9d','#33576d'),'#83cdd1')
    for(let j=0;j<8;j++){
@@ -140,7 +143,11 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
      ring(x+36*Math.cos(a),v+36*Math.sin(a),1.3,'#b5d3c7')
    }
    c.save();c.translate(x,v+2);c.lineCap='round';c.lineJoin='round'
-   if(bosses[i]){
+   if(tea.bosses[i]){
+     const k=big?.47:.60
+     c.scale(k,k)
+     porcelain.boss({...portrait,big,tea:i,silhouette:!seen},s.clock)
+   }else if(bosses[i]){
      const k=big?.37:.47
      c.scale(k,k)
      if(seen)trench.boss({...portrait,big},s.clock)
@@ -157,11 +164,11 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
  }
  function list(y,chapter=0){
    reset()
-   bossLevels.filter(i=>Math.floor(i/5)===chapter).forEach((i,j)=>{
+   bossLevels.filter(i=>s.routes[i].chapter.id===chapter+1).forEach((i,j)=>{
      const a=y+144+j*166,seen=known(i)
      box(38,a,314,158,15,gradient(a,158,seen?'#19516a':'#113b51','#08293d'),seen?'#528a99':'#2c5469')
      porthole(i,90,a+74)
-     label((chapter+1)+'-'+(i%5+1)+'  '+s.routes[i].name,143,a+48,14,seen?mint:'#b4d1da',true,'left')
+     label((chapter+1)+'-'+s.routes[i].number+'  '+s.routes[i].name,143,a+48,14,seen?mint:'#b4d1da',true,'left')
      label(seen?name(i):'？？？',143,a+80,19,seen?gold:'#89a9bb',true,'left')
      line(54,a+117,336,a+117,'#2a596a')
      label(seen?'查看档案':'遇见后解锁小传',55,a+141,13,seen?gold:'#b4d1da',false,'left')

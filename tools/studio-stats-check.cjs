@@ -38,8 +38,9 @@ const patch={
  'gear.armor.step':-6,'boss.7.hp':1234,'boss.7.spawn1':9,'plugin.last.boost':40,'cost.level1':15
 }
 const {cfg,s}=load(patch)
-assert(!s.units[1][3].includes('一发'))
-assert(!s.units[6][3].includes('两发'))
+const {entries}=require('../minigame/enemy-file')
+assert(!entries[1].tip.join('').includes('一发'))
+assert(!entries[6].tip.join('').includes('两发'))
 s.reset(5);s.begin()
 const e=s.enemies.find(o=>o.gun===4&&!o.inCut)
 const {x,y}=s.sea.at(450)

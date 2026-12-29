@@ -2,6 +2,7 @@
 const {albums}=require('./collection')
 const {name:game}=require('./brand')
 const createCollectionView=require('./collection-view')
+const {pens}=require('./relic-art')
 const ink='#052438',ice='#efffff',mint='#69f5da',pale='#b4d8e2',gold='#ffda80'
 const w=320,h=256,ratio=2.5,tau=Math.PI*2
 
@@ -9,22 +10,7 @@ const w=320,h=256,ratio=2.5,tau=Math.PI*2
 function postcard(c,entry,existing){
  const {item,route}=entry
  const tone=({'稀有':'#8ee0ff','史诗':'#e8afff','传说':gold})[item.rarity]||mint
- function ring(x,y,r,fill,stroke,width=1){
-   c.beginPath();c.arc(x,y,r,0,tau)
-   if(fill){c.fillStyle=fill;c.fill()}
-   if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
- }
- function line(x,y,a,b,color,width=1){
-   c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=color;c.lineWidth=width;c.stroke()
- }
- function box(x,y,b,d,r,fill,stroke,width=1){
-   c.beginPath();c.moveTo(x+r,y);c.lineTo(x+b-r,y);c.quadraticCurveTo(x+b,y,x+b,y+r)
-   c.lineTo(x+b,y+d-r);c.quadraticCurveTo(x+b,y+d,x+b-r,y+d)
-   c.lineTo(x+r,y+d);c.quadraticCurveTo(x,y+d,x,y+d-r);c.lineTo(x,y+r)
-   c.quadraticCurveTo(x,y,x+r,y);c.closePath()
-   if(fill){c.fillStyle=fill;c.fill()}
-   if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
- }
+ const {ring,line,box}=pens(c)
  function text(str,x,y,size,color,align='center',max=298){
    c.font='bold '+size+'px sans-serif';c.textAlign=align;c.textBaseline='middle'
    c.fillStyle=color;c.fillText(str,x,y,max)

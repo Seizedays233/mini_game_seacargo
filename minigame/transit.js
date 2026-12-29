@@ -140,7 +140,8 @@ module.exports=function createTransit(c){
    const p=clamp(s.transit)
    if(p>=1)return
    c.save();c.lineJoin='round';c.lineCap='round'
-   if(s.level>=5)lift(s,w,h,top,bottom,p)
+   if(s.level>=10)require('./tea-film').ferry(c,s,w,h,top,bottom,p)
+   else if(s.level>=5)lift(s,w,h,top,bottom,p)
    else if(s.level===3)voyage(w,h,top,bottom,p)
    else lock(s,w,h,(h+top-bottom)*.5,p)
    c.restore()

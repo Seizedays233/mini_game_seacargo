@@ -33,7 +33,7 @@ async function open(height=844,beforeWin=false){
  const ids=()=>buttons().map(b=>b.id)
  function checkEntry(state){
    const locked=state==='locked',labels=words.join('')
-   assert.equal(ids().includes('loadGuns'),!locked,'配装点击区 '+state)
+   assert(ids().includes('loadGuns'),'锁定与解锁后均需保留配装点击区 '+state)
    assert.equal(labels.includes('NEW'),state==='new','配装未读标志 '+state)
    assert.equal(labels.includes('通关第一章后解锁'),locked,'配装锁定文案 '+state)
    assert(labels.includes(locked?'武器配装':'更换武器'),'配装入口标题 '+state)
@@ -54,6 +54,9 @@ async function open(height=844,beforeWin=false){
    assert(!s.arsenalNotice)
    click('chooseRoutes')
    checkEntry('locked')
+   click('loadGuns')
+   checkEntry('locked')
+   assert(!ids().some(id=>id.startsWith('setSlot-')),'配装未解锁时只弹提示')
    click('route-4')
    assert.equal(s.level,4)
    for(let i=0;i<25&&s.mode==='rogue';i++){s.tick(.5);assert(s.rogueInput(0))}

@@ -29,7 +29,8 @@ const start=(extra={})=>create({read:k=>device[k],write:(k,v)=>{
 },now:()=>++clock,random:seeded(42),cloud,...extra})
 function tick(g,n=1){for(let j=0;j<n;j++)g.tick(1/60)}
 function win(g,time=28,hits=0){
- g.reset(0);g.begin();g.elapsed=time-1/60;g.hits=hits
+ g.reset(0);if(g.mode==='intro')g.optIn(false)
+ g.begin();g.elapsed=time-1/60;g.hits=hits
  Object.assign(g.p,g.goal);tick(g,100);assert.equal(g.mode,'win');assert(!g.account.logError)
 }
 async function test(){

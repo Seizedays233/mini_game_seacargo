@@ -9,7 +9,7 @@ const modules=html.slice(html.indexOf('const localModules={};'),html.lastIndexOf
 const trial=html.slice(html.indexOf('const params=new URLSearchParams'),html.indexOf('function image(path,done)'))
 assert(modules.includes(probe)&&trial.includes('rangeTrial'))
 const launch=new Function('location','matchMedia','document','deviceRead','deviceWrite','surface','options',
- modules.replace(probe,probe+'Object.defineProperty(api,"debug",{value:{s,child:()=>child,draw,buttons:()=>buttons,lobby,session,range}});')+'\n'+trial+
+ modules.replace(probe,probe+'Object.defineProperty(api,"debug",{value:{s,child:()=>child,draw,buttons:()=>buttons,lobby,session,range}});')+ '\nconst unlock=()=>{},audio=null;\n'+trial+
  '\nupgradeLab?.setup();return requireLocal("./port")(surface,{...playerOptions,...options})')
 const wait=()=>new Promise(r=>setImmediate(r))
 const disk=new Map()
@@ -38,7 +38,7 @@ async function setup(search,h=844,phone=false,options={}){
    out.getContext('2d').drawImage(canvas,0,0,390,h)
    fs.writeFileSync(process.argv[2]+'/'+key+'.png',out.toBuffer('image/png'))
  }
- return {port,frame,focus,tap,snap,location,paint,name:v=>{name=v},code:()=>code}
+ return {port,frame,focus,tap,snap,location,paint,canvas,name:v=>{name=v},code:()=>code}
 }
 async function sample(){
  const {port,frame,focus,tap,snap,name,code}=await setup('?range=1')
@@ -118,6 +118,7 @@ async function voyage(){
  assert.equal(JSON.stringify([s.rogue.guns,s.rogue.seed,s.air,s.ammo,s.reserveAmmo,s.elapsed]),before)
 }
 async function home(){
+ disk.set('harbor-account-demo',JSON.stringify({started:1}))
  const opts={read:k=>disk.get(k),write:(k,v)=>{disk.set(k,v);return true}}
  for(let i=0;i<2;i++){
    const {port,focus,tap,snap,name}=await setup('',844,true,opts)
@@ -132,7 +133,8 @@ async function home(){
    tap('rangeExit');assert.equal(focus().lobby.page(),'home')
  }
 }
-;(async()=>{
+module.exports={setup,wait}
+if(require.main===module)(async()=>{
  await sample()
  for(const state of ['pause','lost','win'])await roundtrip(state)
  await voyage()

@@ -1,14 +1,14 @@
 'use strict'
 const voice=require('./voice')
 const name='深海投递员',shortName='深海投递'
-const files={cover:'art/harbor.jpg',title:'art/title.png',avatar:'art/diver.jpg',homecoming:'art/homecoming.jpg',commission:'art/commission.jpg',receiver:'art/receiver.jpg'}
+const files={cover:'art/harbor.jpg',title:'art/title.png',avatar:'art/diver.jpg',homecoming:'art/homecoming.jpg',commission:'art/commission.jpg',receiver:'art/receiver.jpg',tea:'art/film/tea.jpg'}
 
 // 美术异步就绪，加载过程中仍可勾选教学或直接出发。
 function createBrand(c,s,art,ui,env){
  const {box,ring,line,label,register,gradient}=ui
  const images={}
  if(env.image)for(const key of Object.keys(files)){
-   if(key==='commission'||key==='receiver'||key==='homecoming'||key==='cover'&&s.mode!=='intro'&&!env.lobby&&!env.exitReview)continue
+   if(key==='tea'||key==='commission'||key==='receiver'||key==='homecoming'||key==='cover'&&s.mode!=='intro'&&!env.lobby&&!env.exitReview)continue
    env.image(files[key],img=>{images[key]=img})
  }
  // 在驶向三号塔时预读，前四关不占用结尾插画的解码内存。

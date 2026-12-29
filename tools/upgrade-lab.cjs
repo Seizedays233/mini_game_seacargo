@@ -1,24 +1,9 @@
 'use strict'
-// 只在离线电脑版注入。微信工程、手机包和 Pages 不含测试存档或津贴补助。
+// 仅离线电脑版含创作工具和持久改装测试档。
 function makeLab(){
  const unlockTrial=params.get('unlock')==='1',gallery=!unlockTrial&&params.get('gallery')==='1'
  if(location.hostname!=='127.0.0.1'||review||(!unlockTrial&&!gallery&&params.get('upgrades')!=='1'))return null
- const {albums}=requireLocal('./collection'),{thresholds}=requireLocal('./enemy-file')
- const {merge,bossLevels}=requireLocal('./archive'),shop=requireLocal('./workshop')
- // 只预置第一章送达记录。新武器由登录后的正式补发逻辑解锁，不模拟点击或强制跳过剧情。
- const profile=merge(null,unlockTrial?{
-   open:5,started:1,stages:Array.from({length:5},()=>({stamps:1}))
- }:{
-   open:albums.length-1,started:1,pluginBits:7,arsenalBits:7,crabMail:1,queenDrop:1,
-   bossMet:bossLevels.reduce((mask,i)=>mask|(1<<i),0),
-   enemyCounts:thresholds.map(n=>({test:n})),
-   stages:albums.map((items,i)=>({
-     album:items.reduce((mask,obj)=>mask|obj.bit,0),
-     stamps:1,counts:bossLevels.includes(i)?{test:1}:{}
-   }))
- })
- // 全收集、送达本身也会贡献津贴。只补差额，升级、退款与后续关卡奖励仍由游戏结算。
- const credit=unlockTrial?0:100000-shop.total({stamps:profile.stages.map(r=>r.stamps),album:profile.stages.map(r=>r.album)},[])
+ const {profile,credit}=demoProgress(unlockTrial,gallery)
  const title=unlockTrial?'新武器解锁试玩':gallery?'全图鉴试玩':'升级测试档'
  return {
    gallery,unlockTrial,title,key:unlockTrial?'seacargo-unlock-':gallery?'seacargo-gallery-':'seacargo-upgrades-v1-',
@@ -38,10 +23,10 @@ function makeLab(){
        if(seen(k))try{sessionStorage.setItem(this.key+k,String(v))}catch(_){}
        return true
      }:deviceWrite
-     Object.assign(playerOptions,{read,write,deviceRead:read,deviceWrite:write})
+     Object.assign(playerOptions,{read,write,deviceRead:read,deviceWrite:write,trialCredit:credit})
      if(!read('harbor-account-demo'))write('harbor-account-demo',JSON.stringify(profile))
      for(const [key,v] of Object.entries({guide:'off',skip:'yes',intros:14,taught:11})){
-       if(!read('harbor-v1-'+key))write('harbor-v1-'+key,v)
+       if(!read('harbor-account-demo-'+key))write('harbor-account-demo-'+key,v)
      }
    }
  }
@@ -77,7 +62,7 @@ async function signIn(){
  // 演练账号没有任何微信身份。退出后保持退出，不写入隐私授权记录。
  if(a.get('owner')&&!a.get('auto'))return false
  if(!await a.login())return false
- // 图鉴按最近关卡选章，藏品柜按最高开放关卡选章。
+ // 指定全图鉴档的首领页起始章节。小怪和藏品默认按出现顺序浏览。
  if(upgradeLab.gallery)s.reset(5)
  open('home')
  if(upgradeLab.unlockTrial)return true
@@ -108,10 +93,5 @@ module.exports=function addUpgradeLab(html){
  replace("'本机试玩 · 左侧为独立审关入口'","(upgradeLab?.unlockTrial?'解锁试玩 · 刷新重新体验解锁':upgradeLab?.gallery?'全图鉴试玩 · 刷新恢复 10 万津贴':upgradeLab?'升级测试档 · 普通航程使用当前改装':'本机试玩 · 左侧为独立审关入口')")
  replace('const user=a.get(\'auto\'),saved=a.get(\'consent\')',`if(await (${signIn.toString()})())return true
    const user=a.get('auto'),saved=a.get('consent')`)
- replace('function total(s,logs=stats(s)){',`function total(s,logs=stats(s)){
-   const grant=s.account?.user==='demo'&&s.account.demo&&upgradeLab?upgradeLab.credit:0
-   return grant+earned(s,logs)
- }
- function earned(s,logs){`)
  return html
 }

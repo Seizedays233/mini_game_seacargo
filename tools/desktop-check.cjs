@@ -2,6 +2,8 @@
 // node tools/desktop-check.cjs。只打开本地成品，所有操作通过键盘、鼠标和页面按钮完成。
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
 const {pathToFileURL}=require('node:url'),{chromium}=require('playwright')
+const {stageCount}=require('../minigame/chapters')
+const bossStages=require('../minigame/archive').bossLevels.map(level=>level+1)
 const root=path.resolve(__dirname,'..'),file=name=>path.join(root,'测试','电脑审关-'+name+'.png')
 const url=pathToFileURL(require('./preview-paths.cjs').demo)
 url.searchParams.set('desktop','1')
@@ -37,14 +39,14 @@ async function main(){
    const canvas=p.locator('main canvas'),box=await canvas.boundingBox()
    assert(box&&box.width>0&&box.height>0)
    const stage=n=>p.locator('[data-stage="'+n+'"]'),boss=n=>p.locator('[data-boss="'+n+'"]')
-   assert.equal(await p.locator('[data-stage]').count(),10)
-   assert.equal(await p.locator('[data-boss]').count(),4)
-   for(let i=1;i<=10;i++){
+   assert.equal(await p.locator('[data-stage]').count(),stageCount)
+   assert.equal(await p.locator('[data-boss]').count(),bossStages.length)
+   for(let i=1;i<=stageCount;i++){
      const button=await stage(i).boundingBox()
      assert(button&&button.x>=0&&button.x+button.width<=box.x+1,'关卡按钮应在画布左侧 '+i)
      assert(await stage(i).isEnabled())
    }
-   for(const n of [3,5,8,10])assert(await boss(n).isVisible())
+   for(const n of bossStages)assert(await boss(n).isVisible())
    await snap('选关')
    await stage(2).click()
    const start=await ready(2)

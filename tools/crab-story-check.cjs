@@ -25,11 +25,11 @@ function prepare({desktop,met,won=0,mail,light,privacyDate}){
    localStorage['seacargo-port-harbor-account-auto']='demo'
    localStorage['seacargo-port-harbor-account-consent']=privacyDate+'-avatar'
    localStorage['seacargo-port-harbor-account-demo']=JSON.stringify({
-     open:4,bossMet:met,crabMail:mail,queenDrop:light,
+     started:1,open:4,bossMet:met,crabMail:mail,queenDrop:light,
      stages:[null,null,{counts,bossBest:28},null,{counts,bossBest:49}]
    })
  }else{
-   localStorage['harbor-v1-guide']='off'
+   localStorage['harbor-v1-started']='1'
    localStorage['harbor-v1-open']='4'
    if(met!==undefined)localStorage['harbor-v1-bossMet']=met
    if(won&16)localStorage['harbor-v1-bossLog4']=JSON.stringify({counts,best:49})
@@ -182,9 +182,11 @@ async function check(browser,fixture){
    await click('我已阅读并同意');await click('本机模拟登录')
    contains('选择关卡')
  }
- async function pauseStage(){
+ async function pauseStage(resume=false){
    await click('选择关卡');await settle('普通航程')
-   await click('水下分拣桥');await settle('剩余路程','普通航程')
+   await click('水下分拣桥')
+   if(resume)await click('继续航程  ·  1-2')
+   await settle('剩余路程','普通航程')
    if(desktop)await escape()
    else await tap(35/390,32*rect.width/(390*rect.height))
    await settle('图鉴')
@@ -197,7 +199,9 @@ async function check(browser,fixture){
  await click('首领')
  list(met|won);await snap('列表')
  for(const boss of bosses)await visit(boss)
- await click('收集品');contains('尚未发现')
+ await click('收集品')
+ for(const value of ['出现顺序','解锁时间','稀有度'])contains(value)
+ for(const b of bosses)assert(!labels[b.stage],'收集品按单件展示，不按关卡分栏')
  await click('道具');contains('爆炸桶')
  await click('武器');contains('初始装备')
  await click('敌人');assert(!labels[bosses[0].stage]&&!labels[bosses[1].stage])
@@ -208,7 +212,7 @@ async function check(browser,fixture){
    await escape();contains('本机模拟登录')
    for(const b of bosses)assert(!labels[b.name]&&!labels[b.stage])
    assert(!labels['图鉴']&&!labels['开始游戏']&&!labels['继续游戏']&&!labels['选择关卡'],'退出后不得绕过登录访问档案')
-   await login();await pauseStage();await click('图鉴');await click('首领');list(met|won)
+   await login();await pauseStage(true);await click('图鉴');await click('首领');list(met|won)
    for(const b of bosses){await click(b.name);contains('后记');await click('首领列表')}
  }
  await click('返回暂停菜单');contains('航程暂停')

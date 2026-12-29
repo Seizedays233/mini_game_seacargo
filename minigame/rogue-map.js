@@ -42,7 +42,7 @@ function draft(old,level,rng,scale){
  const pts=m.path,n=pts.length-1
  if(level===4)shortenTower(m)
  const target=ch.measure(pts)
- const boss=[2,4,7,9].includes(level)
+ const boss=[2,4,7,9,13,17].includes(level)
  // 切分完整路段。只在没有近路或侧舱跨过的接头转向，保持所有岔口相连。
  const joints=[]
  for(let i=1;i<n;i++){
@@ -104,7 +104,7 @@ function gap(a,b,p){
 }
 function valid(m,level){
  const chainsNow=chains(m),edges=[],last=m.path.length-1,exit=m.path[last]
- const boss=[2,4,7,9].includes(level)
+ const boss=[2,4,7,9,13,17].includes(level)
  if(length(m.path[0],m.path[1])<270||length(exit,m.path[last-1])<(boss?575:270))return false
  for(const [idx,chain] of chainsNow.entries()){
    if(idx&&idx<=m.cuts.length){
@@ -132,6 +132,11 @@ function valid(m,level){
      }
      edges.push([a,b,r])
    }
+ }
+ if(level>=10){
+   // 避免拦网被挤到第一个捷径守卫身上，或伸进相邻转角。
+   const preview=ch.chart({level,startY:0,walls:[]},m)
+   if(preview.cuts.some(c=>c.netDistance>250||c.netDistance>c.parts[0].len-26))return false
  }
  return true
 }
@@ -226,7 +231,7 @@ function supply(s,rng){
        s.pumps.some(q=>dist(q,p)<57)||sea.zones?.some(q=>dist(q,p)<68)||
        s.enemies.some(q=>dist(q,p)<q.r+24))continue
      if(s.level===8&&dist(p,sea.designAt(1170))<146)continue
-     if([2,4,7,9].includes(s.level)&&dist(p,s.goal)<590)continue
+     if([2,4,7,9,13,17].includes(s.level)&&dist(p,s.goal)<590)continue
      Object.assign(o,p)
      break
    }
@@ -294,11 +299,12 @@ function paceOxygen(s){
    if(edge.kind==='main')tanks.push({o,d})
  }
  tanks.sort((a,b)=>a.d-b.d)
- const end=sea.length-(level===8?0:612),remove=new Set()
+ const end=sea.length-([7,9,13,17].includes(level)?612:0),remove=new Set()
  let last=0
  for(let i=0;i<tanks.length;i++){
    const {o,d}=tanks[i],next=tanks[i+1]?.d??end
-   if(!o.placedTank&&(end-d<310||i>0&&next-last<=2150&&d-last<1450))remove.add(o)
+   const nearExit=end-d<310&&(level<10||end-last<=2150)
+   if(!o.placedTank&&(nearExit||i>0&&next-last<=2150&&d-last<1450))remove.add(o)
    else last=d
  }
  s.items=s.items.filter(o=>!remove.has(o))
@@ -313,9 +319,9 @@ function flank(s){
  const main=s.enemies.map(e=>({e,...sea.locate(e)})).filter(a=>a.edge.kind==='main')
  const density=main.length*1000/sea.length
  if(density>=8)return // 收短后的 1-5 主路本就密集。
- const type=level<5?0:5,{r,hp}=enemies[type],size=density>=5.5?1:2
+ const type=level<5||level>=10?0:5,{r,hp}=enemies[type],size=density>=5.5?1:2
  const rng=stream(rogue.seed+2107,level),used=[]
- const boss=[2,4,7,9].includes(level)
+ const boss=[2,4,7,9,13,17].includes(level)
  const end=sea.length-(boss?990:430)
  const candidates=main.filter(({e,edge,d})=>e.type===type&&e.gun==null&&edge.r>=104&&d>=sea.length*.20&&d<=end)
  let nextId=1+s.enemies.reduce((m,e)=>Math.max(m,e.id),-1)
@@ -371,7 +377,8 @@ function arrange(s){
  const group=[]
  for(const enemy of s.enemies){
    const safe=p=>dist(p,s.home)>200&&dist(p,s.goal)>200&&clear(s,p,enemy.r)&&
-     group.every(q=>dist(p,q)>=(q.r+enemy.r)*.94)
+     (s.level<10||s.barrels.every(b=>dist(p,b)>=enemy.r+b.r+4))&&
+     group.every(q=>dist(p,q)>=(q.r+enemy.r)*(s.level>=10?1:.94))
    if(!safe(enemy)){
      nearest(enemy,safe,[0,-26,26,-49,49,-64,64],264)
      enemy.ox=enemy.x;enemy.oy=enemy.y
@@ -382,7 +389,7 @@ function arrange(s){
  const fixed=o=>o.hidden||o.kind==='relic'||!!o.extra||s.relics.some(q=>q.gone&&dist(q,o)<.05)
  const goods=s.items.slice().sort((a,b)=>Number(fixed(b))-Number(fixed(a)))
  // 首领房的补氧瓶在 encounter.setup 时才生成，提前预留闸门前 612 的落点。
- const kept=[2,7,9].includes(s.level)?[{x:s.goal.x,y:s.goal.y+(s.level===2?612:-612)}]:[]
+ const kept=[2,7,9,13,17].includes(s.level)?[{x:s.goal.x,y:s.goal.y+(s.level===2?612:-612)}]:[]
  for(const o of goods){
    const free=p=>clear(s,p,10)&&kept.every(other=>dist(other,p)>52)&&s.barrels.every(b=>dist(p,b)>42)
    if(!free(o)&&!fixed(o))nearest(o,p=>free(p)&&dist(p,s.home)>148&&dist(p,s.goal)>138,[0,22,-22],216)

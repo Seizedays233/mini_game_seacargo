@@ -8,7 +8,7 @@ const salvage=spec.map(w=>w.salvage),sounds=['nail','rifle','spear','wave','scat
 const sources=[0,0,0,0,5,5,5],chargeTime=spec[5].chargeTime
 // 铆钉回收和关内普通升星按当前弹匣容量补助，扩容枪也能受益。
 const recycleHits=8,partialAmmo=capacity=>Math.ceil(capacity/3)
-const chapter=level=>Math.floor(level/5)
+const chapter=require('./chapters').chapterOf
 const source=id=>(chapter(sources[id])+1)+'-'+(sources[id]%5+1)
 const lockHint=id=>id<4?'初始解锁':'通关 1-5 解锁'
 const clearedFirst=s=>!!(s.stamps?.[4]&1||s.bests?.[4]>0)
@@ -66,6 +66,23 @@ function assign(s,guns){
 function canSupply(s,k){
  return Number.isInteger(k)&&k>0&&salvage[s.guns[k]]>0
 }
+// 同屏两条岔路也算相邻。优先保留已抽到的槽位，三种都在附近时重复最远的那种。
+// 只比较图上的武器箱，持枪敌人仍然按自己手中的武器掉落。
+const crateGap=440
+function variedSlot(box,others){
+ const limit=crateGap*crateGap,space=[0,limit,limit,limit]
+ for(const o of others){
+   if(o.kind!=='gun'||o.gone||o.dropped||o===box)continue
+   const d=(box.x-o.x)**2+(box.y-o.y)**2
+   if(d<space[o.gun])space[o.gun]=d
+ }
+ let slot=box.gun
+ for(let i=1;i<3;i++){
+   const candidate=(box.gun+i-1)%3+1
+   if(space[candidate]>space[slot])slot=candidate
+ }
+ return slot
+}
 // 武器箱、敌人掉枪和升星领枪走同一入口。只有第一次拿到枪时自带首匣，已有武器一律存入备弹。
 function grantAmmo(s,k,n){
  if(!canSupply(s,k))return 0
@@ -99,4 +116,4 @@ function emergencyAmmo(s,received){
  const n=topUp(s,pick)
  if(n)return {k:pick,n}
 }
-module.exports={canSupply,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,lockHint,unlocked,allowed,canSelect,claim,enter,loadout,assign,guardGun}
+module.exports={canSupply,variedSlot,crateGap,grantAmmo,recycleHits,partialAmmo,topUp,emergencyAmmo,weapons,colors,capacity,cadence,salvage,sounds,sources,chargeTime,source,lockHint,unlocked,allowed,canSelect,claim,enter,loadout,assign,guardGun}

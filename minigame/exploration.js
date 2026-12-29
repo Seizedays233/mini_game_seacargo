@@ -5,7 +5,7 @@ const {pos}=require('./channels')
 module.exports=function createExploration(s,load,save){
  const sea=s.sea
  if(!sea)return null
- const key='survey'+s.level,parts=new Map(),segments=[]
+ const key='survey'+s.level,parts=new Map(),segments=[],revealed=new Map()
  let count=0,total=0,known=0,dirty=false,last=s.clock
  const layout=sea.edges.map(e=>{
    const n=Math.ceil(e.len/36)
@@ -19,7 +19,7 @@ module.exports=function createExploration(s,load,save){
  const raw=load(key),stored=typeof raw==='string'&&raw.startsWith(layout)?raw.slice(layout.length):''
  const bits=stored.length===count&&/^[01]+$/.test(stored)?stored.split(''):'0'.repeat(count).split('')
  function rebuild(){
-   segments.length=0;known=0
+   segments.length=0;known=0;revealed.clear()
    for(const [e,{offset,n,step}] of parts){
      for(let i=0;i<n;){
        if(bits[offset+i]==='0'){i++;continue}
@@ -28,6 +28,14 @@ module.exports=function createExploration(s,load,save){
        const a=first===0?e.a:pos(e,first*step)
        const b=i===n?e.b:pos(e,i*step)
        segments.push({a,b,kind:e.kind})
+        // 按整条捷径的里程合并，走过拐角时不会在接缝重新起雾。
+        if(e.cut){
+          let spans=revealed.get(e.cut)
+          if(!spans)revealed.set(e.cut,spans=[])
+          const last=spans[spans.length-1],lo=e.offset+first*step,hi=e.offset+i*step
+          if(last&&lo-last[1]<1e-6)last[1]=hi
+          else spans.push([lo,hi])
+        }
        known+=(i-first)*step
      }
    }
@@ -71,5 +79,6 @@ module.exports=function createExploration(s,load,save){
    if(changed){dirty=true;rebuild()}
  }
  rebuild();visit()
- return {segments,visit,flush,importSurvey,percent:()=>Math.min(100,Math.floor(100*known/total+1e-6))}
+ return {segments,visit,flush,importSurvey,knownCut:cut=>revealed.get(cut),
+   percent:()=>Math.min(100,Math.floor(100*known/total+1e-6))}
 }

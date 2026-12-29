@@ -82,6 +82,12 @@ module.exports=function createHarbor(cloud,merge,{clock=Date.now,groupRevival=fa
          if(data.open===4&&checked.open===5)checked.open=4
          if(checked.enemyCounts)checked.enemyCounts=checked.enemyCounts.slice(0,5)
        }
+       if(Array.isArray(data.stages)&&data.stages.length===10){
+         if(!Number.isInteger(data.open)||data.open<0||data.open>9||data.featureBits!==undefined||(data.bossMet||0)>=1024)return deny('INVALID')
+         checked.stages=checked.stages.slice(0,10)
+         if(data.open===9&&checked.open===10)checked.open=9
+         if(checked.enemyCounts)checked.enemyCounts=checked.enemyCounts.slice(0,10)
+       }
        const old=data.workshop?.levels
        if(Array.isArray(old)&&[8,13].includes(old.length)&&data.workshop.picks===undefined){
          checked.workshop.levels=checked.workshop.levels.slice(0,old.length)
@@ -107,7 +113,7 @@ module.exports=function createHarbor(cloud,merge,{clock=Date.now,groupRevival=fa
        const saved=(await doc.get()).data||{}
        const now=clock()
        const canShare=enabled&&(!saved.usedAt||now-saved.usedAt>=SHARE_COOLDOWN)
-       const archive=merge(saved.archive,action==='sync'?data:null)
+       const archive=merge(saved.archive,action==='sync'?data:null,now)
        if(!small(archive))return deny('INVALID')
        const result={ok:true,user,data:archive,canShare}
        // 老账号沿用原文档 ID。以后 APP 或手机号在单独的身份表中关联此 uid。

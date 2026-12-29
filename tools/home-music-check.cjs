@@ -83,6 +83,11 @@ async function check(desktop){
    }
    const silent=()=>p.waitForFunction(()=>!musicNode&&!musicTest.live.size)
    await open('login')
+   // 主菜单音乐从已出发、选择过跳过教学的账号开始验证。
+   await p.evaluate(()=>{
+     deviceWrite('harbor-account-demo',JSON.stringify({started:1,featureBits:4}))
+     deviceWrite('harbor-account-demo-guide','off')
+   })
    await click('consent');await silent()
    await click('signIn');await at('home');await playing('harbor')
    assert.deepEqual(await history(),['harbor'])
@@ -118,8 +123,7 @@ async function check(desktop){
    })
    await playing('harbor')
    assert.deepEqual(await history(),['harbor','harbor'],'回到前台只能恢复一次')
-   await click('depart');await click('skipIntro');await at('ready');await silent()
-   await clickAt(192,224);await clickAt(192,224);await at('play');await playing('tide')
+   await click('depart');await at('play');await playing('tide')
    await click('pause');await at('pause');await silent()
    await click('map');await click('harborBack');await at('pause');await silent()
    await click('harborHome');await at('home');await playing('harbor')

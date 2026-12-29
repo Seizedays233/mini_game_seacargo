@@ -1,5 +1,5 @@
 'use strict'
-const {makeRun,validRun,addRun}=require('./clear-record')
+const {makeRun,validRun,addRun,currentStats}=require('./clear-record')
 // 一个写入区只追加自己的记录。游客记录按首次绑定的账号补传，不复制到下一位登录者。
 // 热页和本机统计一起写，满页后先封存再换页。断线重启从服务端已确认的序号继续。
 const pageSize=24
@@ -51,14 +51,14 @@ function clearLog(account){
  }
  function stats(){
    const user=account.user
-   if(!user)return head('guest').stats
+   if(!user)return currentStats(head('guest').stats)
    const ack=receipt(user)
    let part
    while((part=batch(user,ack))){
      ack.stats=part.runs.reduce(addRun,ack.stats)
      ack[part.index]+=part.runs.length
    }
-   return ack.stats
+   return currentStats(ack.stats)
  }
  // 登录时先导入新设备的统计，供首页计算津贴。丢回包时服务器可能已计入待传局，
  // 必须等原局号逐批确认后再使用服务器总数，不能把本地待传局叠加两次。

@@ -53,8 +53,8 @@ maps[5].objects.e2={type:8,gun:2,x:17,y:512}
 const edited=instance(maps)
 for(const [i,m] of models.entries()){
  const template=edited.template(i),d=edited.describe(template),o=d.objects
- const s=edited.level(i),guards=s.enemies.filter(e=>!e.schoolMate)
- assert(!template.enemies.some(e=>e.schoolMate))
+ const s=edited.level(i),guards=s.enemies.filter(e=>!e.schoolMate&&!e.powderMate)
+ assert(!template.enemies.some(e=>e.schoolMate||e.powderMate))
  assert(s.enemies.some(e=>e.schoolMate))
  assert.equal(guards.length,template.enemies.length)
  assert.deepEqual(d.warnings,[])

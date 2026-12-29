@@ -21,8 +21,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      let words=[]
      ctx.fillText=function(str,x,y,...args){
        if(str===name||str==='邮局调度员 · 阿波'||[...s.route.call,...s.route.reply].some(v=>v.startsWith(str))){
-         if(x+this.measureText(str).width>(s.dock.autoRadio?241:362))throw Error('通信越界 '+str)
-         words.push({str,x,y})
+         if(x+this.measureText(str).width>362)throw Error('通信越界 '+str)
+         words.push({str,x,y,font:this.font})
        }
        raw.call(this,str,x,y,...args)
      }
@@ -54,8 +54,8 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    for(let i=0;i<routes.length;i++){
      const [call,reply]=await p.evaluate(i=>{dive.reset(i);dive.cinema.stop();step();return [dive.route.call,dive.route.reply]},i)
      assert.deepEqual([call,reply],[routes[i].call,routes[i].reply])
-     if(i===5){
-       const n=require('../minigame/photo-story').intro.length
+     if(i===5||i===10){
+       const n=require(i===5?'../minigame/photo-story':'../minigame/tea-story').intro.length
        for(let k=0;k<n;k++){
          assert.equal(await p.evaluate(()=>dive.dock.photoIntro),k)
          const v=await step(25)
@@ -100,15 +100,16 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      const after=await step(100)
      // 已开局但还在补给舱内，计时开始，舱内仍持续供氧。
      assert(after.time>0&&after.air===100&&after.fired===0&&after.dash===0&&!after.words.length,JSON.stringify(after))
-     // 十关均从第一句中途出发，桌面、窄屏和长屏下，自动电台不能侵入右侧小地图。
+     // 各关均从第一句中途出发，自动电台须保持相同坐标和字号。
      await p.evaluate(i=>{
        dive.reset(i);dive.cinema.stop()
-       if(i===5)dive.advanceRadio(true)
+       if(i===5||i===10)dive.advanceRadio(true)
        if(i===3)step(95)
        step(5);dive.move(dive.home.ux,dive.home.uy);dive.move(0,0)
      },i)
      const auto=await step(110)
      assert.equal(auto.mode,'play')
+     assert.deepEqual(auto.words,full.words)
      assert.deepEqual(auto.words.slice(1).map(t=>t.str),call)
      const answerAuto=await step(160)
      assert.equal(answerAuto.words[0]?.str,courier.name)
@@ -170,7 +171,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.deepEqual((await step(200)).words,[])
    assert.deepEqual(errors,[])
    await p.close()
-   console.log('PASS',width,height,'十关逐字、手动翻页、暂停、靠泊、移动转自动、两秒停留和射击')
+   console.log('PASS',width,height,routes.length,'关逐字、手动翻页、暂停、靠泊、移动转自动保持原尺寸、两秒停留和射击')
   }
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -6,6 +6,7 @@ const shop=require('../minigame/workshop')
 const arsenal=require('../minigame/arsenal')
 const rescue=require('../minigame/rescue-snapshot')
 const lobby=require('../minigame/lobby')
+const routeCanvas={save(){},restore(){},beginPath(){},rect(){},clip(){}}
 function device(extra={},options={}){
  const state={'harbor-v1-open':9,'harbor-v1-guide':'off','harbor-v1-intros':127,...extra}
  const sounds=[]
@@ -27,7 +28,8 @@ const armed={'harbor-v1-arsenalBits':7,'harbor-v1-workshop':JSON.stringify({pick
  assert(!arsenal.claim(s))
  s.account.user='test'
  const buttons=[],words=[],noop=()=>{},register=id=>buttons.push(id)
- const page=lobby({},s,{board:(y,i,title,sub)=>typeof sub==='function'&&sub(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,label:t=>words.push(t)}, {})
+ const page=lobby(routeCanvas,s,{board:(y,i,title,sub)=>typeof sub==='function'&&sub(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
+   gradient:()=>({addColorStop:noop}),label:t=>words.push(t)}, {})
  const draw=()=>{buttons.length=0;words.length=0;page.drawBoard(0)}
  for(const standard of [false,true]){
    s.reset(4,false,standard)
@@ -207,14 +209,18 @@ function travel(s,level,standard=false){
  const buttons=new Set(),words=[]
  const noop=()=>{},register=id=>buttons.add(id)
  const board=(y,i,title,sub)=>{if(typeof sub==='function')sub()}
- const page=lobby({},s,{board,plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,label:x=>words.push(x)}, {})
+ const page=lobby(routeCanvas,s,{board,plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
+   measure:(t,n)=>String(t).length*n,gradient:()=>({addColorStop:noop}),label:x=>words.push(x)}, {})
  const draw=()=>{buttons.clear();words.length=0;page.drawBoard(0)}
  const click=id=>{assert(buttons.has(id),id);page.act(id);draw()}
  page.open('routes');draw();click('loadGuns')
  click('setSlot-2');click('setSlot-3')
  assert.deepEqual(shop.read(s).picks,[[4,6,5],[5,6,4]])
  assert(words.some(w=>String(w).includes('回潮环刃搭档 · 铆钉、蓄能')))
- click('harborBack');click('standard');click('chapterSwitch');click('loadGuns')
+ click('harborBack');click('standard')
+ click('chapterSwitch');click('chapter-0')
+ assert(buttons.has('route-0'),'应在第一章检查挑战武器限制')
+ click('loadGuns')
  assert(words.includes('本章挑战禁用'))
  assert(!words.some(w=>String(w).includes('搭档 · ')))
  click('setGun-5');assert.deepEqual(shop.read(s).picks[1],[5,6,4])

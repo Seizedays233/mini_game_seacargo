@@ -1,49 +1,47 @@
 // 本机审关入口和临时进度仅加入试玩目录里的离线版本。
-const bossPreview=Number(params.get('boss')),previewLevel=[3,5,8,10].includes(bossPreview)?bossPreview:Number(params.get('preview'))
+const bossPreview=Number(params.get('boss')),previewLevel=[3,5,8,10,14,18].includes(bossPreview)?bossPreview:Number(params.get('preview'))
 // 本机首领分段试玩。仅显式指定有效阶段时跳过诱灯，进度与普通审关也隔离。
-const phase=Number(params.get('phase'))
 const localReview=location.protocol==='file:'||['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+const {phaseTrial,phasePreview,phase,teaKit,teaPierce,teaRounds,firstTeaMove}=bossTrial(bossPreview,localReview&&(bossPreview>5||params.has('id')))
 const rangeTrial=localReview&&params.get('range')==='1'&&!['preview','boss','tutorial','relic'].some(k=>params.has(k))
 const defeatTrial=localReview&&bossPreview===8&&!params.has('approach')&&['hit','air'].includes(params.get('defeat'))
-const phaseTrial=localReview&&
-  !params.has('approach')&&Number.isInteger(phase)&&phase>=1&&phase<=(bossPreview===8?2:bossPreview===10?3:0)
-const desktopTools=params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/
-const review=rangeTrial||Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=10||params.get('tutorial')==='1'
+const teaReel=teaKit&&phaseTrial&&params.get('reel')==='1'
+const desktopTools=!teaReel&&(params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/)
+const review=rangeTrial||Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=18||params.get('tutorial')==='1'
 const desktop=desktopTools||((!review||rangeTrial)&&keyboardInput)
-const trial=review&&(rangeTrial||desktop||params.get('tutorial')==='1')?{'harbor-v1-open':9,'harbor-v1-last':rangeTrial?9:previewLevel>=1&&previewLevel<=10?previewLevel-1:0,
-  'harbor-v1-guide':'off','harbor-v1-intros':14,'harbor-v1-taught':11}:Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=10?
-  {'harbor-v1-open':9,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
+const trial=review&&(rangeTrial||desktop||params.get('tutorial')==='1')?{'harbor-v1-open':17,'harbor-v1-last':rangeTrial?9:previewLevel>=1&&previewLevel<=18?previewLevel-1:0,
+  'harbor-v1-guide':'off','harbor-v1-intros':14,'harbor-v1-taught':11}:Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=18?
+  {'harbor-v1-open':17,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
 // 桌面审关、临时试玩和正常网页版的账户、模拟复活、布局分别保存。
-const secondSave=desktopTools&&!review&&params.get('chapter')==='2'&&!params.has('upgrades')&&!params.has('gallery')&&params.get('unlock')!=='1'
-const sandboxKey=desktopTools?(secondSave?'seacargo-ch2-':review?'seacargo-pc-':'seacargo-port-'):trial?'seacargo-preview-':'seacargo-web-'
-// 连续试玩使用独立的本机模拟账号，只预置第一章通关。武器解锁、配装、升级和挑战走正常流程。
+const thirdSave=params.get('chapter')==='3'
+const secondSave=desktopTools&&!review&&(params.get('chapter')==='2'||thirdSave)&&!params.has('upgrades')&&!params.has('gallery')&&params.get('unlock')!=='1'
+// 每个首登测试编号都是独立的本机档。刷新同一编号验证回访，换编号可从空档开始。
+const firstRun=localReview&&desktopTools&&!review&&!secondSave&&!['id','upgrades','gallery','unlock','relic','rescue'].some(k=>params.has(k))&&/^[1-9]\d{0,5}$/.test(params.get('firstRun'))?params.get('firstRun'):null
+const sandboxKey=desktopTools?(firstRun?'seacargo-first-'+firstRun+'-':secondSave?(thirdSave?'seacargo-ch3-':'seacargo-ch2-'):review?'seacargo-pc-':'seacargo-port-'):trial?'seacargo-preview-':'seacargo-web-'
+// 连续试玩使用独立的模拟账号，预置前面章节的通关和武器初遇记录。
 if(secondSave&&!deviceRead('harbor-account-demo')){
- const stages=Array.from({length:5},()=>({stamps:1}))
- deviceWrite('harbor-account-demo',JSON.stringify({open:5,started:1,stages}))
- deviceWrite('harbor-v1-guide','off');deviceWrite('harbor-v1-taught',11);deviceWrite('harbor-v1-intros',14)
+ const stages=Array.from({length:thirdSave?10:5},()=>({stamps:1}))
+ deviceWrite('harbor-account-demo',JSON.stringify({open:stages.length,started:1,stages,...(thirdSave?{arsenalBits:7,pluginBits:7}:{})}))
+ deviceWrite('harbor-account-demo-guide','off');deviceWrite('harbor-account-demo-taught',11)
 }
-const trialPersistent=k=>!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|enemyLog|bossMet|bossLog[2479]|crabMail|queenDrop)$/.test(k)
-const finalePreview=previewLevel===5&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
+if(secondSave){
+ const key='harbor-account-demo-intros',seen=+deviceRead(key)||0
+ const prior=thirdSave?0b1111110:0b1110
+ if((seen&prior)!==prior)deviceWrite(key,seen|prior)
+}
+const trialPersistent=k=>!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
+if(trial&&previewLevel>=11)trial['harbor-v1-intros']=0b1111110
+const finalePreview=[5,18].includes(previewLevel)&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
 if(finalePreview)unlock(false)
 const playerOptions={
+ ...(review&&previewLevel>=11&&!bossPreview?{rogueStart:{mode:'stage',level:previewLevel-1,seed:requireLocal('./rogue').newSeed()}}:{}),
  // 直接打开片头没有主页上的解锁手势，让第一句也能带声音完整播放。
  waitForNarration:()=>previewLevel===6&&!interacted,
  review(n,boss,gate,dock){
    location.search='?desktop=1&'+(boss?'boss':'preview')+'='+(n+1)+(gate?'&approach=1':'')+(dock?'&dock=1':'')
  },
  deviceRead,deviceWrite,lobby:!review,previewRun:review,explicitStage:!!previewLevel,
- phasePreview:phaseTrial?(s,awaken)=>{
-   if(s.level+1!==bossPreview)return false
-   const b=s.boss
-   if(b.state==='ambush'){s.lure=null;awaken(true)}
-   b.phase=phase
-   b.hp=Math.round(b.max*(phase===1?1:!b.big?.4:phase===2?.65:.30))
-   if(phase===3){
-     b.riseFrom=b.y;b.y=b.cy-98
-     s.p.y=b.cy+150;s.p.angle=s.p.face=-Math.PI/2;s.lookY=-1
-   }
-   return true
- }:null,
+ phasePreview,
  exitReview:review?()=>{location.search=desktopTools?'?desktop=1':''}:null,
  ventPreview:previewLevel===7&&params.get('vent')==='1'&&!params.has('clam'),
  // 用黑烟花园的第一只野生滤壳蚌演示合壳压制。只移动试玩起点，不替换战斗逻辑。
@@ -58,13 +56,23 @@ const playerOptions={
  lurePreview:!bossPreview&&params.get('lure')==='1'?previewLevel:0,
  desktop,bossPreview,dockPreview:desktop&&previewLevel===3&&params.get('dock')==='1',
  fanPreview:previewLevel===3&&!bossPreview&&params.get('fan')==='1'&&!params.get('dock')&&!params.get('relic'),
- gatePreview:desktop&&[3,5,8,10].includes(bossPreview)&&params.get('approach')==='1',
+ gatePreview:desktop&&[3,5,8,10,14,18].includes(bossPreview)&&params.get('approach')==='1',
  finalePreview,previewAudioReady:()=>!audio||audio.state==='running',
  switchPhone:desktopTools?()=>{port.setPhone(true);fit()}:null,tutorial:params.get('tutorial')==='1',
- read(k){if(trial)return trialPersistent(k)?deviceRead(k):trial[k];if(secondSave)return deviceRead(k);try{return localStorage.getItem(k)}catch(e){}},
- write(k,v){if(trial){if(trialPersistent(k))return deviceWrite(k,v);trial[k]=v;return true}if(secondSave)return deviceWrite(k,v);try{localStorage.setItem(k,v);return true}catch(e){return false}},
+ read(k){
+   if(trial){
+     if(!trialPersistent(k))return trial[k]
+     if(k==='harbor-v1-intros')return (+deviceRead(k)||0)|(+trial[k]||0)
+     return deviceRead(k)
+   }
+   if(secondSave||firstRun)return deviceRead(k)
+   try{return localStorage.getItem(k)}catch(e){}
+ },
+ write(k,v){if(trial){if(trialPersistent(k))return deviceWrite(k,v);trial[k]=v;return true}if(secondSave||firstRun)return deviceWrite(k,v);try{localStorage.setItem(k,v);return true}catch(e){return false}},
 }
 if(phaseTrial||defeatTrial||rangeTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}
+// ?boss=18&kit=tea 直接进入普通航程的终战。只在本机内存预置装备，T 重试和战败重试均重新装填。
+if(phaseTrial&&teaKit)playerOptions.rogueStart={level:17,mode:'stage'}
 // 联动与衍生试射只在本机开放。刷新后恢复示例，收藏和装备不写入真实账号。
 if(rangeTrial)playerOptions.rangeSample=()=>{
  const sample=requireLocal('./range-saves').base()
@@ -87,4 +95,181 @@ if(defeatTrial)playerOptions.phasePreview=s=>{
    b.cast={move:'slam',age:0,span:3.23,from:{x:b.x,y:b.y},target:{x:s.p.x,y:s.p.y},lock:1.35,land:2.35}
  }else s.air=s.route.drain*s.gear.drain*1.85/s.gear.tank
  return false
+}
+
+// 本地逐招审看。只给现有战斗选牌和移动输入，仍由 port.frame 驱动实际绘制、碰撞与音效。
+if(teaReel){
+ const {reset,cuts,currentCup,trapped,castSpan}=requireLocal('./tea-battle')
+ // 按钮位置保持一致，方便在不同阶段对照同一招。连播时先展示该阶段新招。
+ const groups=teaRounds.map(({menu},i)=>menu.map(([move,label],slot)=>({move,label,slot,phase:i+1})))
+ const list=groups.flatMap((items,i)=>{
+   const first=items.find(item=>item.move===teaRounds[i].opener)
+   return [first,...items.filter(item=>item!==first)]
+ })
+ const panel=document.createElement('section'),style=document.createElement('style')
+ document.body.classList.add('tea-reel')
+ document.title='盖婶 · 招式预览'
+ style.textContent=`
+ .tea-reel{display:flex;justify-content:center;align-items:center;gap:clamp(16px,4vw,56px);background:radial-gradient(ellipse at 32% 32%,#134359,#031422 78%)}
+ .tea-reel main{width:min(58vw,89dvh,710px);aspect-ratio:420/428;border-radius:16px;pointer-events:none;box-shadow:0 0 0 2px #49859a,0 12px 40px #010e19}
+ .tea-reel canvas{position:absolute;width:116.191%;height:auto;left:-8.095%;top:-34.813%}
+ .tea-reel aside,.tea-reel #rotate{display:none}
+ #tea-cards{width:min(310px,35vw);max-height:96dvh;overflow:auto;scrollbar-width:thin;color:#f4f8fc;padding:18px;border-radius:18px;border:1px solid #39667a;background:#09293b;box-shadow:0 14px 48px #00142177;font-size:14px}
+ #tea-cards,#tea-cards *{touch-action:pan-y}
+ #tea-cards h1{margin:0 0 14px;font-size:clamp(16px,2.4vw,21px);line-height:29px;letter-spacing:.05em}
+ #tea-cards a{float:right;text-decoration:none;font-size:14px;color:#86f9da;line-height:29px}
+ #tea-cards header,#tea-cards footer{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+ #tea-cards nav{display:grid;grid-template-columns:1fr 1fr;gap:7px;min-height:140px;margin-top:12px}
+ #tea-cards nav button:nth-child(5):last-child{grid-column:1/-1}
+ #tea-cards button{font:inherit;cursor:pointer;padding:10px 2px;color:#e3f6ff;background:#113d54;border:1px solid #39667a;border-radius:10px}
+ #tea-cards button:hover{border-color:#87e6de}
+ #tea-cards button[aria-pressed=true]{background:#ffce69;color:#341e16;font-weight:bold;border-color:#fff099}
+ #tea-cards header{background:#041d2c;padding:3px;border-radius:12px;gap:2px}
+ #tea-cards header button{padding:7px 0;background:transparent;color:#a8ced8;border-color:transparent;font-size:13px}
+ #tea-cards header button[aria-pressed=true]{background:#69ebd4;color:#05273a;border-color:#a7ffef}
+ #tea-cards footer{margin-top:15px}
+ #tea-cards footer button{background:#184c5e;color:#83ffe3}
+ #tea-cards progress{width:100%;height:6px;display:block;accent-color:#65ebd4;margin-top:16px}
+ @media(max-aspect-ratio:1/1){
+  .tea-reel{flex-direction:column;gap:9px}
+  .tea-reel main{width:min(94vw,63dvh);flex-shrink:0}
+  #tea-cards{width:min(98vw,510px);padding:9px 12px;max-height:34dvh}
+  #tea-cards h1{font-size:16px;line-height:24px;margin-bottom:4px}
+  #tea-cards progress{display:none}
+  #tea-cards header button{padding:4px 0}
+  #tea-cards nav{grid-template-columns:repeat(6,1fr);margin-top:6px;min-height:0;gap:4px}
+  #tea-cards nav button{grid-column:span 2}
+  #tea-cards nav[data-phase="1"] button,#tea-cards nav[data-phase="2"] button:nth-child(n+4){grid-column:span 3}
+  #tea-cards footer{margin-top:5px}
+  #tea-cards button{font-size:13px;padding:6px 1px}
+  #tea-cards a{line-height:23px}
+ }
+ `
+ document.head.append(style)
+ panel.id='tea-cards'
+ panel.innerHTML='<a>进入实战 ›</a><h1>盖婶 · 招式预览</h1>'
+ const battle=panel.querySelector('a'),tabs=document.createElement('header'),cards=document.createElement('nav')
+ tabs.setAttribute('aria-label','首领阶段')
+ cards.setAttribute('aria-label','当前阶段招式')
+ panel.append(tabs,cards)
+ let current=list.find(o=>o.phase===phase&&o.move===firstTeaMove)
+ const examples=teaPierce?['pierce','hold','dash','shoot','avoid']:['hold','dash','shoot','avoid']
+ let cupDemo=examples[0]
+ let s,playing=true,repeat=params.get('loop')==='1',slow=false,clock=1,last=0
+ const base=playerOptions.phasePreview
+ playerOptions.phasePreview=(game,awaken)=>{
+   const result=base(game,awaken)
+   if(result){s=game;pick(current)}
+   return result
+ }
+ function pick(item){
+   if(current.move==='gaiwan'){
+     // 中途切招时不能把上一遍的射击输入或冲刺带到下一招。
+     if(s.shooting||s.aiming)s.aim(0,0,0)
+     s.p.dash=s.p.shield=s.p.boost=0
+   }
+   const another=item.move==='gaiwan'&&repeat&&s.boss.dealtCasts>0&&current===item
+   cupDemo=examples[another?(examples.indexOf(cupDemo)+1)%examples.length:0]
+   if(item.move==='gaiwan'&&(cupDemo==='pierce'||cupDemo==='shoot')){
+     const k=cupDemo==='pierce'?3:0
+     s.ammo[k]=s.capacity[k];s.cd[k]=s.reload=0;s.weapon=k
+   }
+   s.shots=[]
+   current=item;bar.value=0
+   const {move,phase,slot}=item,b=s.boss
+   if(cards.dataset.phase!==String(phase)){
+     cards.dataset.phase=phase
+     cards.replaceChildren()
+     for(const option of groups[phase-1])button(cards,option.label,()=>select(option))
+     stages.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===phase-1)))
+   }
+   Array.from(cards.children).forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===slot)))
+   battle.href='?boss=18&kit=tea&phase='+phase+'&move='+move+(teaPierce?'&pierce=1':'')
+   b.phase=phase;b.roundPhase=0;reset(b)
+   Object.assign(b,{deck:[slot],previewMove:move,spawn:999,cooldown:.23,
+     motion:0,x:b.cx+12,y:b.cy+99,hp:Math.round(b.max*cuts[17][phase-1]),phaseAt:-20})
+   s.mx=s.my=0;s.air=100
+   const x=({ink:-112,toad:130,skip:-86,kiln:18,blend:-30})[move]??0
+   Object.assign(s.p,{x:b.cx+x,y:b.cy-(move==='blend'?100:83),inv:0,face:Math.PI*.5,angle:Math.PI*.5})
+ }
+ function button(parent,text,action){
+   const el=document.createElement('button')
+   el.type='button';el.textContent=text
+   el.onclick=()=>{unlock();action(el)}
+   parent.append(el)
+   return el
+ }
+ function select(item){
+   pick(item);play(true)
+ }
+ function next(dir){
+   return list[(list.indexOf(current)+dir+list.length)%list.length]
+ }
+ const stages=groups.map((items,i)=>button(tabs,['第一阶段','第二阶段','第三阶段'][i],()=>{
+   const same=repeat&&items.find(o=>o.move===current.move)
+   select(same||list.find(o=>o.phase===i+1))
+ }))
+ const bar=document.createElement('progress'),actions=document.createElement('footer')
+ bar.setAttribute('aria-label','招式进度')
+ panel.append(bar,actions);document.body.append(panel)
+ function play(active){
+   playing=active;pause.textContent=playing?'暂停':'继续'
+   if(!active)stopSounds()
+ }
+ const pause=button(actions,'暂停',()=>play(!playing))
+ button(actions,'半速',el=>{slow=!slow;el.setAttribute('aria-pressed',String(slow))})
+ button(actions,'单招循环',el=>{repeat=!repeat;el.setAttribute('aria-pressed',String(repeat))}).setAttribute('aria-pressed',String(repeat))
+ addEventListener('keydown',e=>{
+   if(e.ctrlKey||e.metaKey||e.altKey)return
+   if(e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code)){e.stopImmediatePropagation();return}
+   if(e.code==='Space'){e.preventDefault();play(!playing)}
+   if(e.code==='ArrowRight'||e.code==='ArrowLeft'){unlock();select(next(e.code==='ArrowRight'?1:-1))}
+   e.stopImmediatePropagation()
+ })
+ // 统一竖屏逻辑尺寸，只取中间的首领房，保留实际角色渲染和遮挡顺序。
+ playerOptions.reviewFit=port=>port.resize(488,876,Math.max(1.5,devicePixelRatio||1),0,0)
+ playerOptions.reviewTime=t=>{
+   const dt=last?Math.min(95,t-last):0
+   last=t
+   if(!s||!playing||document.hidden)return clock
+   if(s.mode==='ready')s.begin()
+   if(s.mode==='pause')s.resume()
+   const b=s.boss
+   if(!b.cast&&b.dealtCasts)pick(repeat?current:next(1))
+   const a=b.cast
+   bar.value=a?a.age/castSpan(b):0
+   if(a?.move==='skip'){
+     // 先侧游让过浪头，圈内平静后游回第一跳的落点。
+     const u=a.age
+     s.move(0,u>.26&&u<1.32?1:u>1.85&&u<2.91?-1:0)
+   }else if(a?.move==='ink'){
+     if(a.age<a.span-.78)s.move(.88,.43*Math.cos(a.age*5.4))
+     else s.move(0,0)
+   }else if(a?.move==='toad'){
+     s.move(a.age>.26&&a.age<a.span-.33?-.93:0,0)
+   }else if(a?.move==='blend'){
+     // 每轮等炉火熄灭，再横移一格躲下一色。
+     const left=a.age<.25||b.phase>=2&&a.age>1.86&&(b.phase===2||a.age<3.15)
+     const dx=b.cx+(left?-30:30)-s.p.x
+     s.move(Math.abs(dx)>3?Math.sign(dx):0,0)
+   }else if(a?.move==='kiln'){
+     s.move(a.age>.46&&a.age<1.37?1:0,0)
+   }else if(a?.move==='gaiwan'){
+     // 单招循环依次展示被困遭追击、冲刺破盏、持续开火破盏和提前游开。
+     const cup=currentCup(b),locked=trapped(b),fire=cupDemo==='shoot'||cupDemo==='pierce'
+     if(cupDemo==='dash'&&locked&&a.age>=cup.hitAt-.5){
+       s.move(1,0)
+       if(!s.p.boost)s.dash()
+     }else if(fire&&locked&&a.age>=cup.at+.3){
+       if(cupDemo==='pierce')s.aim(b.x-s.p.x,b.y-s.p.y,40)
+       else s.aim(1,0,40)
+     }else{
+       if(s.shooting||s.aiming)s.aim(0,0,0)
+       const leave=fire&&cup?.caught&&!locked||cupDemo==='avoid'&&a.age>.3
+       s.move(leave&&s.p.x<b.cx+106?1:0,0)
+     }
+   }
+   clock+=dt*(slow ? .5 : 1)
+   return clock
+ }
 }

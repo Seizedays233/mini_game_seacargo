@@ -7,7 +7,7 @@ const {linkStart,gated,far,farPerk}=require('../minigame/rogue-catalog')
 const disk=new Map(),env={read:k=>disk.get(k),write:(k,v)=>disk.set(k,v)}
 const roundTrip=data=>{
  const code=encode(data)
- assert(code.startsWith('SH1-')&&code.length<=56)
+ assert(code.startsWith('SH1-')&&code.length<=61)
  assert.deepEqual(decode(code),data)
  assert.deepEqual(decode(' '+code.slice(0,12)+'\n'+code.slice(12)),data)
  for(let i=0;i<code.length;i++){
@@ -27,12 +27,18 @@ power.guns[4]={stars:9,evos:[0,gated,linkStart+1],perks:[...rare]}
 power.guns[6]={stars:3,evos:[gated],perks:[farPerk,1,4,3,0,2]}
 const code=roundTrip(power)
 assert.equal(code.length,56)
+for(let level=0;level<18;level++)roundTrip({...power,level})
+const fully=decode(code)
+fully.guns[0]={stars:3,evos:[0],perks:rare.slice(0,6)}
+assert.equal(encode(fully),'','第一、二章仍不能使用 24 星配装')
+fully.level=17
+assert.equal(roundTrip(fully).length,61)
 assert(suggest(power).includes('热得烫手'))
 assert.equal(suggest({...power,weapon:2}),'碎浪霰弹枪·开花弹')
 assert.equal(suggest({...power,weapon:3}),'回潮环刃·顺路再送')
 for(const value of [null,undefined,'',{},code+'!',code.slice(0,-1),'SH1-'+'A'.repeat(1000)])assert.equal(decode(value),null)
 for(const bad of [
- {...power,v:2},{...power,level:10},{...power,weapon:4},{...power,slots:[0,1,6,1]},
+ {...power,v:2},{...power,level:18},{...power,weapon:4},{...power,slots:[0,1,6,1]},
  {...power,levels:Array(16).fill(6)},{...power,mods:['last','last']},{...power,mods:['bad']}
 ])assert.equal(encode(bad),'')
 for(const mutate of [

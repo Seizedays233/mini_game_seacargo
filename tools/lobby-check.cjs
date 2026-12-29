@@ -40,6 +40,33 @@ async function main(){
        if(settle&&pose.key)await frame(.55)
        return pose
      }
+     const rows=()=>p.evaluate(()=>inspectLobby.clickable()
+       .filter(b=>/^route-\d+$/.test(b.id)).sort((a,b)=>a.y-b.y))
+     // 第三章需要滚动。按住第一行滑动，不应触发任何关卡操作。
+     async function scrollRoutes(){
+       const before=await rows(),area=await p.evaluate(()=>inspectLobby.clickable().find(b=>b.id==='routeScroll'))
+       const row=before[0],rect=await canvas.boundingBox(),scale=rect.width/390
+       const x=rect.x+(row.x+row.w/2)*scale,y=rect.y+(row.y+row.h/2)*scale
+       assert.equal(row.id,'route-10')
+       if(desktop){
+         await p.mouse.move(x,y)
+         await p.mouse.wheel(0,80)
+         await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+       }else{
+         const cdp=await p.context().newCDPSession(p)
+         try{
+           const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+           await touch('touchStart',{x,y})
+           await touch('touchMove',{x,y:y-70*scale})
+           await touch('touchEnd')
+         }finally{await cdp.detach()}
+       }
+       await frame(.55)
+       const after=await rows()
+       assert.equal(await mode(),'routes')
+       assert(+after.at(-1).id.slice(6)>+before.at(-1).id.slice(6),'滚动应露出第三章后续关卡')
+       assert(after.every(b=>b.x===row.x&&b.y>=area.y&&b.y+b.h<=area.y+area.h+.01))
+     }
      const end=seconds=>p.evaluate(async elapsed=>{
        const {s,draw}=inspectLobby
        if(s.mode!=='play')throw Error('状态异常 '+s.mode)
@@ -71,9 +98,11 @@ async function main(){
      assert.equal(await mode(),'login')
      await click('policy');await click('prefNext');await click('prefBack')
      await click('signIn');assert.equal(await mode(),'login')
+     // 用已出发、在开场中途退出的账号检查未完成首关的主页。
+     await p.evaluate(()=>deviceWrite('harbor-account-demo',JSON.stringify({started:1})))
      await click('consent');await click('signIn')
      assert.equal(await mode(),'home');await snap('首页')
-     assert.match(await texts(),/当前进度.*1-1.*旧港邮局.*选择关卡.*开始游戏/)
+     assert.match(await texts(),/当前进度.*1-1.*旧港邮局.*选择关卡.*继续游戏/)
      await click('library');await click('tab1');await snap('武器说明')
      const trigger=desktop?'按住左键连射':'推满右摇杆连射'
      assert((await texts()).includes(trigger+'，可贯穿多个敌人。'))
@@ -94,6 +123,27 @@ async function main(){
      const catchY=(await frame(.13)).y
      const rest=await frame(.21);await snap('普通选关')
      assert(rest.y>0&&rest.y<catchY&&rest.buttons>0)
+     assert.match(await texts(),/暂无记录.*累计 0%.*津贴 0\/200/)
+     assert.doesNotMatch(await texts(),/送达时限|抵塔时限/)
+     const firstRows=await rows()
+     assert.equal(firstRows.length,5)
+     assert(firstRows.every(row=>row.h===firstRows[0].h&&row.h>=44),'第一章五关应在一屏内完整显示')
+     await click('loadGuns')
+     assert.equal(await mode(),'routes')
+     assert.match(await texts(),/通关第一章后解锁/)
+     await click('chapterSwitch')
+     assert.deepEqual(await rows(),[])
+     assert.match(await texts(),/选择章节.*第一章.*第二章.*第三章.*取消/)
+     await click('chapter-2')
+     assert.equal((await rows())[0].id,'route-10')
+     await click('route-10')
+     assert.equal(await mode(),'routes','查看未解锁章节不能直接进入关卡')
+     await scrollRoutes()
+     const firstVisible=(await rows())[0].id
+     await click('chapterSwitch')
+     if(desktop){await p.keyboard.press('Escape');await frame()}else await click('chapterCancel')
+     assert.equal((await rows())[0].id,firstVisible)
+     await click('chapterSwitch');await click('chapter-0')
      const switched=await click('standard',false)
      assert.equal(switched.y,rest.y,'切换航程不重复落下')
      await p.keyboard.press('Escape')
@@ -106,14 +156,20 @@ async function main(){
      assert.equal(await mode(),'home')
      await click('chooseRoutes');await click('standard');await click('route-0')
      assert.equal(await mode(),'routes')
-     assert.match(await texts(),/通关普通航程 1-5 后解锁/)
-     await click('ordinary');assert.match(await texts(),/通关 1-4 后解锁/)
-     await click('harborBack');await click('depart');await click('skipIntro')
-     await radio();await end(34.5);await snap('普通结算')
+     assert.match(await texts(),/通关普通航程 1-1 后解锁/)
+     await click('ordinary');assert.match(await texts(),/通关 1-1 后解锁/)
+     await click('harborBack');await click('depart')
+     await click('filmSkip');await click('skipIntro')
+     assert.equal(await mode(),'play')
+     await end(34.5);await snap('普通结算')
      assert.equal(await mode(),'win')
      const winActions=()=>p.evaluate(()=>inspectLobby.clickable().map(b=>b.id).filter(id=>id!=='survey'))
      assert.deepEqual(await winActions(),['chamber','next','reset','map','harborHome'])
      await click('map');await snap('结算选关')
+     const score=await p.evaluate(()=>inspectLobby.s.progress(0,false).score)
+     const result=await texts()
+     assert.match(result,/最佳\s+34\.500 秒/)
+     assert(result.includes('累计 '+score+'%')&&result.includes('津贴 '+score*2+'/200'),result)
      await click('harborBack');assert.equal(await mode(),'win')
      await click('harborHome');assert.equal(await mode(),'home')
      assert.match(await texts(),/当前进度.*1-2.*水下分拣桥.*继续游戏/)
@@ -178,7 +234,7 @@ async function main(){
      assert.match(await texts(),/普通最佳.*挑战最佳.*34\.500 秒.*32\.125 秒/)
      await click('recordMarks');await snap('邮戳与首领')
      const marks=await texts()
-     assert.match(marks,/送达.*限时.*无伤.*45 秒.*54 秒.*通关 1-2 后解锁.*未遇见的首领/)
+     assert.match(marks,/送达.*速通.*无伤.*45 秒.*54 秒.*通关 1-2 后解锁.*未遇见的首领/)
      assert.doesNotMatch(marks,/蟹不让|深渊灯母/)
      const saved=await p.evaluate(()=>{
        const {s}=inspectLobby,copy={unlocked:s.unlocked,bossMet:s.bossMet.slice(),bossRecords:s.bossRecords.slice()}

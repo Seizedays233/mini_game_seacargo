@@ -110,9 +110,9 @@ async function boot({platform,sources,storage,width=390,height=844,ratio=1,legac
    if(!native.gone||game.account.user||auth.includes('login'))throw Error('拒绝后仍在请求账号')
    click('微信授权登录');await settle()
    native.tap({userInfo:{avatarUrl:'https://thirdwx.qlogo.cn/example/0'}});await settle()
-   click('开始游戏')
-   if(game.level!==0||game.challenge||game.mode!=='ready'||!game.cinema.ready()||labels.has('普通航程'))throw Error('首次出发未直达普通航程首关')
+   if(game.level!==0||game.challenge||!game.cinema.ready()||labels.has('普通航程')||labels.has('选择关卡'))throw Error('首次出发未直达普通航程首关')
    press('Escape');frames()
+   click('跳过教学')
    if(game.mode!=='play')throw Error('未从剧情转回操作')
    press('Escape');frames()
    click('个人设置');click('退出');click('确认退出');await settle()
@@ -134,6 +134,10 @@ async function boot({platform,sources,storage,width=390,height=844,ratio=1,legac
    if(!labels.has(stage))throw Error('首页没有显示最新普通关卡 '+stage)
    click('继续游戏')
    if(labels.has('普通航程')||game.level!==game.unlocked)throw Error('继续游戏未直达最新普通关卡')
+ }else if(!storage['harbor-account-demo-guide']){
+   if(labels.has('选择关卡')||!game.cinema.ready())throw Error('首次登录应直接进入剧情')
+   press('Escape');frames()
+   if(!labels.has('开始教学'))throw Error('跳过剧情后应提供教学选择')
  }else{
    click('选择关卡');frames(32)
    click('标准挑战');click(stage)
@@ -153,7 +157,9 @@ async function main(){
    const errors=[]
    p.on('pageerror',e=>errors.push(e.message))
    async function start(platform,opts={}){
-     const result=await p.evaluate(boot,{platform,storage:{'harbor-v1-guide':'off'},sources,...opts})
+     // 键鼠和选关测试使用旧账号，空白档和微信授权单独验证首次剧情。
+     const storage=opts.cloud?{}:{'harbor-account-demo-guide':'off','harbor-account-demo':JSON.stringify({started:1})}
+     const result=await p.evaluate(boot,{platform,storage,sources,...opts})
      if(!opts.legacy)assert(result.deviceReads>0,platform+' 应使用设备信息判断')
      return result
    }
@@ -192,7 +198,7 @@ async function main(){
        check(stop<y-10&&s.p.y===stop,'W 移动和松键')
        mouse('Move',40,230);frames();check(Math.cos(s.p.angle)<-.2,'向左瞄准')
        mouse('Move',280,230);frames();check(Math.cos(s.p.angle)>.2&&!s.fired,'向右瞄准不开火')
-       mouse('Down',280,230);frames(17);mouse('Up',280,230)
+       mouse('Down',280,230);frames(Math.ceil(s.cadence[0]*1000/17)+3);mouse('Up',280,230)
        const shot=s.fired;frames(15)
        check(shot>=2&&shot===s.fired,'左键开火和松开')
        press('KeyR','r');check(s.reload>0,'R 换弹')
@@ -246,7 +252,7 @@ async function main(){
      return [s.p.y<y,before,n>0&&s.fired===n]
    })
    assert.deepEqual(compatible,[true,0,true])
-   await start('windows',{stage:'水下分拣桥',storage:{'harbor-v1-open':1,'harbor-v1-last':0,'harbor-v1-guide':'off'}})
+   await start('windows',{stage:'水下分拣桥',storage:{'harbor-account-demo':JSON.stringify({started:1,open:1}),'harbor-account-demo-guide':'off'}})
    assert.deepEqual(await p.evaluate(()=>{
      const {game:s,press,frames}=test
      press('KeyM','m');frames()
@@ -274,7 +280,7 @@ async function main(){
        if(![...labels.keys()].some(k=>k.includes(text)))throw Error('键鼠引导缺少 '+text+'  '+[...labels.keys()])
      }
      click('开始教学')
-     press('Escape');frames()
+     if(s.cinema.ready()||s.mode!=='play')throw Error('开始教学后不应重播剧情')
      hint('WASD')
      key('KeyW',true,'w');frames(158);key('KeyW',false,'w')
      const states=[s.lesson];hint('鼠标')

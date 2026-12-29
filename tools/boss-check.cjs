@@ -90,7 +90,7 @@ for(const collect of [false,true]){
    assert.equal(saved.total,4)
    assert.equal(saved.found,1)
    assert.equal(saved.list.find(q=>q.bit&saved.mask).rarity,'稀有')
-   assert.equal(saved.score,7.5,'登艇前就应记入收集进度')
+   assert.equal(saved.score,10,'登艇前就应记入收集进度（藏品占 40 分，已找到 1/4）')
    assert(Math.hypot(at.x-s.p.x,at.y-s.p.y)<=29)
  }else{
    // 先水平移到信件的另一侧，再绕过落点游向闸口。
@@ -293,13 +293,25 @@ for(const [level,phase,ratio] of [[2,1,.4],[4,1,.6],[4,2,.2]]){
    assert.equal(b.trailHp,b.hp);assert.equal(b.trailTime,0)
  }
 }
+// 第一章发射和落点分别发声，每一波只响一次。用实际播放回调检查暂停与时序。
+const reefFires=new Set(),reefHits=new Set()
+function checkFire(sounds,skill,name){
+ const id='reef'+name
+ assert.deepEqual(sounds.filter(k=>k.startsWith('reef')),[id],skill)
+ reefFires.add(id)
+ return id
+}
+function checkHit(sounds,skill,id){
+ assert.deepEqual(sounds.filter(k=>k.startsWith('reef')),[id,id+'Hit'],skill)
+ reefHits.add(id+'Hit')
+}
 // 只有飞钳在起手时锁定路径与落点。起手和飞行期间均不跟随游动的玩家。
 for(const [phase,order] of [[1,['claw','fan','double','ring']],[2,['ring','claw','fan','double']]]){
  const rage=phase===2
  for(const [step,move] of order.entries()){
    const smash=move==='claw'||move==='double'
    for(const dodge of smash?['','early','late']:['']){
-     const {s}=dive(2,true,()=>(step+.5)/4),b=s.boss
+     const {s,sounds}=dive(2,true,()=>(step+.5)/4),b=s.boss
      s.begin();s.p.inv=0
      Object.assign(b,{phase,hp:rage?b.max*.4:b.max,spawn:100,cooldown:1/60})
      run(s,1);assert.equal(b.move,move)
@@ -319,6 +331,7 @@ for(const [phase,order] of [[1,['claw','fan','double','ring']],[2,['ring','claw'
        run(s,1)
      }
      assert.equal(b.strike,1,b.skill)
+     const id=checkFire(sounds,b.skill,(rage?['Crown','Chase','Cross','Quake']:['Pincer','Chip','Twins','Spine'])[step])
      assert.equal(b.clawTargets?.length||0,0)
      if(smash){
        assert.equal(b.flight,1)
@@ -335,6 +348,7 @@ for(const [phase,order] of [[1,['claw','fan','double','ring']],[2,['ring','claw'
          s.air=100;run(s,1)
        }
        assert(b.after>0,b.skill)
+       checkHit(sounds,b.skill,id)
        assert.equal(s.hits,dodge?0:1,b.skill)
        assert.equal(Math.round(100-s.air),dodge?0:rage?13:10,b.skill)
        if(move==='double'){
@@ -349,6 +363,7 @@ for(const [phase,order] of [[1,['claw','fan','double','ring']],[2,['ring','claw'
            assert.deepEqual(b.clawTargets,follow)
            run(s,1)
          }
+         assert.deepEqual(sounds.filter(k=>k.startsWith('reef')),[id,id+'Hit',id])
          assert(b.flight>0&&b.move==='claw','暴怒后应有第二次飞钳')
          assert.deepEqual(b.hazards,follow,'第二次追击不能偏离预警位置')
          if(dodge)assert(s.p.x<follow[0].x)
@@ -366,6 +381,7 @@ for(const [phase,order] of [[1,['claw','fan','double','ring']],[2,['ring','claw'
          if(!b.volley)break
          run(s,1)
        }
+       assert.deepEqual(sounds.filter(k=>k.startsWith('reef')),Array(waves.size).fill(id),b.skill)
        assert.deepEqual([...waves.values()].map(w=>w.size),ring?(rage?[11,11,11]:[11]):rage?[7,7]:[5],b.skill)
        if(rage&&ring){
          const directions=[...waves.values()].map(w=>{
@@ -402,10 +418,19 @@ for(const [level,phase,counts] of [[4,1,[7,0,15,0]],[4,2,[0,6,0,12]],[4,3,[6,0,3
      }
      assert.equal(b.laneTargets.length,0)
      if(lanes.length)assert.deepEqual(b.hazards.map(({x,y,w})=>({x,y,w})),lanes)
-     assert.equal(b.strike,1,b.skill);assert.equal(sounds.at(-1),'barrage')
+     assert.equal(b.strike,1,b.skill)
+     const id=checkFire(sounds,b.skill,[null,['Fan','Bolt','Halo','Whip'],['Curtain','Weave','Chain','Orbit'],['Spiral','Prison','Hunt','Rain']][phase][index])
      assert.equal(b.clawTargets?.length||0,0)
      assert.equal(b.bolts.length,n,b.skill);assert.equal(s.hits,0)
-     if(n)continue
+     if(n){
+       const count=b.volley?.count||1
+       for(let i=0;b.volley;i++){
+         assert(i<120,b.skill)
+         run(s,1)
+       }
+       assert.deepEqual(sounds.filter(k=>k.startsWith('reef')),Array(count).fill(id),b.skill)
+       continue
+     }
      assert.equal(b.flight,1);assert(b.hazards.length)
      const {x,y}=s.p
      s.pause();run(s,10);assert.equal(b.flight,1);s.resume()
@@ -416,6 +441,7 @@ for(const [level,phase,counts] of [[4,1,[7,0,15,0]],[4,2,[0,6,0,12]],[4,3,[6,0,3
      s.air=100;run(s,1)
      assert.equal(b.flight,0);assert(b.after>0)
      assert.equal(s.hits,dodge?0:1,b.skill)
+     checkHit(sounds,b.skill,id)
      assert.equal(Math.round(100-s.air),dodge?0:[0,11,14,17][phase])
      s.p.inv=0;run(s,8);assert.equal(s.hits,dodge?0:1,'余波不能重复伤害')
    }
@@ -470,4 +496,6 @@ for(const [level,phase] of [[2,1],[2,2],[4,1],[4,2],[4,3]]){
  run(s,1)
  assert.equal(Math.round(100-s.air),[0,8,11,14][phase])
 }
+assert.equal(reefFires.size,20);assert.equal(reefHits.size,9)
+console.log('PASS 第一章 20 招独立发声，9 种落点响声，飞钳追击和多波弹幕逐波触发')
 console.log('PASS continuous entry, gates, locked claw warnings, 40/60/20 transitions with movement, firing, dash and reload, 8 crab moves, 12 queen moves, summons, loot, revival, music, defeat and dodging')

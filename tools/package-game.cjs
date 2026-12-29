@@ -33,7 +33,7 @@ const template=fs.readFileSync(path.join(__dirname,'player.html'),'utf8')
   .replaceAll('{{GAME_NAME}}',brand.name).replaceAll('{{SHORT_NAME}}',brand.shortName)
 function bundle(local){
  const source=file=>fs.readFileSync(path.join(__dirname,file),'utf8')
- const html=template.replace('/*ENTRY*/',()=>source(local?'preview.js':'pages.js'))
+ const html=template.replace('/*ENTRY*/',()=>source('web-trials.js')+'\n'+source(local?'preview.js':'pages.js'))
    .replace('/*WEB_AUDIO*/',()=>source('web-audio.js'))
    .replace('/*DESKTOP*/',()=>local?source('desktop.js'):'')
    .replace('/*MOUNT_DESKTOP*/',local?'if(desktopTools)desk=createDesktop(port,surface,fit,illustrations,unlock)':'')
@@ -42,7 +42,8 @@ function bundle(local){
  return html
 }
 const web=previewOnly?'':bundle(false),html=bundle(true)
-if(!previewOnly&&/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:boss|preview|upgrades|gallery|practice|tutorial|range)['"]\)/.test(web))throw Error('Local test mode included in Pages')
+// 发布页允许临时全图鉴和首领战。其余开发工具仍只随本机试玩包提供。
+if(!previewOnly&&/seacargo-upgrades|upgradeLab|function createDesktop|harbor-v1-open['"]:4|params\.get\(['"](?:preview|upgrades|practice|tutorial|range|desktop|unlock|reel)['"]\)/.test(web))throw Error('Local test mode included in Pages')
 let desktop=html.replace('false/*OFFLINE_DESKTOP*/','true')
 // 本机可选的升级测试工具只修改离线电脑版，不参与 Pages 打包。
 if(fs.existsSync(path.join(__dirname,'upgrade-lab.cjs'))){
@@ -66,6 +67,8 @@ function outputs(data,tones){
    [path.join(cloud,'studio-data.json'),JSON.stringify(data.stats?{stats:data.stats}:{},null,2)+'\n'],
    [path.join(base,'index.html'),web],[preview.demo,html],[preview.desktop,desktop],
    [path.join(dir,brand.name+'_第二章试玩.html'),second],
+   [path.join(dir,brand.name+'_第三章试玩.html'),desktop.replace('new URLSearchParams(location.search)',"new URLSearchParams(location.search||'?desktop=1&chapter=3')")],
+   [path.join(dir,'盖婶首领战_24级.html'),desktop.replace('new URLSearchParams(location.search)',"new URLSearchParams(location.search||'?boss=18&kit=tea')")],
    [path.join(dir,'深海急送_Demo.html'),html],[path.join(dir,'一口气送到_电脑版.html'),desktop]
  ])
 }

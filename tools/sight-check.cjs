@@ -14,7 +14,11 @@ for(let level=1;level<charts.length;level++){
      return cut.parts.flatMap(e=>visibleCut(s,e).map(([lo,hi])=>[e.offset+lo,e.offset+hi]))
    }
    assert(Math.abs(visible(cut.a).at(0)[1]-186)<1e-6)
-   assert(visibleGate(s,wall))
+   // 第三章宽货场的网要避开主路，有的在入口 186 像素视野之外。
+   const gateAt=cut.netDistance??150
+   assert.equal(visibleGate(s,wall),gateAt<=186)
+   s.p=cut.at(Math.max(1,gateAt-120))
+   assert(visibleGate(s,wall),'游到拦网前 120 像素必须能看到它')
    // 即使移除水雾，捷径也应穿过主路围出的空区，不能贴着主路平行延伸。
    // 海沟捷径绕过热泉、绷索或横流，部分以避险为主。仍须短于主路，岩壁和可见窗口逐段检查。
    if(level<5)assert(cut.len<(cut.b.d-cut.a.d)*.55)
@@ -25,7 +29,8 @@ for(let level=1;level<charts.length;level++){
        const u=Math.min(e.len,Math.max(0,(p.x-e.a.x)*e.ux+(p.y-e.a.y)*e.uy))
        const d=Math.hypot(p.x-e.a.x-u*e.ux,p.y-e.a.y-u*e.uy)
        const section=cut.parts.find(f=>f.offset+f.len>=cut.len*j/100)
-       assert(d-e.r-section.r>=75,'主路与捷径之间应留出岩壁')
+       // 第三章货场最宽处与捷径之间至少隔一个潜水员身宽，且不能隔墙点亮。
+       assert(d-e.r-section.r>=(level>=10?32:75),'主路与捷径之间应留出岩壁')
        if(j===50)assert(d>=(level===1?300:level>=5?375:450),'捷径中点过于靠近主路')
      }
    }

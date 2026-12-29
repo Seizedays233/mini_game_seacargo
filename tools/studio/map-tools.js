@@ -77,7 +77,7 @@ export function createMapTools({ui,$,api,esc,icon,btn,field,opt,get,showDialog,c
        (p.entries.length>1?btn('route:drop-'+j,'trash','','移除此规则'):'')+'</div><div class="pair">'+
        field('最少（'+unit+'）',number(attr('min'),r.min,0,max))+field('最多（'+unit+'）',number(attr('max'),r.max,1,max))+'</div>'+
        (fish?size(attr('schoolSize'),r.schoolSize):'')+
-       (r.kind==='enemy'&&r.type!==6?field((fish?'带队鱼':'敌人')+'持枪概率 %',number(attr('armed'),r.armed??0,0,100)):'')+
+       (r.kind==='enemy'&&r.type!==6&&r.type<10?field((fish?'带队鱼':'敌人')+'持枪概率 %',number(attr('armed'),r.armed??0,0,100)):'')+
        (r.kind==='gun'?field('补给武器槽',select(attr('gun'),opt('','随机选择',r.gun??'')+[1,2,3].map(k=>opt(k,k+' · '+namedGun(k),r.gun)).join(''))):'')+'</div>'
    }).join('')
    return head(p.name,'map')+'<div class="section routeFields"><div class="pair">'+pointNumber(p,'x','中心 X')+pointNumber(p,'y','中心 Y')+'</div>'+
@@ -165,7 +165,7 @@ export function createMapTools({ui,$,api,esc,icon,btn,field,opt,get,showDialog,c
    const z=copy?{...copy,x:copy.x+42,y:copy.y+42}:{
     x:Math.round((start.x+end.x)/2),y:Math.round((start.y+end.y)/2),
     w:click?420:amount(Math.abs(end.x-start.x),80,5000),h:click?420:amount(Math.abs(end.y-start.y),80,5000),chance:100,
-    entries:[{kind:'enemy',type:ui.level<5?0:5,min:1,max:1}]}
+    entries:[{kind:'enemy',type:ui.level<5?0:ui.level<10?5:ui.level<15?10:11,min:1,max:1}]}
    cancelPlace();ui.tool='select';bar()
    return mapEdit(d=>{(d.zones??={})[key]=z},key)
  }
