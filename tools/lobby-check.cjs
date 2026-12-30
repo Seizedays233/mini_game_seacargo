@@ -278,11 +278,17 @@ async function main(){
      await click('prefPrivacy');await click('prefBack')
      await click('prefAccount');await click('prefLogout');assert.equal(await mode(),'login')
      await p.reload();assert.equal(await mode(),'login')
-     await p.goto('http://harbor.test/?preview=3'+(desktop?'&desktop=1':''))
+     await p.goto('http://harbor.test/?preview=3&seed=123451'+(desktop?'&desktop=1':''))
+     // 直接进入 1-3 会有五次出发前补选，确认补选完成后再测试两种插件的拾取。
+     assert.deepEqual(await p.evaluate(()=>{
+       const {s}=inspectLobby
+       s.begin();s.tick(0)
+       const count=s.rogue.free,ok=s.rogueInput(-2)
+       return [count,ok,s.rogue.free,s.rogue.level,s.mode]
+     }),[5,true,0,5,'play'])
      for(const gate of [false,true]){
        await p.evaluate(gate=>{
          const {s,draw}=inspectLobby
-         s.begin()
          const a=gate?s.items.find(item=>item.gateSupply):s.pluginPickup
          Object.assign(s.p,{x:a.x,y:a.y+122});s.lookX=0;s.lookY=-1;s.elapsed=4
          s.pluginToast=null;draw()

@@ -16,18 +16,19 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient,layer})
  const tools={box,line,label,ring,gradient}
  const ground=require('./arena-art')(c,tools)
  const gate=require('./arena-gates')(c,tools)
- // 第三章首领房的柜门、花窗和滚带固定不动。两扇门锁定且水花消退后，
- // 只保留当前房间的一张透明底图（双倍分辨率，约 2.9 MiB），动态灯笼和水汽单独绘制。
+ // 锁门且水花消退后，保留一张双倍分辨率的房间底图。章图未加载时缓存矢量版，
+ // 素材就绪的第一帧刷新，不额外持有章节图集。
  let backdrop=null,cachedRoom=0,canCache=!!layer&&!!c.drawImage
- function stillRoom(b){
+ function stillRoom(b,sheet){
    if(!canCache||!b.active||b.state==='dying'||b.gate!==1||!(b.doorTime>=1.35)||
        (b.tea!==13&&b.tea!==17))return false
    try{
-     const w=432,h=432
-     if(cachedRoom!==b.tea){
-       backdrop??=layer(w*2,h*2)
+     // 窑山房间缓存的右侧留一窄条给灯笼，四个挂点各自摆动，灯罩只画一遍。
+     const w=432,h=432,pixels=w*2+(sheet?64:0),key=sheet?b.tea:-b.tea
+     if(cachedRoom!==key){
+       backdrop??=layer(pixels,h*2)
        if(!backdrop||backdrop===c.canvas)throw Error('需要独立画布')
-       if(backdrop.width!==w*2)backdrop.width=w*2
+       if(backdrop.width!==pixels)backdrop.width=pixels
        if(backdrop.height!==h*2)backdrop.height=h*2
        const a=backdrop.getContext('2d')
        a.setTransform(2,0,0,2,w,h);a.clearRect(-w/2,-h/2,w,h)
@@ -36,25 +37,30 @@ module.exports=function createBattleView(c,{box,line,label,ring,gradient,layer})
          const g=a.createLinearGradient(0,y,0,y+h)
          g.addColorStop(0,u);g.addColorStop(1,v);return g
        }
-       require('./arena-art')(a,pen)(b,0,true)
+       require('./arena-art')(a,pen)(b,0,true,sheet)
        const draw=require('./arena-gates')(a,pen)
        for(const end of [-1,1])draw(b,end*197,0,true)
-       cachedRoom=b.tea
+       if(sheet&&b.tea===17){
+         a.setTransform(2,0,0,2,pixels-32,8);a.clearRect(-16,-4,32,40)
+         a.lineCap=a.lineJoin='round';draw.paintLantern('#ff6944')
+       }
+       cachedRoom=key
      }
-     c.drawImage(backdrop,-w/2,-h/2,w,h)
+     c.drawImage(backdrop,0,0,w*2,h*2,-w/2,-h/2,w,h)
      return true
    }catch(_){canCache=false;backdrop=null;return false}
  }
- function floor(b,t){
-   const dir=b.dir
+ function floor(b,t,coast){
+   const dir=b.dir,sheet=b.tea&&coast?.kilnArena
    c.save();c.translate(b.cx,b.cy)
-   if(stillRoom(b)){
-     ground.animate(b,t)
-     if(b.tea===17)for(const end of [-1,1])gate.lanterns(end*197,t)
+   if(stillRoom(b,sheet)){
+     ground.animate(b,t,sheet)
+     if(b.tea===17)for(const end of [-1,1])gate.lanterns(end*197,t,sheet&&backdrop)
    }else{
-     ground(b,t)
+     if(coast&&!b.tea)coast.arena(b,t)
+     else ground(b,t,false,sheet)
      // 万响的藏身礁和背流光区参与技能判定，绘制在新场地之上。
-     if(b.deep===9)trench.floor(b)
+     if(b.deep===9)trench.floor(b,coast?.trenchRock)
      for(const end of [-1,1])gate(b,dir*end*197,t)
    }
    if(b.state==='fight'&&b.spawn<=1&&b.side){

@@ -127,7 +127,28 @@ module.exports=function(c,{box,line,ring,gradient}){
    ring(114,0,7,'#070d26','#6852a0',1.5)
    ring(114,0,3.8+.6*sin(t*2),k?'#a0dcff':lamp)
  }
- // 甲有余：传送带先转，三件带护角、把手和认领签的行李依次卸下。
+ // 三件皮箱从门柱后面随滚轮送出，箱签随着滚轮的起伏摇晃。
+ function luggage(i,x,k){
+   c.save();c.translate(x,-2+sin(k*PI)*sin(k*34+i)*1.3)
+   const blue=i===1,shade=blue?'#153458':'#632537'
+   box(-7,-14,14,7,2,'#162238',ink,2)
+   line(-5,-13,5,-13,'#d39859',1.8)
+   box(-16,-10,32,21,4,gradient(-10,21,blue?'#62bdcf':'#ffad54',blue?'#245184':'#a63e26'),ink,2)
+   box(-13,-8,26,16,2,null,shade,1)
+   line(-14,-1.5,14,-1.5,shade,1.6)
+   line(-12,-7,12,-7,blue?'#afece8':'#ffdc8a',1.6)
+   for(const d of [-1,1]){
+     box(d*9-1.8,-10,3.6,21,1,'#472e32')
+     box(d*9-2.5,-3,5,5,1,brass,ink)
+     for(const y of [-8,9])ring(d*14,y,1.45,brass,shade,.7)
+   }
+   c.rotate((i%2?.22:-.24)+.42*sin(k*PI)*sin(k*17+i))
+   line(0,-7,0,-2,'#ffe6ac',1.2)
+   box(-5,-3,10,9,1,'#f4dfb8',shade)
+   ring(0,-1.5,1,shade)
+   line(-2,2,2,2,'#c45230',1.6)
+   c.restore()
+ }
  function baggage(k,lamp){
    if(k>0){
      const x=104*(1-k)
@@ -138,59 +159,75 @@ module.exports=function(c,{box,line,ring,gradient}){
        ring(a,11,3.6,'#5f7c94',ink)
        ring(a+1.8*cos(k*20),11+1.8*sin(k*20),1,'#a5b9c4')
      }
-     for(let i=0;i<3;i++){
-       const q=clamp(3*k-2+i)
-       if(!q)continue
-       c.save();c.translate(i*35+17,-2-(1-q)*12);c.scale(1,q)
-       box(-6,-14,12,6,2,'#12253c','#b49470',1.5)
-       box(-16,-10,32,21,4,i===1?'#326688':'#be642f',ink,2)
-       line(-12,-7,12,-7,i===1?'#70afbd':'#f7ac53',1.6)
-       for(const v of [-1,1]){
-         box(v*10-1.8,-10,3.6,21,1,'#472e32')
-         box(v*10-2.5,-1,5,5,1,brass,ink)
-       }
-       c.rotate(i%2?.22:-.24)
-       box(-5,-3,10,7,1,'#f2dfba',ink)
-       line(-2,0,2,0,'#88534a',1)
-       c.restore()
-     }
+     for(let i=0;i<3&&x+i*35<105;i++)luggage(i,x+i*35+17,k)
      c.restore()
    }
-   box(104,-17,28,34,5,'#914738',ink,2)
-   box(106,-15,24,24,4,'#f69e45','#361c2b',1.6)
-   box(110,-10,16,8,2,'#25314a',ink)
-   line(113,-6,123,-6,lamp,3)
-   for(let i=0;i<3;i++)line(113+i*5,2,113+i*5,5,'#96412b',2)
-   line(110,12,126,12,'#cb8467',2.4)
+   // 两侧收件箱的黄铜滚轮与输送带同速启停。
+   box(104,-17,30,34,5,gradient(-17,34,'#cd7040','#522a42'),ink,2)
+   box(107,-16,23,30,4,'#213154','#e4a75e',1.6)
+   c.save();c.translate(118.5,3);c.rotate(k*20)
+   ring(0,0,8.5,'#573031',brass,2)
+   for(let i=0;i<5;i++){
+     c.rotate(PI*.4);line(0,0,0,7,'#df9447',2)
+   }
+   ring(0,0,3.4,brass,ink,1.5);c.restore()
+   box(102,-19,33,6,2,gradient(-19,6,'#ffe89a','#bf713f'),ink,1.7)
+   box(110,-12,17,6,2,'#142340',ink)
+   line(113,-9,124,-9,lamp,3)
+   box(102,13,33,6,2,gradient(13,6,'#dda756','#855440'),ink,1.7)
  }
- // 盖婶：红木花窗从两边折起，合拢后扣上梅花铜锁。
+ // 釉下的梅枝从门上透出，红木屏逐扇展开。靠门柱一侧先舒展。
  function lattice(k,lamp,lock,t,still){
    if(k>0){
-     const x=104*(1-k),w=26*k
+     let u=104
      for(let i=0;i<4;i++){
-       const u=x+w*i
-       box(u,-12,w,24,1,i%2?'#692936':'#933d2a','#301927',1.7)
-       if(k<.21)continue
-       box(u+2,-8,w-4,16,1,'#20384c','#c67b43',1)
-       c.save();c.translate(u+w/2,0);c.scale(k,1)
-       for(const v of [-1,1]){
-         line(0,7*v,8,0,'#e9ad58',1.8);line(-8,0,0,7*v,'#e9ad58',1.8)
-         line(0,7*v,0,10*v,'#ffca63',1.6)
-       }
-       ring(0,0,2,'#e37555');c.restore()
+       // 四扇宽度总和为 104*k，收口始终与碰合进度一致。
+       const w=26*k*(1+(.81-i*.54)*(1-k))
+       u-=w
+       box(u,-13,w,26,1,gradient(-13,26,'#c7552b','#63213c'),'#301927',1.7)
+       if(w<5)continue
+       c.save();c.translate(u+w/2,0);c.scale(w/26,1)
+       box(-10.4,-9.5,20.8,19,1,gradient(-10,20,'#ecffff','#73b1d3'),'#3e1b28',1.9)
+       // 邻扇的花枝隔着窗棂首尾相接。
+       c.save();if(i%2)c.scale(1,-1)
+       c.beginPath();c.moveTo(-9,5);c.quadraticCurveTo(-1,5,4,-1)
+       c.lineTo(9,-4);c.lineTo(9,-6);c.lineTo(1,-1);c.quadraticCurveTo(-4,3,-9,2)
+       shape('#193980',null)
+       line(-4,2,-5,-3,'#193980',1.3)
+       if(i===1||i===2){
+         for(let n=0;n<5;n++)ring(-4+cos(n*PI*.4)*2.7,-3+sin(n*PI*.4)*2.7,1.75,'#194b9d')
+         ring(-4,-3,1.4,'#ffd861')
+       }else ring(-5,-4,2.1,'#286db0')
+       line(4,4,7,3,'#2761a0',2.4)
+       c.restore()
+       for(const v of [-1,1])line(-12,11*v,12,11*v,'#efaa57',1.2)
+       c.restore()
      }
    }
+   box(103,-16,30,30,4,'#642138',ink,2)
+   for(const v of [103,129])box(v,-16,4,30,2,'#b44829','#3b1e2c')
+   box(101,11,34,6,2,gradient(11,6,brass,'#884734'),ink,2)
+   // 翘檐与窑山的蓝瓦相接。
+   c.beginPath();c.moveTo(99,-18);c.quadraticCurveTo(118,-11,137,-18)
+   c.lineTo(133,-10);c.quadraticCurveTo(118,-6,103,-10)
+   shape(gradient(-18,10,'#6cbdda','#1d4377'),ink,2)
+   line(108,-14,107,-11,'#90d7eb',2);line(128,-14,129,-11,'#90d7eb',2)
    if(!still)lantern(k,lamp,t)
  }
- function lantern(k,lamp,t){
-   c.save();c.translate(118,-15);c.rotate(.21*sin(k*2*PI)+.05*sin(2*t))
-   line(0,20,0,34,'#8e2831',5);line(0,22,0,33,'#f4903a',1.7)
-   box(-14,1,28,25,12,gradient(1,25,'#ff9e42','#b02330'),'#421932',2.4)
-   box(-8,2,16,23,8,'#ef5d2a','#b4352a',1.5)
-   line(-3,7,-4,12,'#ffc456',2.3)
-   for(const v of [0,25])box(-8,v-2,16,5,2,brass,'#3a1e32',1.4)
-   ring(0,29,2.5,lamp,ink)
+ function lantern(k,lamp,t,stamp){
+   c.save();c.translate(118,-11);c.rotate(.21*sin(k*2*PI)+.065*sin(2*t))
+   if(stamp)c.drawImage(stamp,stamp.width-64,0,64,80,-16,-4,32,40)
+   else paintLantern(lamp)
    c.restore()
+ }
+ function paintLantern(lamp){
+   line(0,21,0,32,'#8e2831',5);line(0,22,0,31,'#ff9e37',1.7)
+   box(-12,1,24,21,10,gradient(1,21,'#ff7d2f','#b01a34'),'#421932',2)
+   box(-8,2,16,19,8,gradient(2,19,'#ffbe3b','#e23821'),'#b4352a',1.2)
+   box(-4,2,8,19,4,gradient(2,19,'#ffdc62','#f04a19'),'#d54f25',1)
+   line(-5,6,-6,9,'#ffdf90',1.8)
+   for(const v of [1,21])box(-6,v-2,12,4,2,brass,'#3a1e32',1.4)
+   ring(0,25,2.5,lamp,ink)
  }
  const gates={2:customs,4:beacon,7:reel,9:maw,13:baggage,17:lattice}
  const sill={2:'#102f41',4:'#1d3054',7:'#133b40',9:'#161536',13:'#172438',17:'#112e43'}
@@ -223,8 +260,21 @@ module.exports=function(c,{box,line,ring,gradient}){
    c.save();c.translate(0,y);c.lineCap='round';c.lineJoin='round'
    // 门洞露出原水道，一直等到碰合声响起才施加震动。
    const edge=y<0?-1:1
-   box(-110,-16,220,32,3,gradient(16*edge,-32*edge,'#166a6c',sill[id]||sill[2]))
-   if(k<1)for(const v of [-12,12])line(-110,v,110,v,'rgba(127,209,216,'+(.24*(1-k))+')')
+   if(b.tea&&k<1){
+     // 水巷在敞开的门洞里连续过渡，避免空门看起来仍被横闩挡住。
+     const wake=c.createLinearGradient(0,-21*edge,0,19*edge)
+     wake.addColorStop(0,'rgba(9,58,123,0)')
+     wake.addColorStop(.57,id===13?'#16477d':'#05537b')
+     wake.addColorStop(1,'rgba(22,147,186,0)')
+     box(-110,-21,220,42,3,wake)
+     for(const d of [-1,1])for(let i=0;i<3;i++){
+       const x=d*(70+i*11+sin(t+2*i)*5),a=cos(t*1.6+i)*6
+       line(x,a,x+d*4,a+2,'rgba(138,238,255,'+(.36*(1-k))+')',1.4)
+     }
+   }else{
+     box(-110,-16,220,32,3,gradient(16*edge,-32*edge,'#166a6c',sill[id]||sill[2]))
+     if(k<1)for(const v of [-12,12])line(-110,v,110,v,'rgba(127,209,216,'+(.24*(1-k))+')')
+   }
    if(k>0){
      c.save();c.globalAlpha*=k;box(-110,-16,220,32,3,sill[id]||sill[2]);c.restore()
    }
@@ -244,10 +294,11 @@ module.exports=function(c,{box,line,ring,gradient}){
    seal(id,lock,t)
    c.restore()
  }
- gate.lanterns=function(y,t){
+ gate.paintLantern=paintLantern
+ gate.lanterns=function(y,t,stamp){
    c.save();c.translate(0,y);c.lineCap=c.lineJoin='round'
    for(const d of [-1,1]){
-     c.save();c.scale(d,1);lantern(1,'#ff6944',t);c.restore()
+     c.save();c.scale(d,1);lantern(1,'#ff6944',t,stamp);c.restore()
    }
    c.restore()
  }

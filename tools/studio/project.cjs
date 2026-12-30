@@ -97,7 +97,8 @@ function project(data={}){
 // 试玩页隔离于正式存档。去掉离线版的两侧面板，保留原游戏的图鉴测试、手势、声音与键鼠路径。
 function trial(data){
  const {lab,...game}=data
- let {desktop}=packageGame(game,null,true)
+ // 预览的贴图清单与源码使用同一份工程，长期运行的创作台也能看到新增章节素材。
+ let {desktop}=packageGame(game,null,true,project(game).use)
  const replace=(from,to)=>{
    if(!desktop.includes(from))throw Error('无法定位试玩入口 '+from)
    desktop=desktop.replace(from,()=>to)

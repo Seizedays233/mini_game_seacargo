@@ -2,7 +2,7 @@
 // 每条航线的几何与补给使用独立的随机序列，不消耗战斗或升星抽取序列。
 const ch=require('./channels')
 const config=require('./studio-data')
-const {reshape,prepareRandom}=require('./studio-map')
+const {reshape,prepareRandom,geometry}=require('./studio-map')
 const {enemies}=require('./studio-stats')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
@@ -35,12 +35,21 @@ function shortenTower(m){
    if(len<265)for(let k=0;k<2;k++)p[k]=entry[k]+(p[k]-entry[k])*265/len
  }
 }
-function draft(old,level,rng,scale){
+// 朝向依次为右、下、左、上。所有直通站都按上一段的行进方向出舱。
+const heading=(a,b)=>(Math.round(Math.atan2(b[1]-a[1],b[0]-a[0])*2/Math.PI)+4)%4
+function turnJoint(m,joint,k,front){
+ const pivot=m.path[joint],group=i=>front?i<joint:i>joint
+ const rotate=p=>{const [x,y]=turn(p[0]-pivot[0],p[1]-pivot[1],k);p[0]=pivot[0]+x;p[1]=pivot[1]+y}
+ for(let i=0;i<m.path.length;i++)if(group(i))rotate(m.path[i])
+ for(const [a,b,,...q] of m.cuts)if(group(a)||group(b))q.forEach(rotate)
+ for(const [a,q,b] of m.branches)if(group(a)||group(b??a))q.forEach(rotate)
+}
+function draft(old,level,rng,scale,entry){
  const {path,cuts,branches}=old
  const m={...old,path:path.map(p=>p.slice()),cuts:cuts.map(([a,b,r,...q])=>[a,b,r,...q.map(p=>p.slice())]),
    branches:branches.map(([a,q,b])=>[a,q.map(p=>p.slice()),b])}
  const pts=m.path,n=pts.length-1
- if(level===4)shortenTower(m)
+ if(level===4&&rng)shortenTower(m)
  const target=ch.measure(pts)
  const boss=[2,4,7,9,13,17].includes(level)
  // 切分完整路段。只在没有近路或侧舱跨过的接头转向，保持所有岔口相连。
@@ -50,23 +59,30 @@ function draft(old,level,rng,scale){
    if(level===8&&i<=2)continue
    joints.push(i)
  }
- if(scale>.5&&joints.length&&level!==3){
-   const joint=joints[Math.floor(rng()*joints.length)],pivot=pts[joint]
-   const k=rng()<.5?1:-1
-   const group=(i)=>boss?i<joint:i>joint
-   const rotate=p=>{const [x,y]=turn(p[0]-pivot[0],p[1]-pivot[1],k);p[0]=pivot[0]+x;p[1]=pivot[1]+y}
-   for(let i=0;i<=n;i++)if(group(i))rotate(pts[i])
-   for(const [a,b,,...q] of m.cuts)if(group(a)||group(b))q.forEach(rotate)
-   for(const [a,q,b] of m.branches)if(group(a)||group(b??a))q.forEach(rotate)
+ // 首领闸道不能转动。珊瑚窄峡和茶楼只在无跨线的接头转动前段及其支线。
+ // 入口水平时可以直接镜像，竖直时选不会把起点压到支路上的接头。
+ const linkedBoss=boss&&entry!=null
+ if(linkedBoss){
+   if(entry===3&&level!==4)turnJoint(m,level===2?2:5,-1,true)
+   if(entry===1)turnJoint(m,1,1,true)
+ }else if(scale>.5&&joints.length&&level!==3){
+   turnJoint(m,joints[Math.floor(rng()*joints.length)],rng()<.5?1:-1,boss)
  }
- const sy=(!boss&&level!==8&&rng()<.5)?-1:1,sx=level!==3&&rng()<.5?-1:1
- const k=(!boss&&level!==3&&level!==8)?Math.floor(rng()*4):0
+ // 沉船船坞从潜艇向左出发，终点从下方进入升降站，塔区沿原方向向上出舱。
+ const sy=level===3?-1:(!boss&&level!==8&&rng&&rng()<.5)?-1:1
+ const sx=linkedBoss&&entry%2===0?(entry===2?-1:1):level!==3&&rng&&rng()<.5?-1:1
+ const k=(!boss&&level!==3&&level!==8&&rng)?Math.floor(rng()*4):0
  const all=new Set(chains(m).flat())
  const [ox,oy]=pts[0]
  for(const p of all){
    const [x,y]=turn((p[0]-ox)*sx,(p[1]-oy)*sy,k)
    p[0]=x;p[1]=y
  }
+ if(!boss&&entry!=null){
+   const rotation=entry-heading(pts[0],pts[1])
+   if(rotation)for(const p of all)[p[0],p[1]]=turn(p[0],p[1],rotation)
+ }
+ if(!rng)return m
  // 岔口移动后，支路按两个端点的新位移插值，再各自选择折线路径。
  const off=pts.map((p,i)=>{
    if(!i)return [0,0]
@@ -142,10 +158,14 @@ function valid(m,level){
 }
 
 // 新手教学与挑战仍使用原始直道。肉鸽首关用五段等总长航道，引导冲刺网前后留出直道。
-function first(s,rng){
+function firstPlan(rng){
  const a=355+Math.floor(rng()*120),b=500+Math.floor(rng()*72),c=385+Math.floor(rng()*62)
- const e=378+Math.floor(rng()*70),d=s.route.length-a-b-c-e
- const h=Math.floor(rng()*4),side=rng()<.5?1:-1,last=rng()<.5?1:-1
+ const e=378+Math.floor(rng()*70),h=Math.floor(rng()*4)
+ return {a,b,c,e,h}
+}
+function first(s,rng){
+ const {a,b,c,e,h}=firstPlan(rng),d=s.route.length-a-b-c-e
+ const side=rng()<.5?1:-1,last=rng()<.5?1:-1
  const path=[[0,0]]
  for(const [len,i] of [[a,h],[b,h+side],[c,h],[d,h+last],[e,h]]){
    const [x,y]=turn(len,0,i),p=path[path.length-1]
@@ -238,19 +258,39 @@ function supply(s,rng){
    placed.push(o)
  }
 }
+// 直接选关、续关和重试都用同一个种子还原上游的几何，不必先实跑上一关。
+// 潜艇、深潜吊舱和跨区缆舱有独立的上下客地点，不串接它们两侧的水道。
+function plan(level,seed,training,src=geometry(level,ch.charts[level])){
+ let entry
+ if(level===1)entry=training||!seed?3:firstPlan(stream(seed,0)).h
+ else if(level===4)entry=3
+ else if([2,11,12,14,16,17].includes(level)){
+   const path=plan(level-1,seed,training).path
+   entry=heading(path[path.length-2],path[path.length-1])
+ }
+ // 沿用旧的无种子航程时也要连通，只改变朝向，不改物件、宽度和里程。
+ if(!seed){
+   if(level!==3&&(entry==null||heading(src.path[0],src.path[1])===entry))return src
+   return draft(src,level,null,0,entry)
+ }
+ const rng=stream(seed,level)
+ for(let n=0;n<48;n++){
+   const m=draft(src,level,rng,n<24?1:n<38?.65:.35,entry)
+   if(valid(m,level))return m
+ }
+ return draft(src,level,rng,0,entry)
+}
 function build(s){
+ const seed=s.rogue?.seed
+ if(!seed){
+   reshape(s,ch,plan(s.level,0,false,s.sea.data))
+   s.p.angle=s.p.face=s.home.angle
+   return
+ }
  prepareRandom(s,ch)
- const seed=s.rogue.seed,rng=stream(seed,s.level)
- if(s.level===0)first(s,rng)
+ if(s.level===0)first(s,stream(seed,0))
  else{
-   const src=s.sea.data
-   let chosen
-   for(let n=0;n<48;n++){
-     const m=draft(src,s.level,rng,n<24?1:n<38?.65:.35)
-     if(valid(m,s.level)){chosen=m;break}
-   }
-   if(!chosen)chosen=draft(src,s.level,rng,0)
-   reshape(s,ch,chosen)
+   reshape(s,ch,plan(s.level,seed,s.rogue.fromTutorial,s.sea.data))
    // 航程是全局共享的关卡定义。只修改本趟随机航程的里程，避免影响挑战和编辑器。
    if(s.level===4)s.route={...s.route,length:s.sea.length}
  }

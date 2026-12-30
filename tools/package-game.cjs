@@ -7,8 +7,8 @@ const preview=require('./preview-paths.cjs'),{dir}=preview
 function readModules(){
  return JSON.parse(fs.readFileSync(path.join(__dirname,'game-modules.json'),'utf8'))
 }
-function packageGame(data,tones,previewOnly=false){
- const brand=require('../minigame/brand')
+function packageGame(data,tones,previewOnly=false,use=id=>require('../minigame/'+id.slice(2))){
+ const brand=use('./brand')
  if(!tones){
    tones={}
    for(const file of fs.readdirSync(path.join(game,'audio')).filter(x=>x.endsWith('.wav')&&x!=='foam.wav'))
@@ -17,7 +17,8 @@ function packageGame(data,tones,previewOnly=false){
 const musicTracks=Object.fromEntries(['harbor','tide','battle','memory','trench','predator'].map(k=>[k,fs.readFileSync(path.join(game,'audio',k+'.mp3')).toString('base64')]))
 let js='const musicTracks='+JSON.stringify(musicTracks)+',tones='+JSON.stringify(tones)+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
 const illustrations={}
-for(const file of new Set([...Object.values(brand.files),...Object.values(require('../minigame/cinema/files'))]))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
+const artFiles=[...Object.values(brand.files),...use('./coast').files,use('./deep-art').spongeFile,...Object.values(use('./cinema/files'))]
+for(const file of new Set(artFiles))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'
 // JSON 只作为字符串解析，避免台词中包含脚本结束标记时打断网页。
 js+="localModules['./studio-data']=JSON.parse("+JSON.stringify(JSON.stringify(data)).replaceAll('<','\\u003c')+");\n"

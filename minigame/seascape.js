@@ -28,7 +28,7 @@ function visibleGate(s,w){
  const u=(w.x-e.a.x)*e.ux+(w.y-e.a.y)*e.uy
  return visibleCut(s,e).some(([lo,hi])=>u>=lo&&u<=hi)
 }
-module.exports=function createSeascape(c,makeCanvas){
+module.exports=function createSeascape(c,makeCanvas,coast){
  const tau=2*Math.PI
  const palettes=[
    ['#061f33','#113653','#23607b','#fbbb68','#12526b','#19677d','#68c2c2','#ffdc84'],
@@ -85,7 +85,8 @@ module.exports=function createSeascape(c,makeCanvas){
        level=i
      }catch(e){fallback()}
    }
-   function fallback(){disabled=true;rock=floor=fronds=rail=null}
+   function release(){level=-1;rock=floor=fronds=rail=null}
+   function fallback(){disabled=true;release()}
    function cover(buffer,L,T,R,B){
      if(!buffer)return false
      // 每张材质的外沿重叠半个逻辑像素，避免镜头停在半像素时出现细缝。
@@ -96,7 +97,7 @@ module.exports=function createSeascape(c,makeCanvas){
        return true
      }catch(e){fallback();return false}
    }
-   return {prepare,get rail(){return rail},background:(...b)=>cover(rock,...b),floor:(...b)=>cover(floor,...b),
+   return {prepare,release,get rail(){return rail},background:(...b)=>cover(rock,...b),floor:(...b)=>cover(floor,...b),
      coral(x,y,side){
        if(!fronds)return false
        c.drawImage(fronds,side<0?0:80,0,80,80,x-20,y-(side<0?10:30),40,40)
@@ -160,35 +161,9 @@ module.exports=function createSeascape(c,makeCanvas){
      }
    }
  }
- return function field(s,L,T,W,H,t){
-   const i=s.level,p=palettes[i],R=L+W,B=T+H
-   const vis=(x,y,r)=>x>=L-r&&x<=R+r&&y>=T-r&&y<=B+r
-   const edges=[],fog=[],windows=new Map(),loc=s.sea.locate(s.p)
-   for(const cut of s.sea.cuts){
-     const ranges=terrainView(s,cut,loc)
-     windows.set(cut,ranges)
-     // 用雾边前后两点之间的方向，让水雾在弯道平滑转向。
-     for(const [lo,hi] of ranges)for(const u of [lo,hi]){
-       const opacity=Math.min(1,(Math.min(u,cut.len-u)-78)/76)
-       if(opacity<=0)continue
-       const a=cut.at(u),b=cut.at(u+60),d=cut.at(u-60)
-       const r=Math.max(...cut.parts.filter(e=>u>=e.offset-e.r&&u<=e.offset+e.len+e.r).map(e=>e.r))
-       fog.push([a,Math.atan2(b.y-d.y,b.x-d.x)+(u===lo?Math.PI:0),r,opacity])
-     }
-   }
-   for(const e of s.sea.edges){
-     const r=e.r+54
-     if(Math.max(e.a.x,e.b.x)<L-r||Math.min(e.a.x,e.b.x)>R+r||Math.max(e.a.y,e.b.y)<T-r||Math.min(e.a.y,e.b.y)>B+r)continue
-     if(e.kind!=='cut'){edges.push(e);continue}
-     const at=u=>({x:e.a.x+u*e.ux,y:e.a.y+u*e.uy})
-     const ranges=windows.get(e.cut)
-     for(const [lo,hi] of visibleCut(s,e,ranges)){
-       const fadeA=ranges.some(([start])=>start>0&&Math.abs(start-e.offset-lo)<1e-6)
-       const fadeB=ranges.some(([,end])=>end<e.cut.len&&Math.abs(end-e.offset-hi)<1e-6)
-       edges.push({...e,source:e,a:at(lo),b:at(hi),len:hi-lo,trim:lo,fadeA,fadeB})
-     }
-   }
-   const halls=s.sea.halls.filter(h=>vis(h.x,h.y,h.r+40))
+ // 其他章节和图片未就绪时保留原绘制路径。
+ function built(s,L,T,R,B,t,edges,halls,vis){
+   const i=s.level,p=palettes[i]
    // 每个胶囊都按顺时针描出，交叠处仍为同一块可通行地面。
    function region(extra,color){
      c.beginPath()
@@ -204,7 +179,9 @@ module.exports=function createSeascape(c,makeCanvas){
      for(const a of halls){const r=a.r+extra;c.moveTo(a.x+r,a.y);c.arc(a.x,a.y,r,0,tau);c.closePath()}
      if(color){c.fillStyle=color;c.fill()}
    }
-   material.prepare(i)
+   // 等图片解码的几帧直接画回退场景，避免临时分配两张约 10 MiB 的双倍纹理。
+   if(!coast?.loading)material.prepare(i)
+   else material.release()
    if(!material.background(L,T,R,B))rocks(c,i,p,L,T,R,B)
    // 鱼群仍随时间游动。相同的描边合并成两次提交。
    for(let tail=0;i<5&&tail<2;tail++){
@@ -303,6 +280,42 @@ module.exports=function createSeascape(c,makeCanvas){
        c.restore()
      }
    }
+ }
+ return function field(s,L,T,W,H,t){
+   const i=s.level,p=palettes[i],R=L+W,B=T+H
+   const vis=(x,y,r)=>x>=L-r&&x<=R+r&&y>=T-r&&y<=B+r
+   const natural=coast?.ready(i),margin=natural?222:54
+   const edges=[],fog=[],windows=new Map(),loc=s.sea.locate(s.p)
+   for(const cut of s.sea.cuts){
+     const ranges=terrainView(s,cut,loc)
+     windows.set(cut,ranges)
+     // 用雾边前后两点之间的方向，让水雾在弯道平滑转向。
+     for(const [lo,hi] of ranges)for(const u of [lo,hi]){
+       const opacity=Math.min(1,(Math.min(u,cut.len-u)-78)/76)
+       if(opacity<=0)continue
+       const a=cut.at(u),b=cut.at(u+60),d=cut.at(u-60)
+       const r=Math.max(...cut.parts.filter(e=>u>=e.offset-e.r&&u<=e.offset+e.len+e.r).map(e=>e.r))
+       fog.push([a,Math.atan2(b.y-d.y,b.x-d.x)+(u===lo?Math.PI:0),r,opacity])
+     }
+   }
+   for(const e of s.sea.edges){
+     const r=e.r+margin
+     if(Math.max(e.a.x,e.b.x)<L-r||Math.min(e.a.x,e.b.x)>R+r||Math.max(e.a.y,e.b.y)<T-r||Math.min(e.a.y,e.b.y)>B+r)continue
+     if(e.kind!=='cut'){edges.push(e);continue}
+     const at=u=>({x:e.a.x+u*e.ux,y:e.a.y+u*e.uy})
+     const ranges=windows.get(e.cut)
+     for(const [lo,hi] of visibleCut(s,e,ranges)){
+       const fadeA=ranges.some(([start])=>start>0&&Math.abs(start-e.offset-lo)<1e-6)
+       const fadeB=ranges.some(([,end])=>end<e.cut.len&&Math.abs(end-e.offset-hi)<1e-6)
+       edges.push({...e,source:e,a:at(lo),b:at(hi),len:hi-lo,trim:lo,fadeA,fadeB})
+     }
+   }
+   const halls=s.sea.halls.filter(h=>vis(h.x,h.y,h.r+(natural?margin:40)))
+   if(natural){
+     material.release()
+     coast.draw(s,L,T,W,H,t,edges,halls,windows)
+   }
+   else built(s,L,T,R,B,t,edges,halls,vis)
    // 在可见端点把水道及其描边一起隐入深水，不画表示尽头的圆弧挡墙。
    for(const [a,angle,r,opacity] of fog){
      if(!vis(a.x,a.y,r+110))continue
@@ -323,6 +336,12 @@ module.exports=function createSeascape(c,makeCanvas){
      tint.addColorStop(0,'rgba(56,155,164,.28)');tint.addColorStop(1,'rgba(38,104,127,0)')
      disk(2,0,r*.95,tint)
      c.restore()
+   }
+   if(natural){
+     if(i>=10)kiln.overlay(c,s,L,T,W,H,t)
+     else if(i>=5)require('./trench-scene').drift(c,i,L,T,W,H,t)
+     if(i>=5)abyss.hazards(c,s,L,T,W,H)
+     return
    }
    if(i>=10)kiln.overlay(c,s,L,T,W,H,t)
    if(i>=5)return abyss.overlay(c,s,L,T,W,H,t)

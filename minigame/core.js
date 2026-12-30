@@ -210,7 +210,8 @@ function createDive(env){
     rogue.prepare(build,origin,gunLevels)
     layout(s);placeRelics(s);placePowder(s)
     s.relicUnlockedAt=account.relicTimes()
-    if(s.rogue?.seed&&!s.rogue.trainingPath)require('./rogue-map').build(s)
+    const randomRoute=s.rogue?.seed&&!s.rogue.trainingPath
+    if(randomRoute||s.sea&&(s.rogue||origin==='next'))require('./rogue-map').build(s)
     encounter.setup();lure.setup(s)
     if(!env.studioTemplate){
       require('./shoal').build(s)
@@ -1438,7 +1439,8 @@ function createDive(env){
   if(env.rogueStart&&!env.lobby&&!env.wx){
     const {level,mode}=env.rogueStart
     s.unlocked=mode==='stage'?routes.length-1:Math.max(s.unlocked,level)
-    s.guide=false;s.taught=11;s.intros=127;s.chosen=true
+    // 手机端从第一关试玩时，照常走教学直道，完成教学后再按本章进度升星。
+    if(!(env.stagePreview&&level===0&&s.guide)){s.guide=false;s.taught=11;s.intros=127;s.chosen=true}
     reset(level,false,false,'ready',mode)
   }else if(env.tutorial)reset(0,!!load('guide')||!!s.unlocked)
   else reset(clamp(Math.floor(+load('last')||0),0,s.unlocked))

@@ -51,11 +51,11 @@ assert.deepEqual(allocations,[864*864*4])
 assert(!compare('cabin',0,.1).equals(compare('cabin',0,1.5)))
 const legacy=setup(()=>createCanvas(300,150))
 assert(legacy(0,.1,'cabin').equals(cached(0,.1,'cabin')),'旧版微信画布裁切了补给舱')
-for(const move of ['blend','kiln'])for(const t of [.4,.9,1.26,1.6]){
+for(const move of ['blend','kiln'])for(const t of [.4,.9,1.06,1.26,1.6,1.94,2.54,2.71,3.91]){
  const b={tea:17,big:true,active:true,max:7820,hp:7820,x:60,y:96,cx:0,cy:0,time:t,phase:3,state:'fight',cast:{move,age:t,x:24,y:-117,marks:[],span:4.68}}
  compare('skill',b,t)
 }
-assert.deepEqual(allocations,[864*864*4,544*496*4,176*188*4])
+assert.deepEqual(allocations,[864*864*4,544*496*4,528*528*4,176*188*4])
 for(let i=10;i<18;i++){
  const one=compare('rail',i,.4)
  if(i>=15)assert(!compare('rail',i,2.5).equals(one),'灯笼应继续摇动')

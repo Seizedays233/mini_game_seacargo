@@ -59,6 +59,7 @@ let desk
 // 离线页不依赖资源服务器。优先从内存解码，兼容已运行的旧版扫码服务。
 function image(path,done){
  const mime=path.endsWith('.png')?'image/png':'image/jpeg',data=illustrations[path]
+ if(!data)return done(null)
  function fallback(){
    const img=new Image()
    img.onload=()=>done(img)

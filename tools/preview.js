@@ -29,13 +29,21 @@ if(secondSave){
  const prior=thirdSave?0b1111110:0b1110
  if((seen&prior)!==prior)deviceWrite(key,seen|prior)
 }
-const buffTrial=previewLevel===2&&!bossPreview&&params.get('buff')==='1'
+const buffMode=previewLevel===2&&!bossPreview?params.get('buff'):null
+const buffTypes=requireLocal('./arsenal').buffs
+const activeBuffs=Object.keys(buffTypes).filter(k=>buffTypes[k].duration>0&&(buffMode==='all'||buffMode===k))
+const buffTrial=buffMode==='1'||activeBuffs.length>0
 const trialPersistent=k=>!buffTrial&&!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
 if(trial&&previewLevel>=11)trial['harbor-v1-intros']=0b1111110
 const finalePreview=[5,18].includes(previewLevel)&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
 if(finalePreview)unlock(false)
+// 普通审关沿用整章的升级和重试。定点演示单独布置现场，创作台自行指定模板或种子。
+const stagePreview=review&&previewLevel>=1&&!bossPreview&&!rangeTrial&&!buffTrial&&!finalePreview&&
+ !params.has('id')&&!params.has('relic')&&!['tutorial','fan','dock','clam','vent','lure','transit','range'].some(k=>params.get(k)==='1')
+const previewSeed=params.get('seed')
 const playerOptions={
- ...(review&&previewLevel>=11&&!bossPreview?{rogueStart:{mode:'stage',level:previewLevel-1,seed:requireLocal('./rogue').newSeed()}}:{}),
+ ...(stagePreview?{stagePreview,rogueStart:{mode:'stage',level:previewLevel-1,
+   seed:/^[1-9]\d{5}$/.test(previewSeed)?Number(previewSeed):requireLocal('./rogue').newSeed()}}:{}),
  // 直接打开片头没有主页上的解锁手势，让第一句也能带声音完整播放。
  waitForNarration:()=>previewLevel===6&&!interacted,
  review(n,boss,gate,dock){
@@ -71,18 +79,24 @@ const playerOptions={
  },
  write(k,v){if(trial){if(trialPersistent(k))return deviceWrite(k,v);trial[k]=v;return true}if(secondSave||firstRun)return deviceWrite(k,v);try{localStorage.setItem(k,v);return true}catch(e){return false}},
 }
+// 第三章片尾先播放独立结局，退出短片后仍可检查该章的等级提示。
+if(finalePreview&&previewLevel===18&&!params.has('id'))playerOptions.rogueStart={mode:'stage',level:17,seed:requireLocal('./rogue').newSeed()}
 // 从过场起点审看，使用通关后同一套航行、跳过和靠泊逻辑。
 if(localReview&&previewLevel===4&&!bossPreview&&params.get('transit')==='1')
  playerOptions.studioStart=s=>s.reset(3,false,false,'transit')
-// 离线试玩的第一段直道放五个箱子，内容由正式战斗随机抽取。
+// buff=1 保留五箱随机试玩。all 或单个增益键直接套用实战时长，刷新即可再试。
 if(buffTrial)playerOptions.studioStart=s=>{
- const {x,y}=s.sea.at(148)
+ const {x,y}=s.sea.at(buffMode==='1'?148:235)
  Object.assign(s.p,{x,y,face:-Math.PI/2,angle:-Math.PI/2})
  Object.assign(s.dock,{open:1,aboard:false,diver:1})
  s.protected=false;s.air=74;s.owned.fill(true);s.ammo=s.capacity.slice();s.weapon=1
  s.items=s.items.filter(o=>o.kind!=='gun'||Math.hypot(o.x-x,o.y-y)>250)
- for(const [dx,dy] of [[-85,-95],[0,-108],[85,-95],[-45,-196],[45,-196]])
-   s.items.push({kind:'gun',gun:1,x:x+dx,y:y+dy})
+ if(buffMode==='1'){
+   for(const [dx,dy] of [[-85,-95],[0,-108],[85,-95],[-45,-196],[45,-196]])
+     s.items.push({kind:'gun',gun:1,x:x+dx,y:y+dy})
+ }else{
+   for(const key of activeBuffs)s.buffs[key]=buffTypes[key].duration
+ }
  s.begin()
 }
 if(phaseTrial||defeatTrial||rangeTrial||buffTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}

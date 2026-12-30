@@ -6,12 +6,36 @@ const rescuePose=require('./achi-rescue')
 const headRing=require('./achi-ring')
 const fin=require('./achi-fin')
 const createWeaponArt=require('./weapon-art')
-function createSprites(c,layer){
- const trench=deepArt(c)
- const heavy=heavyArt(c,{dot,line,arc,contour,plate,enamel,shadow})
+function brushes(c){
  const tau=Math.PI*2
  function line(x,y,a,b,k,w){c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.strokeStyle=k;c.lineWidth=w;c.stroke()}
  function dot(x,y,r,f,k,w=1){c.beginPath();c.arc(x,y,r,0,tau);if(f){c.fillStyle=f;c.fill()}if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}}
+ function plate(p,fill,stroke,w=1){
+   c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
+ }
+ // 小兵轮廓。每段按坐标数绘制直线、二次曲线或三次曲线，不依赖 Path2D。
+ function contour(x,y,parts,fill,stroke,width=1){
+   c.beginPath();c.moveTo(x,y)
+   for(const a of parts){
+     if(a.length===2)c.lineTo(...a)
+     else if(a.length===4)c.quadraticCurveTo(...a)
+     else c.bezierCurveTo(...a)
+   }
+   if(fill){c.closePath();c.fillStyle=fill;c.fill()}
+   if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
+ }
+ function enamel(y,h,light,base,deep){
+   const g=c.createLinearGradient(0,y,0,y+h)
+   g.addColorStop(0,light);g.addColorStop(.48,base);g.addColorStop(1,deep)
+   return g
+ }
+ return {c,line,dot,plate,contour,enamel}
+}
+function createSprites(c,layer,isCoast=()=>false,isTrench=()=>false,image){
+ const pen=brushes(c),{line,dot,plate,contour,enamel}=pen
+ const trench=deepArt(c,layer,isTrench,image)
+ const heavy=heavyArt(c,{dot,line,arc,contour,plate,enamel,shadow})
+ const tau=Math.PI*2
  function rect(x,y,w,h,k){c.fillStyle=k;c.fillRect(x,y,w,h)}
  function ball(x,y,r,a,b,edge='#032637'){
    const z=c.createRadialGradient(x-r*.36,y-r*.5,.4,x,y,r);z.addColorStop(0,'#fff8ce');z.addColorStop(.24,a);z.addColorStop(.77,a);z.addColorStop(1,b);dot(x,y,r,z,edge,1.2)
@@ -19,9 +43,6 @@ function createSprites(c,layer){
  function shadow(x,y,w,h){c.save();c.translate(x+3,y+6);c.scale(w,h);dot(0,0,1,'rgba(0,23,39,.42)');c.restore()}
  const tint=['#ffc15a','#6dffcf','#87dfff','#dc9dff','#ff9469','#67efff','#ffdb73'],ink='#022437'
  const hot='#fffbd8',edge='#4a142b',rim='#ffb563',flare='#ff4331'
- function plate(p,fill,stroke,w=1){
-   c.beginPath();c.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
- }
  function arc(x,y,r,a,b,k,w){c.beginPath();c.arc(x,y,r,a,b);c.strokeStyle=k;c.lineWidth=w;c.stroke()}
  function halo(r,color){const h=c.createRadialGradient(0,0,2,0,0,r);h.addColorStop(0,color);h.addColorStop(1,'rgba(0,50,70,0)');dot(0,0,r,h)}
  function bubble(x,y,t){
@@ -99,12 +120,17 @@ function createSprites(c,layer){
    }
    c.restore()
  }
- const buffColors={speed:'#ffcf4b',rate:'#ff9952',damage:'#ff6572',range:'#bc9aff',oxygen:'#46f7e1',shield:'#70c8ff'}
- // 掉落物和状态栏共用一套图标。小尺寸只保留外圈和高对比的主图案。
+ const buffColors={speed:'#ffcf4b',rate:'#56efb9',damage:'#ff6572',range:'#bc9aff',oxygen:'#46f7e1',shield:'#70c8ff'}
+ // 持续增益使用徽章。即时补氧复用满氧瓶，浮动和弹跳由掉落物统一控制。
  function buffIcon(x,y,key,size=36){
    const color=buffColors[key]
    if(!color)return
    c.save();c.translate(x,y);c.scale(size/40,size/40);c.lineJoin=c.lineCap='round'
+   if(key==='oxygen'){
+     c.scale(.82,.82)
+     bottle(0,0,0)
+     c.restore();return
+   }
    dot(0,0,20,ink);dot(0,0,17.1,'#092638',color,2.7)
    if(size>=24){arc(0,0,17.2,3.65,4.56,'#fff9de',1.7);arc(0,0,14,.24,1.39,'#325269',1.55)}
    if(key==='speed'){
@@ -123,11 +149,6 @@ function createSprites(c,layer){
    }else if(key==='range'){
      dot(0,0,9.8,null,color,3.3);dot(0,0,2.65,hot)
      for(let i=0;i<4;i++){line(7.1,0,13,0,hot,2.45);c.rotate(tau/4)}
-   }else if(key==='oxygen'){
-     c.rotate(.27)
-     line(-3.7,-11.8,3.7,-11.8,'#ffcc4c',3)
-     line(0,-2.6,0,5.5,color,15.2);line(0,-2.6,0,5.5,'#0089ac',11.5)
-     line(0,-2.5,0,5.8,hot,2.8);line(-4.2,1.6,4.2,1.6,hot,2.8)
    }else if(key==='shield'){
      contour(0,-12,[[11,-8.5],[10,1],[9,7,0,13],[-9,7,-10,1],[-11,-8.5]],color,hot,1.4)
      contour(0,-8.7,[[7.5,-6.1],[7,1],[6,5,0,9.4]],'#2572d5')
@@ -148,22 +169,6 @@ function createSprites(c,layer){
      dot(0,9,5.2,ink,'#ffc629',1.4);for(const i of [-1.7,1.7]){line(i,5.1,i,12.9,'#ffc629',1.1);line(-3.9,9+i,3.9,9+i,'#ffc629',1.1)}
    }
    c.restore()
- }
- // 小兵轮廓。每段按坐标数绘制直线、二次曲线或三次曲线，不依赖 Path2D。
- function contour(x,y,parts,fill,stroke,width=1){
-   c.beginPath();c.moveTo(x,y)
-   for(const a of parts){
-     if(a.length===2)c.lineTo(...a)
-     else if(a.length===4)c.quadraticCurveTo(...a)
-     else c.bezierCurveTo(...a)
-   }
-   if(fill){c.closePath();c.fillStyle=fill;c.fill()}
-   if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
- }
- function enamel(y,h,light,base,deep){
-   const g=c.createLinearGradient(0,y,0,y+h)
-   g.addColorStop(0,light);g.addColorStop(.48,base);g.addColorStop(1,deep)
-   return g
  }
  // 触腕随每一发摆动，背上的六颗亮珠逐发熄灭，冷却时收起喷口。
  function squid(e,t){
@@ -302,7 +307,7 @@ function createSprites(c,layer){
    if(type>=10)return heavy.enemy(e,t)
    if(type>=5)return trench.enemy(e,t)
    // 所有种类的血条都留在装枪后画，避免与枪口重叠。
-   if(type<2)return crab(x,y,e.angle,t,e.state,type===1,1,e.freeze>0,e.flash>.028)
+   if(type<2)return crab(x,y,e.angle,t,e.state,type===1,1,e.freeze>0,e.flash>.028,!(e.flash>0))
    c.save();shadow(x,y,type===3?18:16.5,10);c.translate(x,y);c.lineCap=c.lineJoin='round'
    const flash=e.flash>.028,time=e.freeze>0?0:t
    if(type===4)squid(e,time)
@@ -740,7 +745,7 @@ function createSprites(c,layer){
    c.restore()
    return slide
  }
- function diver(x,y,angle,t,moving,weapon,inv,dash,shield=0,deflect=0,charge=0,flash=0,burst){
+ function diver(x,y,angle,t,moving,weapon,inv,dash,shield=0,deflect=0,charge=0,flash=0,burst,wake=null){
    shadow(x,y,20,16)
    c.save();c.translate(x,y);c.rotate(angle+Math.PI/2)
    if(shield>0){
@@ -763,7 +768,7 @@ function createSprites(c,layer){
      line(i*5,4,i*7,a,'#061f32',7);line(i*5,4,i*7,a,'#106080',4)
      if(dash)line(i*7,a+7,i*9,a+28,'#b2fff2',3)
      const kick=i*Math.sin((moving?17:4)*t)
-     fin(c,i*6.35,a-.7,-i*.135+.06*kick,.32,kick)
+     fin(c,i*6.35,a-.7,-i*.135+.06*kick,.32,kick,false,wake)
    }
    line(0,3,0,8,'#043143',25);line(0,3,0,8,'#176581',21)
    const slide=heldGun(weapon,t,charge,flash,burst)
@@ -888,11 +893,48 @@ function createSprites(c,layer){
      line(x-1,49,x+1,53,gold,2.3)
    }
  }
+ // 同一帧同种蟹的巡游姿态一致。单只直接画，成群时才启用各自的一张离屏图。
+ // 保留完整动画时间，不缓存各自的朝向、阴影、武器和血条。
+ const poses=[{count:0},{count:0}]
+ let shareCrabs=!!layer&&!!c.drawImage
+ function sharedCrab(t,elite){
+   const slot=poses[+elite]
+   if(slot.time!==t){
+     const grouped=slot.count>1
+     slot.time=t;slot.count=1;slot.painted=false
+     if(!grouped)return false
+   }else slot.count++
+   try{
+     if(!slot.canvas){
+       const atlas=layer(168,144)
+       if(!atlas||atlas===c.canvas)throw Error('需要独立画布')
+       if(atlas.width!==168)atlas.width=168
+       if(atlas.height!==144)atlas.height=144
+       const ctx=atlas.getContext('2d')
+       ctx.setTransform(3,0,0,3,84,72)
+       ctx.lineJoin=ctx.lineCap='round'
+       slot.canvas=atlas;slot.pen=brushes(ctx)
+     }
+     if(!slot.painted){
+       slot.pen.c.clearRect(-28,-24,56,48)
+       crabBody(slot.pen,t,'patrol',elite,false,false)
+       slot.painted=true
+     }
+     c.drawImage(slot.canvas,-28,-24,56,48)
+     return true
+   }catch(_){shareCrabs=false;return false}
+ }
  // 冲撞时抬高并张开双钳。重甲型号用钢盔、铆接护爪与青色缓冲板区分。
- function crab(x,y,a,t,state,elite,hp,frozen,flash){
+ function crab(x,y,a,t,state,elite,hp,frozen,flash,allowShare=false){
    shadow(x,y,20,12);c.save();c.translate(x,y);c.rotate(a+Math.PI/2)
    c.lineJoin=c.lineCap='round'
    if(elite)c.scale(1.14,1.14)
+   const reuse=shareCrabs&&allowShare&&state==='patrol'&&!frozen&&!flash&&isCoast()&&sharedCrab(t,elite)
+   if(!reuse)crabBody(pen,t,state,elite,frozen,flash)
+   c.restore()
+   if(hp<1){line(x-12,y-24,x+12,y-24,'#052436',4);line(x-12,y-24,x-12+24*hp,y-24,'#ff875c',2.4)}
+ }
+ function crabBody({c,line,dot,plate,contour,enamel},t,state,elite,frozen,flash){
    if(frozen)t=0
    const rush=state==='rush',rest=state==='rest'
    const red=frozen?'#62ecf7':flash?hot:'#ff5a25',shade=frozen?'#0c73ad':flash?'#ffbd8a':'#a12331'
@@ -969,8 +1011,6 @@ function createSprites(c,layer){
      for(const j of [-1,0,1])line(2.2*j,8.6,2.2*j,10.3,ink,1.25)
    }
    if(frozen)dot(0,0,21,'rgba(118,247,255,.32)','#c7fff7',1.6)
-   c.restore()
-   if(hp<1){line(x-12,y-24,x+12,y-24,'#052436',4);line(x-12,y-24,x-12+24*hp,y-24,'#ff875c',2.4)}
  }
  function bottle(x,y,t){
    const bob=Math.sin(t*3+x),navy='#041b34',white='#f7ffff'

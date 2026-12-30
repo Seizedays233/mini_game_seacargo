@@ -1,6 +1,6 @@
 'use strict'
 // 原点是脚踝，+Y 指向蹼尖。蹼面随打水轻压，脚套不参与形变。
-module.exports=function fin(c,x,y,angle,size,flex=0,far=false){
+module.exports=function fin(c,x,y,angle,size,flex=0,far=false,wake=null){
  const ink='#180f24'
  c.save();c.translate(x,y);c.rotate(angle);c.scale(size,size)
  c.lineJoin=c.lineCap='round'
@@ -18,6 +18,10 @@ module.exports=function fin(c,x,y,angle,size,flex=0,far=false){
  curve(-5,-4,-3,-6,1,-5,far?'#455499':'#828bde',2.6)
  c.save();c.scale(1,1-.13*Math.abs(flex))
  const u=2.4*flex
+ // 让尾流从蹼尖下方伸出，随脚踝转动、打水和蹼面压缩一起变形。
+ if(wake){
+   c.save();c.translate(u,20);wake(Math.sign(x));c.restore()
+ }
  const g=c.createLinearGradient(0,1,0,22)
  g.addColorStop(0,far?'#f19c00':'#fff064');g.addColorStop(.44,far?'#ffbf18':'#ffcf09')
  g.addColorStop(.87,far?'#ff9e03':'#ffbe00');g.addColorStop(1,'#e87600')

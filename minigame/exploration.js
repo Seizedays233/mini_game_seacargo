@@ -1,11 +1,27 @@
 'use strict'
-const {pos}=require('./channels')
+const {pos,cutView}=require('./channels')
+
+// 每条捷径都用从入口起算的里程。只合并相接的视野，两头都看过时仍保留中间的未知区。
+function reveal(spans,lo,hi){
+ if(hi<=lo)return false
+ let i=0
+ while(i<spans.length&&spans[i][1]<lo-1e-6)i++
+ if(i<spans.length&&spans[i][0]<=lo&&spans[i][1]>=hi)return false
+ let j=i
+ while(j<spans.length&&spans[j][0]<=hi+1e-6){
+   lo=Math.min(lo,spans[j][0]);hi=Math.max(hi,spans[j][1]);j++
+ }
+ spans.splice(i,j-i,[lo,hi])
+ return true
+}
 
 // 按水道里程记录探索，平面上相邻的另一条航道不会被隔墙点亮。
 module.exports=function createExploration(s,load,save){
  const sea=s.sea
  if(!sea)return null
- const key='survey'+s.level,parts=new Map(),segments=[],revealed=new Map()
+ const key='survey'+s.level,parts=new Map(),segments=[]
+ const viewKey='waterView'+s.level,revealed=new Map(sea.cuts.map(cut=>[cut,[]]))
+ let viewDirty=false
  let count=0,total=0,known=0,dirty=false,last=s.clock
  const layout=sea.edges.map(e=>{
    const n=Math.ceil(e.len/36)
@@ -18,8 +34,23 @@ module.exports=function createExploration(s,load,save){
  // 只有几何布局相同才复用。旧邮戳、通关和藏品均不代表探过整张图。
  const raw=load(key),stored=typeof raw==='string'&&raw.startsWith(layout)?raw.slice(layout.length):''
  const bits=stored.length===count&&/^[01]+$/.test(stored)?stored.split(''):'0'.repeat(count).split('')
+ // 本机记住看见过的地形。地图脚印和云端探索率仍只取原来的 survey。
+ const view=load(viewKey)
+ if(typeof view==='string'&&view.startsWith(layout)){
+   try{
+     const saved=JSON.parse(view.slice(layout.length))
+     sea.cuts.forEach((cut,i)=>{
+       if(!Array.isArray(saved?.[i]))return
+       for(const pair of saved[i]){
+         if(!Array.isArray(pair))continue
+         const [lo,hi]=pair
+         if(Number.isFinite(lo)&&Number.isFinite(hi)&&lo>=0&&hi<=cut.len)reveal(revealed.get(cut),lo,hi)
+       }
+     })
+   }catch(_){} // 旧档或损坏的本机记录仍可从脚印恢复。
+ }
  function rebuild(){
-   segments.length=0;known=0;revealed.clear()
+   segments.length=0;known=0
    for(const [e,{offset,n,step}] of parts){
      for(let i=0;i<n;){
        if(bits[offset+i]==='0'){i++;continue}
@@ -28,14 +59,7 @@ module.exports=function createExploration(s,load,save){
        const a=first===0?e.a:pos(e,first*step)
        const b=i===n?e.b:pos(e,i*step)
        segments.push({a,b,kind:e.kind})
-        // 按整条捷径的里程合并，走过拐角时不会在接缝重新起雾。
-        if(e.cut){
-          let spans=revealed.get(e.cut)
-          if(!spans)revealed.set(e.cut,spans=[])
-          const last=spans[spans.length-1],lo=e.offset+first*step,hi=e.offset+i*step
-          if(last&&lo-last[1]<1e-6)last[1]=hi
-          else spans.push([lo,hi])
-        }
+       if(e.cut)reveal(revealed.get(e.cut),e.offset+first*step,e.offset+i*step)
        known+=(i-first)*step
      }
    }
@@ -49,16 +73,27 @@ module.exports=function createExploration(s,load,save){
    if(changed)rebuild()
  }
  function flush(){
-   if(!dirty)return
-   save(key,layout+bits.join(''));last=s.clock;dirty=false
+   if(!dirty&&!viewDirty)return
+   if(dirty)save(key,layout+bits.join(''))
+   if(viewDirty)save(viewKey,layout+JSON.stringify(sea.cuts.map(cut=>revealed.get(cut))))
+   last=s.clock;dirty=viewDirty=false
  }
- let px=Infinity,py=Infinity
+ let px=Infinity,py=Infinity,vx=Infinity,vy=Infinity
  function visit(){
-   if(dirty&&s.clock-last>=2)flush()
+   if((dirty||viewDirty)&&s.clock-last>=2)flush()
    const p=s.p
+   if(p.x===vx&&p.y===vy)return
+   vx=p.x;vy=p.y
+   const loc=sea.locate(p)
+   // 实景会越过弯道，也能从主路望见岔口。即使没达到记入地图的距离，已见水道也不收回。
+   for(const cut of sea.cuts){
+     const spans=revealed.get(cut)
+     if(spans.length===1&&spans[0][0]===0&&spans[0][1]>=cut.len)continue
+     for(const [lo,hi] of cutView(s,cut,loc))if(reveal(spans,lo,hi))viewDirty=true
+   }
    if(Math.abs(p.x-px)+Math.abs(p.y-py)<5)return
    px=p.x;py=p.y
-   const {edge:e,u}=sea.locate(p),{offset,n,step,gate}=parts.get(e)
+   const {edge:e,u}=loc,{offset,n,step,gate}=parts.get(e)
    // 在岔口擦边经过不算走进分支。留一小段视距，使转弯时水道连续。
    const path=e.cut||e.branch
    const enter=Math.min(path&&e.a===path.a?108:64,e.len*.4)

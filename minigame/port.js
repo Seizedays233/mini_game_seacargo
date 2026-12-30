@@ -46,13 +46,16 @@ const presets=require('./range-saves')
 const createChamber=require('./range-engine')
 const createRangeView=require('./range-view')
 function createPort(canvas,env,session){
- const c=canvas.getContext('2d'),s=session?createChamber(env,session.loadout,session.mode):createDive(env),art=createSprites(c,env.layer),map=createReef(c)
+ const c=canvas.getContext('2d'),s=session?createChamber(env,session.loadout,session.mode):createDive(env),art=createSprites(c,env.layer,()=>!session&&s.level<5&&!!env.image,()=>!session&&s.level>=5,env.image),map=createReef(c)
  if(session){s.readLayout=session.readLayout;s.keyboard=!!env.desktop&&!session.phone}
  else if(env.previewRun)env.studioStart?.(s)
  const teaFilm=require('./tea-film').create(c,env)
  let feature=null,featureAge=0,featureDock=null
  const brand=createBrand(c,s,art,{box,ring,line,label,register,gradient},env)
- const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register},env.layer)
+ const coast=require('./coast')(c,env.image,env.layer)
+ if(!session)coast.ready(s.level)
+ const boosts=require('./buff-view')(c,s,art,{box,line,ring,label})
+ const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register,coast},env.layer)
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
  const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,layer:env.layer,shot5:cinema.shot5})
  const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient,layer:env.layer}),transit=createTransit(c)
@@ -139,6 +142,7 @@ function createPort(canvas,env,session){
        const origin=env.lobby&&!challenge?(resume&&(s.recentRoute()?.level===i||i===0&&+s.account.load('started'))?'continue':'fresh'):
          env.askRoute&&!trialHome&&!challenge?'pick':'select'
        if(!s.reset(i,false,challenge,'ready',origin))return false
+       coast.ready(i)
      }
      parked=false
      clear();book=-1;menu=false;survey='';last=acc=0
@@ -220,7 +224,7 @@ function createPort(canvas,env,session){
  // 只改变绘制像素。窗口、摇杆坐标和 60 Hz 物理步长保持不变，切关恢复原画质。
  function checkFrameTime(ms){
    if(!dimensions||fullRatio<1.8||range)return
-   const inStage=s.level>=10&&s.level<=17&&!lobby.active()&&!previewFinale
+   const inStage=s.level>=0&&s.level<=17&&!lobby.active()&&!previewFinale
    if(scaledLevel>=0){
      if(inStage&&scaledLevel===s.level&&!['win','lost','transit'].includes(s.mode))return
      setPixels(fullRatio);scaledLevel=-1
@@ -756,7 +760,7 @@ function createPort(canvas,env,session){
    if(range)range.floor(left,cam,W/zoom,H/zoom)
    else pilot.terrain(left,cam,H/zoom,t,row/zoom,W/zoom)
    if(boss&&(active||Math.abs(boss.cx-p.x)<420&&Math.abs(boss.cy-p.y)<playBottom+225)){
-     if(!range)battle.floor(boss,boss.clock)
+     if(!range)battle.floor(boss,boss.clock,coast.ready(s.level)?coast:null)
      if(boss.state!=='ambush'&&(active||boss.state==='waiting'&&boss.deep!==9))battle.paint(s)
      if(!range?.clean()&&s.rogue&&active&&boss.state==='fight'&&!bossHidden(boss)&&boss.cast?.move!=='trio')rogueView.marks(boss)
    }
@@ -809,7 +813,7 @@ function createPort(canvas,env,session){
        const y=a.y-17*Math.sin(Math.PI*u)-2*Math.sin(t*4)
        c.save()
        if(a.reinforcement&&a.age>13)c.globalAlpha=.65+.35*Math.cos(t*12)
-       ring(a.x,a.y+10,14,'rgba(1,21,36,.32)')
+       if(a.key!=='oxygen')ring(a.x,a.y+10,14,'rgba(1,21,36,.32)')
        art.buffIcon(a.x,y,a.key,24+14*u)
        if(u===1){
          const x=clamp(a.x,left+46,left+W/zoom-46)
@@ -875,6 +879,7 @@ function createPort(canvas,env,session){
      stroke('rgba(245,255,236,.86)',1.55)
      c.globalAlpha=1
      const x=p.x+dx*reach,y=p.y+dy*reach
+     if(s.buffs.range)boosts.brackets(x,y,20,6)
      ring(x,y,11,null,color,1.6)
      if(id===5)arc(x,y,17,s.charge/arsenal.chargeTime,s.charge===arsenal.chargeTime?gold:color,2.8)
      c.beginPath()
@@ -962,11 +967,6 @@ function createPort(canvas,env,session){
    const size=scene==='caught'?Math.max(0,1-s.lure.age/.145):s.dock.diver
    if(size>0){
      const boarding=s.mode==='win'&&s.level===2
-     if(s.buffs.shield&&scene!=='caught'){
-       const r=30+Math.sin(t*4)
-       ring(p.x,p.y,r,'rgba(86,181,255,.12)','#70c8ff',1.6)
-       c.beginPath();c.arc(p.x,p.y,r-3,3.62,4.55);c.strokeStyle='#d5fbff';c.lineWidth=2.5;c.stroke()
-     }
      hits.guard(p)
      c.save();c.translate(p.x,p.y)
      if(recoil)c.translate(-Math.cos(burst.a)*recoil,-Math.sin(burst.a)*recoil)
@@ -981,8 +981,10 @@ function createPort(canvas,env,session){
        c.scale(.48+.52*size,.48+.52*size)
      }
      const angle=boarding?-Math.PI/2:s.dock.aboard?s.home.angle:p.angle
+     const showBuffs=!range&&scene!=='caught'&&!boarding&&!s.dock.aboard
+     if(showBuffs)boosts.diver(t)
      art.diver(0,0,angle,t,!!(s.mx||s.my||boarding||s.dock.aboard),s.guns[s.weapon],p.inv>0,p.dash>0,p.shield,p.deflect,
-       s.charge/arsenal.chargeTime,s.flash,burst)
+       s.charge/arsenal.chargeTime,s.flash,burst,showBuffs&&s.buffs.speed?boosts.wake:null)
      c.restore()
    }
    if(boss?.cast?.move==='gaiwan'){
@@ -1257,18 +1259,9 @@ function createPort(canvas,env,session){
    if(!range&&s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
      rogueView.hud(row,desktop&&!phone)
    }
-   if(!range&&s.mode==='play'&&!dodging&&!report){
-     const y=guide||launchHint?row-67:playBottom-16
-     let x=25
-     for(const key in s.buffs){
-       const left=s.buffs[key],color=art.buffColors[key]
-       box(x-14,y-13,64,26,12,'rgba(2,24,41,.9)','#41677b',1)
-       art.buffIcon(x,y,key,18)
-       arc(x,y,11,left/arsenal.buffs[key].duration,color,1.6)
-       label(key==='shield'?'护盾':arsenal.buffs[key].label,x+24,y-5,9.5,color,true)
-       label(Math.ceil(left)+'s',x+24,y+6,10.5,white,true)
-       x+=70
-     }
+   if(!range&&s.mode==='play'){
+     const notice=guide||launchHint||s.pluginToast?.until>s.clock
+     boosts.hud(notice?row-78:playBottom-16)
    }
    const fx=!range&&s.rogue?.upgradeFx
    let rewardX,rewardY
@@ -1854,6 +1847,7 @@ function createPort(canvas,env,session){
      else settings.draw(y)
      return
    }
+   if(!session&&(s.level===5||s.level===10)&&s.mode==='ready'&&s.dock.photoIntro>=0)coast.ready(s.level)
    if(cinema.draw(H,top,bottom))return
    if(s.mode==='intro'){brand.intro(H,top,bottom);return}
    if(s.mode==='ready'&&s.dock.photoIntro>=0&&s.awaitingRadio()){
@@ -1985,7 +1979,10 @@ function createPort(canvas,env,session){
    if(trialHome&&lobby.active()){parked=false;lobby.open('')}
    env.bossPreview=trial?n+1:0;env.gatePreview=gatePreview
    env.lurePreview=0;env.dockPreview=dockPreview
-   s.reset(n);draw()
+   // 通关后用侧栏或快捷键接着走，也要携带刚结算的强化。任意跳关才重新补选。
+   if(env.stagePreview&&!trial&&!gatePreview&&!dockPreview&&s.mode==='win'&&s.rogue&&n===s.level+1)s.next()
+   else s.reset(n)
+   draw()
  }
  function freeze(value){
    if(s.adBusy)return

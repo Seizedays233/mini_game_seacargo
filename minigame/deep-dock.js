@@ -2,7 +2,7 @@
 
 // 舱体朝局部 -y 开门。六个站点的外壳、通话转场和航道内画面共用编号与机械结构。
 const colors=['#a1eef2','#8fddff','#ff994e','#ffd462','#d8c0ff','#f4f3d1']
-const ink='#061627',ice='#dcf9ff',mint='#72ffdf',gold='#ffe171',tau=Math.PI*2
+const ink='#061627',ice='#dcf9ff',mint='#72ffdf',gold='#ffe171',cream='#ffefba',tau=Math.PI*2
 const clamp=v=>Math.max(0,Math.min(1,v))
 function ease(a,b,p){const v=clamp((p-a)/(b-a));return v*v*(3-2*v)}
 // 航程特写在 diving-lift 中绘制，这里只保留俯视地图的泊位与安全区。
@@ -170,7 +170,169 @@ function deepDock(c){
    }
    c.restore()
  }
- return {cabin}
+ // 海沟的舱口永远朝本段水道，闸柱内沿与 channels.base 的 54 半宽相合。
+ // 向下出舱时保留舱体正立，只换开口，烟柱、卷筒和邮筒不会倒挂。
+ function berth(atlas,id,t,angle,inside,open){
+   const z=atlas.width/3,u=id%3*z,v=Math.floor(id/3)*z,reverse=Math.sin(angle)>.5
+   c.save()
+   c.beginPath();c.moveTo(-157,-157);c.lineTo(-54,-157);c.lineTo(-54,-55)
+   c.lineTo(-64,-36);c.lineTo(64,-36);c.lineTo(54,-55);c.lineTo(54,-157)
+   c.lineTo(157,-157);c.lineTo(157,157);c.lineTo(-157,157);c.closePath();c.clip()
+   if(reverse)c.rotate(Math.PI)
+   c.drawImage(atlas,u,v,z,z,-156,-156,312,312)
+   instruments(id,t,open)
+   c.restore()
+   if(reverse){
+     // 复用舱背的原装金属弧，翻向时仍然保留本舱的铆钉和底座。
+     c.save();c.beginPath();c.arc(0,0,94,1.01,Math.PI-1.01)
+     c.lineTo(-48,43);c.lineTo(48,43);c.closePath();c.clip()
+     c.drawImage(atlas,u+101*z/312,v+200*z/312,110*z/312,112*z/312,-55,44,110,112)
+     c.restore()
+     for(const d of [-1,1]){
+       c.save();c.translate(d*49,62);c.rotate(-d*.56)
+       panel(-5.5,-14,11,29,3,grad(-5,0,5,0,'#c26a15','#ffef95','#e7a31e','#693312'),ink,1.4)
+       disk(0,-5,2,cream,'#9a510d',1);disk(0,6,1.8,cream,'#9a510d',1)
+       c.restore()
+     }
+   }
+   const throat=c.createLinearGradient(0,-113,0,-23)
+   throat.addColorStop(0,'rgba(4,35,65,0)')
+   throat.addColorStop(.57,'#03263e');throat.addColorStop(.86,'#031d33')
+   throat.addColorStop(1,'rgba(3,29,49,0)')
+   c.fillStyle=throat;c.beginPath();c.moveTo(-55,-124);c.lineTo(55,-124)
+   c.lineTo(55,-56);c.lineTo(65,-36);c.lineTo(63,-23);c.lineTo(-63,-23)
+   c.lineTo(-65,-36);c.lineTo(-55,-56);c.closePath();c.fill()
+   for(const d of [-1,1]){
+     c.save();c.scale(d,1)
+     for(const [w,col] of [[15,ink],[12,'#75678a'],[10,'#aba7c4'],[6,'#d8d3e8'],[2,ice]]){
+       c.beginPath();c.moveTo(61,-73);c.quadraticCurveTo(59,-53,68,-35)
+       c.strokeStyle=col;c.lineWidth=w;c.stroke()
+     }
+     disk(68,-35,5,'#db871f','#1a1428',1.5)
+     disk(67,-36,2.5,cream)
+     c.restore()
+   }
+   airPool(t,angle,inside)
+   bulkhead(t,open,angle)
+ }
+ // 亮点只落在仪表、玻璃和饰件上，舱外的水流不随机关旋转。
+ function instruments(id,t,open){
+   const pulse=Math.sin(t*3)
+   for(const d of [-1,1]){
+     if(id===0){
+       light(103*d,-8,22+pulse*3,'rgba(255,202,63,.51)')
+       for(let j=0;j<3;j++)disk(103*d+Math.sin(t*3+j)*2,50-(t*12+j*14)%42,1+j*.35,'#c6ffff')
+     }else if(id===1){
+       // 三层滤网中的海雪缓慢下沉。
+       for(let n=0;n<3;n++)for(let j=0;j<4;j++){
+         const u=(t*.64+n*.29+j*.25)%1
+         const x=96+Math.sin(n*7+j*2.3+u)*12
+         const y=(n-1)*39+u*20-8
+         disk(d*x,y,1.9*Math.sin(Math.PI*u),'#e7ffff')
+       }
+     }else if(id===2){
+       light(d*99,50,29+pulse*5,'rgba(255,135,18,.52)')
+       light(d*91,-76,14+pulse*3,'rgba(255,128,20,.57)')
+     }else if(id===3){
+       light(d*67,-96,24+3*pulse,'rgba(255,202,63,.57)')
+       const a=t*.46+open*Math.PI
+       for(let j=0;j<3;j++){
+         const q=a+j*tau/3
+         disk(d*(92+Math.cos(q)*16),-44+Math.sin(q)*16,1.7,cream)
+       }
+     }else if(id===4){
+       const v=(t*.33+d*.15+1)%1
+       light(d*(94+v*23),-11,21,'rgba(94,251,255,.42)')
+       light(d*111,35,15+pulse*3,'rgba(255,198,76,.58)')
+     }else{
+       light(d*79,-98,27+pulse*4,'rgba(153,97,255,.5)')
+       if(d<0)light(-94,-46,32+4*pulse,'rgba(255,211,81,.55)')
+     }
+   }
+ }
+ // 充氧池用玻璃绿，和海雪、硫磺、盐湖的环境光拉开明度。
+ function airPool(t,angle,inside){
+   const r=(inside?36:30)+Math.sin(3*t)
+   light(0,0,70,inside?'rgba(21,255,196,.57)':'rgba(16,189,180,.47)')
+   c.save();c.rotate(-angle-Math.PI/2);c.lineCap='round'
+   if(inside){
+     disk(0,0,r,'rgba(3,52,68,.45)','#228791',1)
+     for(let k=0;k<2;k++){
+       c.rotate(Math.PI)
+       c.beginPath();c.arc(0,0,r,.26,1.24)
+       c.strokeStyle=ice;c.lineWidth=2.2;c.stroke()
+     }
+   }else{
+     // 补氧标志封在一颗气泡里，进舱后让出角色轮廓。
+     const g=c.createRadialGradient(-2,-6,4,0,0,r)
+     g.addColorStop(0,'#063853');g.addColorStop(.7,'#08536b');g.addColorStop(1,'#35c5cb')
+     disk(0,0,r,g,'#adfff1',1.4)
+     c.beginPath();c.arc(0,0,r-4,3.79,4.34);c.strokeStyle='#f1ffff';c.lineWidth=3.5;c.stroke()
+     disk(-24,-7,1.5,ice)
+     for(const [w,k] of [[13,'#062838'],[9,mint]]){
+       line(0,-12,0,12,k,w);line(-12,0,12,0,k,w)
+     }
+     disk(24,-20,5,'#167c95','#8dffeb',1.3);disk(23,-22,1.4,ice)
+   }
+   c.restore()
+   for(const d of [-1,1]){
+     c.save();c.translate(49*d,8);c.rotate(-angle-Math.PI/2)
+     for(let j=0;j<4;j++){
+       const q=(t*.57+j*.25+d*.14+1)%1
+       c.globalAlpha=.83*Math.sin(q*Math.PI)
+       disk(4*Math.sin(9*q+j),-37*q,1.3+j*.56,'rgba(120,255,255,.2)','#aafff7',.88)
+     }
+     c.restore()
+   }
+ }
+ function bulkhead(t,q,angle){
+   const moving=q>0&&q<1,signal=moving?gold:q?mint:'#ff804a'
+   const nickel=grad(-10,0,10,0,'#554b6e','#afb6dc','#fffdf6','#c1bcd1','#847494','#5a5374','#c3b7bb')
+   const bronze=grad(-7,0,7,0,'#8a440b','#ffc537','#fff299','#f8ac1c','#b56211','#f8b932')
+   c.save();c.translate(0,-92)
+   if(q<1){
+     // 密封轮装在左门，整只转开后随左门退入锁座。
+     c.save();c.beginPath();c.rect(-56,-20,112,40);c.clip()
+     const leaf=grad(0,-11,0,11,'#efe6f6','#9189a6','#493957')
+     for(const d of [-1,1]){
+       c.save();c.scale(d,1);c.translate(q*73,0)
+       panel(-1,-11,70,22,4,leaf,ink,2)
+       panel(2,-7,60,14,3,'#0d3d53','#433749',1.2)
+       line(5,-5,56,-5,'#32899d',1.8)
+       for(let j=0;j<4;j++)disk(22+j*9,0,1.6,signal)
+       c.restore()
+     }
+     c.translate(-q*73,0);c.rotate(-q*4)
+     disk(0,0,15,bronze,ink,2);disk(0,0,11,'#233044','#ffe89d',1.4)
+     for(let k=0;k<6;k++){c.rotate(tau/6);line(0,0,0,10,'#e5993c',2.4)}
+     disk(0,0,5,nickel,ink,1.2);disk(0,0,2.1,signal)
+     c.restore()
+   }
+   for(const d of [-1,1]){
+     c.save();c.scale(d,1)
+     c.translate(63,6)
+     panel(-10,-24,20,51,9,nickel,ink,2)
+     panel(-8,-16,16,32,7,bronze,'#56313a',1.4)
+     panel(-5.5,-13.5,11,27,5,'#062736',ink,1.4)
+     panel(-3.3,-11,6.6,22,3,signal)
+     line(-1,-9,-1,2,ice,1.3)
+     for(const y of [-19.5,20]){
+       disk(0,y,3.2,'#dc8125','#3b2533',1.2)
+       disk(-.6,y-.8,2.1,'#ffce39');disk(-1.1,y-1.3,1,cream)
+     }
+     light(0,-1,18,signal+'61')
+     if(moving){
+       c.translate(-11,-9);c.rotate(-d*(angle+Math.PI/2))
+       for(let j=0;j<6;j++){
+         const u=(t*1.6+j/6)%1
+         disk(Math.sin(j+u*4)*7,-28*u,(1+j%3)*Math.sin(q*Math.PI),'rgba(140,250,255,.3)',ice,.8)
+       }
+     }
+     c.restore()
+   }
+   c.restore()
+ }
+ return {cabin,berth}
 }
 module.exports=deepDock
 module.exports.colors=colors

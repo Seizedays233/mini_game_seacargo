@@ -122,7 +122,7 @@ function createDesktop(port,surface,refit,illustrations,unlock){
      action('freeze').firstChild.data=g.frozen?'解除定格':'定格画面'
      action('phone').firstChild.data=g.phone?'返回键鼠界面':'显示手机界面'
      action('pause').firstChild.data=g.mode==='pause'||range?.stopped?'继续':'暂停'
-     state.textContent=g.frozen?'已定格':g.film==='intro'?'开场剧情':({login:'登录',home:'主界面',routes:'选关',garage:'改装室',profile:'个人资料',times:'航程记录',ready:'待出发',play:'进行中',lost:'氧气耗尽',win:'已送达',transit:'转场',pause:'已暂停',weapon:'武器说明',fan:'风扇教学',intro:'教学选择'})[g.mode]||''
+     state.textContent=g.frozen?'已定格':g.film==='intro'?'开场剧情':({login:'登录',home:'主界面',routes:'选关',garage:'改装室',profile:'个人资料',times:'航程记录',ready:'待出发',play:'进行中',lost:'氧气耗尽',win:'已送达',transit:'转场',pause:'已暂停',rogue:'武器强化',weapon:'武器说明',fan:'风扇教学',intro:'教学选择'})[g.mode]||''
    }
    if(g.loss&&!g.frozen)state.textContent=g.loss
    if(range&&!g.frozen)state.textContent=range.stopped?'已定格':'深海靶场'
@@ -180,6 +180,11 @@ function createDesktop(port,surface,refit,illustrations,unlock){
  })
  const commands={KeyT:'retry',KeyF:'freeze',KeyP:'save',KeyC:'copy',Period:'step',BracketLeft:'prev',BracketRight:'next',KeyV:'phone'}
  function handle(event,on){
+   // 补选面板标注的 F 是自动分配，优先交给游戏。其余场景仍可按 F 定格。
+   if(event.code==='KeyF'){
+     const g=port.inspect()
+     if(!g.frozen&&g.mode==='rogue'&&g.rogue?.free)return false
+   }
    const cmd=commands[event.code]
    if(!cmd&&!port.inspect().frozen)return false
    event.preventDefault()

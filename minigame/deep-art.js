@@ -1,8 +1,9 @@
 'use strict'
 const {rocks,clam,wireY,pullTime}=require('./deep-battle')
 const createTrenchFX=require('./trench-fx')
-// 图鉴、世界和首领战共用一套矢量造型，统一按世界尺寸绘制。
-module.exports=function deepArt(c){
+const spongeFile='art/echo-sponge.png'
+// 图鉴、世界和首领战共用一套造型，统一按世界尺寸绘制。
+module.exports=function deepArt(c,layer,isTrench=()=>false,image){
  const tau=2*Math.PI,ink='#031c32',white='#fffeed',gold='#ffc34d',aqua='#81fdf4',red='#ff6739'
  const clamp=v=>Math.max(0,Math.min(1,v))
  function paint(fill,edge,w=1.6){
@@ -82,20 +83,16 @@ module.exports=function deepArt(c){
    c.restore()
  }
  const sides=[-1,1]
- // 雪鳞鱼。鱼尾和胸鳍错拍摆动，准备合围时从鳞片到腹面一齐翻白。
- function snowFish(e,t,hit){
-   const flare=e.state==='flank',rush=e.state==='rush'
-   const beat=t*(rush?22:10)+(e.id||0),sweep=Math.sin(beat)
-   const bright=hit||flare,blue='#3179b5'
-   if(flare)glow(0,0,25,'#eeffff')
-   c.save();c.translate(-9,0);c.rotate(-.23*sweep)
+ const blue='#3179b5'
+ function tail(bright){
    shape(1,0,[[-4,-1,-5,-8,-10,-9],[-8,-3,-11,-2,-8,0],[-11,3,-8,5,-10,9],[-5,8,-3,1,1,0]],
      bright?white:shade(-9,18,'#f2ffff','#59f3f7','#387bd1','#80f6ff'),ink,1.7)
    for(const i of sides){
      curve(-8,i*6,-7.6,i*2.7,-2,0,blue,.8)
      line(-7.2,i*1.7,-5.5,i*.9,'#e7ffff',.8)
    }
-   c.restore()
+ }
+ function body(bright){
    shape(-9,-4,[[-8,-7,-11,-11,-11,-12],[-7,-12,-6,-11],[-7,-14],[-2,-14,5,-11,6,-6]],
      bright?white:shade(-14,10,'#d5feff','#62b0fd','#3b518c'),ink,1.65)
    curve(-5,-12,-2,-11,-1,-7,'#346497',.9)
@@ -110,12 +107,58 @@ module.exports=function deepArt(c){
    for(const [x,y,s] of [[-6,-2,1.65],[-2,-3.4,1.84],[-8.5,0,1.06]]){
      path([x-s,y,x,y-s*1.25,x+s,y,x,y+s*1.25],white,blue,.55)
    }
-   // 肩部小鳍收拢后仍能看见尾根的雪花纹。
-   c.save();c.translate(-.2,1);c.rotate(.16*Math.sin(beat+.7)+(rush?.43:0))
+ }
+ function shoulder(bright){
    shape(0,0,[[-4,-1,-8,2,-10,4],[-8,4],[-10,6],[-4,7,-.5,6,0,0]],bright?white:'#69e2ef',ink,1.15)
-   curve(-7,4,-5,2.4,-2,2,blue,.78);c.restore()
+   curve(-7,4,-5,2.4,-2,2,blue,.78)
+ }
+ function face(){
    iris(6,-1.95,4.65,'#ffc84a',.38)
    dot(6,3.7,.85,'#ff966e');dot(3.9,3.5,.61,'#ffb38e')
+ }
+ // 一群雪鳞鱼共用一张三倍小图。鱼尾、胸鳍和眼睛分层，运动和遮挡顺序与矢量版相同。
+ // [图集左上角、宽高、局部原点、绘制函数]，上下两行分别为常态和翻白。
+ const parts=[[0,0,16,24,13,12,tail],[16,0,36,32,18,16,body],
+   [52,0,16,12,13,2,shoulder],[52,12,16,16,2,10,face]]
+ let sheet=null,canCache=!!layer&&!!c.drawImage
+ function makeSheet(){
+   const w=68*3,h=64*3,atlas=layer(w,h),main=c
+   if(!atlas||atlas===main.canvas)throw Error('需要独立画布')
+   if(atlas.width!==w)atlas.width=w
+   if(atlas.height!==h)atlas.height=h
+   try{
+     c=atlas.getContext('2d')
+     c.lineJoin=c.lineCap='round'
+     for(const row of [0,32])for(const [x,y,,,u,v,draw] of parts){
+       c.setTransform(3,0,0,3,(x+u)*3,(y+v+row)*3)
+       draw(!!row)
+     }
+   }finally{c=main}
+   return atlas
+ }
+ function part(index,bright,cached){
+   const [x,y,w,h,u,v,draw]=parts[index]
+   if(cached&&canCache){
+     try{
+       if(!sheet)sheet=makeSheet()
+       c.drawImage(sheet,x*3,(y+(bright?32:0))*3,w*3,h*3,-u,-v,w,h)
+       return
+     }catch(_){sheet=null;canCache=false}
+   }
+   draw(bright)
+ }
+ // 雪鳞鱼。鱼尾和胸鳍错拍摆动，准备合围时从鳞片到腹面一齐翻白。
+ function snowFish(e,t,hit){
+   const flare=e.state==='flank',rush=e.state==='rush'
+   const beat=t*(rush?22:10)+(e.id||0),sweep=Math.sin(beat)
+   const bright=hit||flare,cached=canCache&&e.id!=null&&isTrench()
+   if(flare)glow(0,0,25,'#eeffff')
+   c.save();c.translate(-9,0);c.rotate(-.23*sweep)
+   part(0,bright,cached);c.restore()
+   part(1,bright,cached)
+   c.save();c.translate(-.2,1);c.rotate(.16*Math.sin(beat+.7)+(rush?.43:0))
+   part(2,bright,cached);c.restore()
+   part(3,bright,cached)
    if(flare)glint(-2,-3.4,3.7)
  }
  function shell(e,t,hit){
@@ -268,89 +311,57 @@ module.exports=function deepArt(c){
    curve(-5,-9,0,-9.2,4,-4.5,ink,1.8)
    curve(-1,5,2,6.5,4,4.1,ink,1.35)
  }
- // 听音站一号分机。缩起小脚听音，鼓腮时广播喇叭张开，耳机提示灯转为暖色。
+ // 三支海绵管和朝前的喇叭口共用同一个局部坐标系。加载期间和图鉴剪影用同轮廓的简画。
+ let spongeArt
+ function spongeBody(){
+   if(spongeArt===undefined&&image&&c.drawImage){
+     spongeArt=null
+     image(spongeFile,img=>{if(img?.width&&img.height)spongeArt=img})
+   }
+   if(spongeArt){
+     c.drawImage(spongeArt,-20,-20,40,40)
+     return
+   }
+   for(const d of sides)oval(d*5,15,3.1,2.8,'#9451de',ink)
+   oval(-1,3,13.2,12.8,shade(-8,24,'#ffb7ff','#c372ec','#6e43c9'),ink)
+   for(const [x,y,w] of [[-10,-9,4],[7,-11,3.4],[-2,-15,6]]){
+     shape(x-w,y,[[x-w+1,y+2,x-2,-6,x-2,-4],[x+2,-5],[x+2,-8,x+w,y+2,x+w,y]],'#af63e9',ink,1.2)
+     oval(x,y,w,2.65,'#481776','#65ffed',1.6)
+   }
+   for(const d of sides){
+     oval(2+d*4,1-d,2.8,3.5,ink)
+     dot(3+d*4,-d,.95,white)
+     dot(-9,5+d*2,1.1,'#7538ad')
+   }
+   oval(11.7,4,3,4.3,'#521875','#6effdf',1.8)
+ }
  function sponge(e,t,hit){
-   const loud=e.state==='echo', q=loud?clamp(1-e.wait/.85):0
-   const p=Math.sin(t*5+(e.id||0)), beat=Math.sin(t*17+(e.id||0))
-   const cyan=loud?'#ffba3c':'#26e7de', sky=loud?'#ffef97':'#81fffb', low=loud?'#f56b27':'#04a7c3'
-   const cloud=hit?white:'#df91f7',sh=hit?'#ffe3f9':'#9850cf'
+   const loud=e.state==='echo',q=loud?clamp(1-e.wait/.85):0
+   const pulse=Math.sin(t*4+(e.id||0)),swell=q*q
    c.save()
-   c.translate(0,-1.5); c.scale(.375,.375)
-   // 短鳍分开摆动
-   for(const i of [-1,1]){
-     c.save(); c.translate(-4+i*14,33+i*1.8); c.rotate(.52+i*p*.18-.4*q)
-     shape(-7,-6,[[-10,3,-8,14,-2,14],[6,15,10,4,6,-6]],sh,ink,3.5)
-     shape(-4,-5,[[-6,4,-4,10,0,10],[5,8,6,2,4,-5]],cloud)
-     c.restore()
-   }
-   oval(25,-21,10,14,low,ink,3.6)
-   oval(26,-24,8,9,cyan)
-   // 松软的海绵，外轮廓留三瓣
-   c.save();c.scale(1+q*.057,1+.016*p+q*.04)
-   const blob=()=>shape(-37,-13,[[-41,-23,-34,-28,-28,-27],[-17,-45,12,-46,20,-31],[29,-28,32,-22,31,-13],[38,-7,38,2,34,7],[35,23,22,34,9,36],[-1,40,-11,38,-17,33],[-34,37,-44,22,-39,11],[-45,4,-44,-6,-37,-13]],sh,ink,3.9)
-   blob();c.save();c.clip()
-   shape(-48,-50,[[45,-50],[45,5],[28,17,9,32,-13,27],[-25,33,-38,22,-47,9]],hit?white:shade(-35,64,'#e0a5ff','#d780ee','#bd68e4'))
-   if(!hit){
-     curve(-16,-27,-11,-33,-3,-33,'#ffdafb',5.1)
-     dot(-22.6,19.4,2.15,'#7a429d');dot(-27,23.2,1.4,'#7a429d')
-   }
-   c.restore()
-   c.restore()
-   // 佩戴星星耳机
-   const band=[[-31,-47,8,-61,24,-32]]
-   shape(-33,-10,band,null,ink,11);shape(-33,-10,band,null,cyan,4.4)
-   curve(-28,-28,-24,-36,-15,-40,sky,1.6)
-   c.save();c.translate(-34,1+p);c.rotate(-.13)
-   oval(2,0,15.5,18.2,ink)
-   oval(0,0,13.4,15.1,cyan)
-   oval(-2,1,11.5,13.9,low)
-   arc(-.7,-.8,9.9,3.72,4.55,sky,3)
-   const star=[]
-   for(let i=0;i<10;i++){
-     const a=i*Math.PI/5,r=i%2?3.7:7.1
-     star.push(-2+r*Math.sin(a),1-r*Math.cos(a))
-   }
-   path(star,loud?white:'#ffdd54',null)
-   c.restore()
-   for(const i of [-1,1]){
-     c.save()
-     c.translate(i<0?-4:17.4,i<0?-5:-9.5);c.rotate(-.14)
-     const s=i===1?.87:1;c.scale(s,s)
-     if(loud){
-       curve(-5.6,-12.7+2.5*i,0,-12,5.6,-12.7-2.5*i,ink,3.3)
-       curve(-6,1,0,-5.8,6,1,ink,4.2)
-       curve(-5,5,-1,7.8,4,5,ink,1.8)
-     }else{
-       curve(-6,-15,0,-20.5,6,-17.4,ink,3.6)
-       oval(0,0,10.3,12,ink)
-       oval(-.35,.4,7.45,9.6,'#77fdf2')
-       oval(2.1,-2.5,7.9,9.8,ink)
-       oval(5,-5,2.65,3.1,white);dot(5.8,.6,1.25,white)
-     }
-     c.restore()
-   }
-   for(const i of [-1,1]){
-     c.save();c.translate(i<0?-11:25,i<0?5.6:0);c.rotate(-.18)
-     oval(0,0,5.6+q*1.5,3.3+q,hit?white:loud?'#ff7b6f':'#ffae85')
-     c.restore()
-   }
-   // 喇叭口沿着发声方向张开
-   c.save();c.translate(10,12.7);c.rotate(-.16)
-   c.scale(1+q*.06,.93+q*.32+.025*(loud?beat:p))
-   if(loud)glow(29,0,26,'#ffc041')
-   shape(2,-6,[[13,-4,17,-8,26,-15],[27,15],[17,8,13,7,2,6],[-3,5,-3,-4,2,-6]],low,ink,3.8)
-   shape(1,-4,[[10,-3,19,-6,25,-11],[24,5],[16,1,4,4,0,1]],cyan)
-   curve(4,-1.7,7,-1,10,-1.5,white,2.15)
-   oval(27,0,10.2,17.7,ink)
-   oval(27,0,7,13.8,loud?'#fff089':'#a0ffea')
-   oval(27,0,4.65,10.9,loud?'#f46b32':'#552780')
-   oval(25.8,0,3.4,9.2,loud?'#ffb52c':'#2b1952')
+   // 原画管口在中心右下约 18 度。校正后受击、左右翻面及鼓胀时都对准真实反射弹道。
+   c.rotate(-.31)
+   c.scale(1+.085*q-.018*pulse,1+.025*pulse+.095*swell)
+   spongeBody()
+   if(hit&&spongeArt){
+     c.save();c.globalCompositeOperation='lighter';c.globalAlpha*=.68
+     spongeBody();c.restore()
+   }else if(hit)glow(0,1,17,'#ffffffef')
    if(loud){
-     oval(26,0,1.9,6.6,white)
-     for(const d of [-1,1])line(40,7*d,43,10*d,'#fff098',2.7)
-     line(41,0,46,0,white,3)
+     c.save();c.translate(11.8,3.8);c.rotate(-.24)
+     const w=2.45+q,h=4.6+q*1.2
+     glow(0,0,8+swell*7,'#ff8829')
+     oval(0,0,w,h,'#b53735','#ffdb6d',1.4)
+     oval(-.3,0,w*.73,h*.78,q>.8?white:'#ff9d35')
+     c.restore()
    }
-   c.restore();c.restore()
+   c.restore()
+   if(loud){
+     for(let j=0;j<2;j++){
+       const a=(q*2+j*.5)%1
+       arc(12,0,5+a*7,-.76,.76,'rgba(255,218,119,'+(1-a)+')',1.7-a)
+     }
+   }
  }
  function enemy(e,t){
    c.save();c.lineJoin=c.lineCap='round';warning(e)
@@ -370,3 +381,4 @@ module.exports=function deepArt(c){
  const {boss,floor}=createTrenchFX(c,rocks)
  return {enemy,boss,floor}
 }
+module.exports.spongeFile=spongeFile

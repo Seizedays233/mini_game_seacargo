@@ -77,7 +77,7 @@ function profile(env){
  const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|enemyUnlockedAt|relicUnlockedAt|best(B|Boss)?[0-9]+|album[0-9]+|stamps[0-9]+|bossLog[0-9]+|survey[0-9]+|featureBits|intros|layout|layoutAt|workshop|pluginBits|arsenalBits|started)$/.test(k)
  // 存储空间紧张时先保留本次运行的最新值，上传不能从旧缓存读回过期成绩。
  const deferred=new Map()
- const slot=k=>session&&(scoped(k)||tutorialKeys.includes(k))?session+'-'+k:''
+ const slot=k=>session&&(scoped(k)||tutorialKeys.includes(k)||/^waterView[0-9]+$/.test(k))?session+'-'+k:''
  // 装备和图鉴每帧都要判断锁定状态，避免反复同步读取微信存储。
  let arsenalOwner,arsenalBits
  function local(k){

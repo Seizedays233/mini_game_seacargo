@@ -296,10 +296,75 @@ module.exports=function arenaArt(c,{line,box,ring,gradient}){
    }
  }
  const scenes={2:checkpoint,4:lighthouse,7:shaft,9:abyss,13:claim,17:salon}
+ // 弧形石基藏在门柱之下。保留两端 208 宽的通道，开门时能直接看见外侧水巷。
+ function kilnRoom(id,sheet){
+   c.save()
+   shape([[-193,-178],[-193,-210,-160,-210],[-110,-210],[-104,-200],[104,-200],[110,-210],
+     [160,-210],[193,-210,193,-178],[193,178],[193,210,160,210],[110,210],[104,200],
+     [-104,200],[-110,210],[-160,210],[-193,210,-193,178],[-193,-178]],null,'#071b36',5)
+   c.clip()
+   const salon=id===17
+   require('./kiln-scene').arena(c,sheet,salon?1:0,-193,-210,386,420)
+   // 轨道两端压进岩壁，茶楼则以红木穿枋接住屏风，两道门均与侧墙连成整体。
+   for(const d of sides)for(const v of sides){
+     c.save();c.scale(d,v);c.translate(126,197)
+     if(salon){
+       const wood='#38162b'
+       box(0,-7,42,14,3,gradient(-7,14,'#d8723a','#702135'),wood,2)
+       line(2,-4,37,-4,'#ffca6d',1.2)
+       for(let i=0;i<4;i++){
+         const x=7+i*8
+         shape([[x-3,0],[x,-3],[x+3,0],[x,3]],'#412037','#ee9b40',1)
+       }
+       box(35,-10,10,20,3,'#b14430',wood,2)
+       ring(40,0,3.2,'#eba541',wood,1.3)
+     }else{
+       box(-2,-9,41,18,5,'#754536',ink,2)
+       box(1,-6,38,12,3,'#122741','#e0a958',1.5)
+       for(let i=0;i<4;i++)line(7+i*7,-3,7+i*7,3,'#435778',4)
+       ring(36,0,10,'#392032',ink,2)
+       ring(36,0,7,'#915238','#edbc5d',2)
+       line(34,2,38,-2,'#faec96',2)
+     }
+     c.restore()
+   }
+   c.restore()
+ }
+ const lights={
+   13:[[-152,-133],[-158,-6],[-151,121],[153,-133],[157,-13],[154,121]],
+   17:[[-162,-134],[-163,0],[-162,133],[162,-134],[163,0],[162,133]]
+ }
+ function tide(id,t){
+   // 水泡只在两边上浮，中心保留给首领的攻击和预警。
+   for(const [x,y] of lights[id]){
+     const f=.22+.085*sin(t*2.6+x+y)
+     glow(x,y,id===13?22:27,'rgba(255,168,55,'+f+')')
+   }
+   for(const d of sides){
+     for(let j=0;j<5;j++){
+       const a=(t*.1+j*.61+d*.17+1)%1
+       const x=d*(139+4*sin(j*2+t*1.4)),y=165-a*330
+       ring(x,y,1.1+j*.32,null,'rgba(172,245,255,'+(.48*sin(PI*a))+')',.8)
+     }
+     if(id===17){
+       // 梅瓶的落瓣顺水打旋，离开檐下便隐去。
+       for(let j=0;j<3;j++){
+         const q=(1+t*.19+d*.3+j*.37)%1
+         c.save()
+         c.translate(d*(157-34*q+5*sin(q*tau)),j*132-100+44*q)
+         c.rotate(d*q*8)
+         c.globalAlpha*=.6*sin(q*PI)
+         shape([[-3,0],[1,-4,3,0],[0,3,-3,0]],'#f492c2')
+         c.restore()
+       }
+     }
+   }
+ }
  // 动态部分仍逐帧叠加，静态底图可在两扇门锁定后复用。
- function animate(b,t){
+ function animate(b,t,sheet){
    c.save();c.lineCap=c.lineJoin='round'
-   if(b.tea===13){
+   if(sheet)tide(b.tea,t)
+   else if(b.tea===13){
      for(let i=0;i<6;i++){
        const y=-164+i*60,col=(i+Math.floor(t*3))%6?'#685766':'#d1af70'
        for(const d of sides)line(143*d,y*d,143*d,(y+12)*d,col,3)
@@ -315,12 +380,13 @@ module.exports=function arenaArt(c,{line,box,ring,gradient}){
    }
    c.restore()
  }
- function floor(b,t=0,still=false){
+ function floor(b,t=0,still=false,sheet){
    c.save();c.lineCap=c.lineJoin='round'
    const scene=scenes[b.tea||b.deep||(b.big?4:2)]||checkpoint
-   scene(t)
+   if(sheet&&b.tea)kilnRoom(b.tea,sheet)
+   else scene(t)
    c.restore()
-   if(!still&&b.tea)animate(b,t)
+   if(!still&&b.tea)animate(b,t,sheet)
  }
  floor.animate=animate
  return floor

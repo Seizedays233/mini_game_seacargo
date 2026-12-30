@@ -6,7 +6,7 @@ const createSeascape=require('./seascape')
 const createCabin=require('./cabin')
 const createSubmarine=require('./submarine')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
- const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c,makeCanvas),submarine=createSubmarine(c)
+ const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas,ui.coast),cabin=createCabin(c,makeCanvas,ui.coast),submarine=createSubmarine(c)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
  // 单关试玩和训练都不覆写补给站。船舱与离港过场必须指向同一状态。
  function stationStatus(){
@@ -53,6 +53,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    const a=s.sea
    const show=(x,y)=>x>left-162&&x<left+width+162&&y>top-160&&y<top+H+162
    if(a)field(s,left,top,width,H,t)
+   else if(s.level===0&&ui.coast?.ready(0))ui.coast.pier(left,top,width,H,t)
    else map.floor(top,H,t,Math.min(2,Math.floor(3*Math.max(0,s.startY-s.p.y)/s.route.length)))
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
@@ -71,7 +72,8 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      }
      const out=start?room.angle:room.angle+Math.PI
      if(open>.98&&!(inRoom&&!start))arrows(x+room.ux*102,y+room.uy*102,out,mint,1.14)
-     const fy=y+(room.uy===1?-54:room.uy===-1?54:room.ux>0?-61:61)
+     const sideOffset=id>=12&&ui.coast?.kilnStations?47:61
+     const fy=y+(room.uy===1?-54:room.uy===-1?54:room.ux>0?-sideOffset:sideOffset)
      if(fy-top<row-17&&x>left+75&&x<left+315){
        sign(x,fy,room.name||'安全屋',id,start||inRoom?stationStatus():'游入')
      }

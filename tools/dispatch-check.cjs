@@ -14,10 +14,22 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    p.on('pageerror',err=>errors.push(err.message))
    // 拦截本地测试网址，保留成品的审关参数解析和隔离存档逻辑。
    await p.route('http://review.test/**',r=>r.fulfill({contentType:'text/html; charset=utf-8',body:html}))
-   await p.goto('http://review.test/?preview=1'+(desktop?'&desktop=1':''))
+   await p.goto('http://review.test/?preview=1&seed=123451'+(desktop?'&desktop=1':''))
    await p.evaluate(name=>{
      const s=window.dive,ctx=document.querySelector('main canvas').getContext('2d'),raw=ctx.fillText
      s.unlocked=s.routes.length-1;s.chosen=true;s.guide=false
+     // 走真实的补选和重试流程，让每次电台演练都从已整备的舱内出发，移动时不被抽卡打断。
+     const notices=requireLocal('./feature-notices')
+     window.rehearse=i=>{
+       s.reset(i);s.cinema.stop()
+       if(s.rogue.free){
+         s.begin();s.tick(0)
+         if(!s.rogueInput(-2)||s.rogue.free)throw Error('自动分配失败 '+i)
+         s.reset(i,false,false,'ready','retry');s.cinema.stop()
+         if(s.rogue.free)throw Error('重试未保留出发配装 '+i)
+       }
+       for(let item=notices.pending(s);item;item=notices.pending(s))notices.acknowledge(s,item)
+     }
      let words=[]
      ctx.fillText=function(str,x,y,...args){
        if(str===name||str==='邮局调度员 · 阿波'||[...s.route.call,...s.route.reply].some(v=>v.startsWith(str))){
@@ -52,7 +64,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      }else assert.deepEqual(text,rows)
    }
    for(let i=0;i<routes.length;i++){
-     const [call,reply]=await p.evaluate(i=>{dive.reset(i);dive.cinema.stop();step();return [dive.route.call,dive.route.reply]},i)
+     const [call,reply]=await p.evaluate(i=>{rehearse(i);step();return [dive.route.call,dive.route.reply]},i)
      assert.deepEqual([call,reply],[routes[i].call,routes[i].reply])
      if(i===5||i===10){
        const n=require(i===5?'../minigame/photo-story':'../minigame/tea-story').intro.length
@@ -102,7 +114,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      assert(after.time>0&&after.air===100&&after.fired===0&&after.dash===0&&!after.words.length,JSON.stringify(after))
      // 各关均从第一句中途出发，自动电台须保持相同坐标和字号。
      await p.evaluate(i=>{
-       dive.reset(i);dive.cinema.stop()
+       rehearse(i)
        if(i===5||i===10)dive.advanceRadio(true)
        if(i===3)step(95)
        step(5);dive.move(dive.home.ux,dive.home.uy);dive.move(0,0)
@@ -116,7 +128,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      assert.deepEqual(answerAuto.words.slice(1).map(t=>t.str),reply)
      assert.deepEqual((await step(240)).words,[])
    }
-   await p.evaluate(()=>{dive.reset(1);step()})
+   await p.evaluate(()=>{rehearse(1);step()})
    if(desktop)await p.keyboard.press('Space');else await tap()
    check(await step(),courier.name,routes[1].reply,true)
    if(desktop)await p.keyboard.press('Enter');else await tap()
@@ -131,7 +143,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
      },[x,y,on])
    }
    const sender='邮局调度员 · 阿波'
-   const before=await p.evaluate(()=>{dive.reset(1);step(200);return dive.p.y})
+   const before=await p.evaluate(()=>{rehearse(1);step(200);return dive.p.y})
    await steer(true)
    const walking=await step(18)
    assert.equal(walking.mode,'play');assert(walking.time>0)
@@ -153,7 +165,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    assert.equal((await step(119)).words[0]?.str,courier.name)
    assert.deepEqual((await step(1)).words,[])
    // 第二段出字期间直接走，不回到第一段，右摇杆/鼠标照常开火。
-   await p.evaluate(()=>{dive.reset(1);step()})
+   await p.evaluate(()=>{rehearse(1);step()})
    await tap()
    const partial=await step(5)
    await steer(true)

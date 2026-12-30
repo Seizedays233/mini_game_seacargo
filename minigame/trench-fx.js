@@ -463,7 +463,7 @@ module.exports=function trenchFX(c,rocks){
  }
 
  // 两根岩柱的水流阴影从当前口部向外发散，判定层以岩心距射线 30 为遮挡宽度。
- function floor(b){
+ function floor(b,drawReef){
    t=b.clock||0
    c.save();c.lineCap=c.lineJoin='round'
    if(!b.big){
@@ -487,7 +487,7 @@ module.exports=function trenchFX(c,rocks){
          }))
        }
        const hush=a?.move==='hush'?env(a.age,0,.27,a.hit,a.hit+.43):0
-       fade(1-.82*hush,()=>reef(x,y,1))
+       fade(1-.82*hush,()=>drawReef?drawReef(x,y):reef(x,y,1))
      }
    }
    c.restore()

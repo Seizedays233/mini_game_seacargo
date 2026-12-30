@@ -181,7 +181,7 @@ function vent(c,r,phase){
  const burst=phase-3,steam=Math.max(0,1-phase/1.02)
  const heat=live?1:pre?.22+.78*charge:.22*steam
  const t=phase*turn/3.85,h=1.4*r-15
- const ink='#170f23',amber='#ffae3d',cream='#fff5b2'
+ const ink='#0a112e',amber='#ffae3d',cream='#fff5b2'
  const glow=(x,y,w,amount)=>{
    const g=c.createRadialGradient(x,y,0,x,y,w)
    g.addColorStop(0,'rgba(255,129,28,'+amount+')');g.addColorStop(1,'rgba(255,58,0,0)')
@@ -195,19 +195,33 @@ function vent(c,r,phase){
  }
  c.save();c.translate(0,r-15);c.lineCap='round';c.lineJoin='round'
  // 玄武岩碎台和背光。裂隙外层暗红，靠近爆发时从根部逐次烧亮。
- oval(2,26,69,21,'rgba(13,6,23,.57)')
+ oval(2,26,69,21,'rgba(1,7,31,.46)')
  glow(0,-3,66+22*heat,.24+.54*heat)
  const rock=(x,y,w,a)=>{
    c.save();c.translate(x,y);c.rotate(a);c.scale(w,w)
    shape(c,ink,-23,26,-17,12,-16,1,-8,-6,8,-5,16,3,19,15,25,26,5,31,-12,29)
-   shape(c,'#453141',-19,24,-14,12,-13,2,-5,-3,6,-2,14,4,15,14,20,24,4,28)
-   shape(c,'#72505a',-13,2,-5,-3,6,-2,14,4,4,9,-9,8)
-   shape(c,'#302435',3,10,14,5,14,15,20,24,1,27,-5,19)
-   shape(c,'#9c5a52',-13,3,-9,8,-13,20,-17,23)
-   shape(c,heat>.62?amber:'#d96745',-11,2,-4,-2,7,-1,0,1,-4,4)
+   shape(c,'#2e3d70',-19,24,-14,12,-13,2,-5,-3,6,-2,14,4,15,14,20,24,4,28)
+   shape(c,'#496bad',-13,2,-5,-3,6,-2,14,4,4,9,-9,8)
+   shape(c,'#142553',3,10,14,5,14,15,20,24,1,27,-5,19)
+   shape(c,'#8db3e9',-13,3,-9,8,-13,20,-17,23)
+   shape(c,'#253669',-8,9,-3,13,3,10,-4,23,-14,27)
+   shape(c,'#6683ca',-12,6,-5,7,-1,4,10,0,4,5,-5,9)
+   shape(c,heat>.62?amber:'#ff7550',-11,2,-4,-2,7,-1,0,1,-4,4)
    c.restore()
  }
  rock(-38,13,.81,-.37);rock(40,10,.77,.5);rock(-20,7,1.02,-.2)
+ // 银白管虫附在玄武岩暗面，亮红鳃冠与黑烟花园的深蓝矿壁形成对比。
+ for(const d of [-1,1]){
+   c.save();c.translate(d*47,20);c.scale(d,1)
+   for(let j=0;j<4;j++){
+     const x=5*j-5,y=-3-14*random(j+14*d)
+     c.beginPath();c.moveTo(x-6,5);c.quadraticCurveTo(x-1,0,x,y)
+     c.lineWidth=6;c.strokeStyle=ink;c.stroke();c.lineWidth=3.5;c.strokeStyle='#bfcbfa';c.stroke()
+     disk(c,x,y,3.4,'#fa5455',ink,1.1)
+     disk(c,x-1,y-1.2,1.6,'#ffdb95')
+   }
+   c.restore()
+ }
  // 像藏品《烟花开了》里的热泉花，受热合拢，水冷后从两边先后打开。
  for(let j=0;j<3;j++){
    const side=j===1?1:-1,open=live?0:pre?1-charge:Math.min(1,Math.max(0,(phase-.1*j)*1.6))
@@ -226,11 +240,13 @@ function vent(c,r,phase){
    const g=c.createLinearGradient(0,0,0,-h)
    g.addColorStop(0,'rgba(255,122,34,.32)')
    g.addColorStop(1,'rgba(255,159,35,.10)')
-   rect(c,-33,-h,66,h,g)
+   rect(c,-33,-h,66,h+15,g)
    for(const d of [-1,1]){
-     line(c,33*d,-h+5,33*d,-5,'rgba(255,175,85,.57)',1.5)
+     line(c,33*d,-h+5,33*d,15,'rgba(255,175,85,.77)',1.5)
      line(c,d*33,-h+9,d*33,-h,amber,2.6);line(c,d*33,-h,d*24,-h,amber,2.6)
    }
+   // 横向波峰标出水压能到达的最远位置。
+   line(c,-24,-h,24,-h,'rgba(255,221,109,.69)',1.4)
    const k=charge*(2+charge)
    for(let i=0;i<3;i++){
      const p=mod((k+i)/3,1),y=-p*h,w=11+p*15
@@ -250,10 +266,10 @@ function vent(c,r,phase){
      const w=(8+15*Math.sin(u*2.8))*(.86+.29*f)
      c.save();c.translate(x,y);c.rotate(d*u*1.8);c.scale(w,w)
      c.globalAlpha*=Math.min(1,u*8)*(1-u*u)*(live?1:steam)
-     disk(c,0,0,1,'#282036',ink,.11)
-     disk(c,d*.53,-.18,.59,'#3f3048')
-     disk(c,-d*.2,-.62,.58,'#514059')
-     disk(c,-d*.18,-.32,.63,'#3b2b43')
+     disk(c,0,0,1,'#101a40',ink,.11)
+     disk(c,d*.53,-.18,.59,'#1f295a')
+     disk(c,-d*.2,-.62,.58,'#41518f')
+     disk(c,-d*.18,-.32,.63,'#222f64')
      c.beginPath();c.arc(0,0,.93,.16,2.98)
      c.lineWidth=.14;c.strokeStyle=live?'#d55733':'#775366';c.stroke()
      c.restore()
@@ -282,9 +298,9 @@ function vent(c,r,phase){
      edge.addColorStop(u,'rgba(255,158,54,.52)')
      edge.addColorStop(.13+.74*u,'rgba(244,69,19,.64)')
    }
-   rect(c,-33,-h,66,h+11,edge)
+   rect(c,-33,-h,66,h+15,edge)
    for(const d of [-1,1]){
-     line(c,d*32,-h+2,d*32,4,'#ff924c',1.65)
+     line(c,d*32,-h+2,d*32,15,'#ff924c',1.65)
      for(let i=0;i<3;i++){
        const u=mod(i/3+burst*(d>0?1.14:1.26),1)
        line(c,d*32,-u*h,d*32,Math.max(-h,-u*h-13),cream,1.6)
@@ -362,10 +378,15 @@ function vent(c,r,phase){
  }
  // 火口压住热流的根部，前唇和裂隙随水压一起亮起。
  shape(c,ink,-36,29,-23,8,-21,-2,-12,-7,11,-8,21,-3,24,11,34,25,21,34,-8,36)
- shape(c,'#66404a',-31,27,-21,9,-19,-1,17,-3,22,11,30,24,17,31,-9,32)
- shape(c,'#3a293b',-19,14,-10,8,6,7,3,16,10,28,-6,32,-20,29)
- shape(c,'#241f30',10,5,18,0,22,15,29,24,17,31,5,30,11,18)
- shape(c,'#9a5350',-30,26,-20,6,-15,8,-19,18)
+ shape(c,'#314176',-31,27,-21,9,-19,-1,17,-3,22,11,30,24,17,31,-9,32)
+ shape(c,'#15234c',-19,14,-10,8,6,7,3,16,10,28,-6,32,-20,29)
+ shape(c,'#101b43',10,5,18,0,22,15,29,24,17,31,5,30,11,18)
+ shape(c,'#607dd5',-30,26,-20,6,-15,8,-19,18)
+ shape(c,'#577cc7',-13,7,2,8,-3,12,-8,20,-7,13)
+ shape(c,'#607ecc',14,3,20,6,27,21,18,12)
+ shape(c,'#384f91',-20,27,-9,22,-11,30,-28,29)
+ shape(c,'#759bf6',-24,23,-17,17,-21,25,-29,27)
+ shape(c,'#23295b',-4,31,4,19,8,28,17,26,15,29)
  const lava=live?cream:pre?amber:'#fa5b32'
  for(const d of [-1,1]){
    c.save();c.scale(d,1);c.translate(d>0?1:-2,d>0?0:3)
@@ -386,31 +407,128 @@ function vent(c,r,phase){
  }
  c.restore()
 }
+// 岩壁铜绞盘和三盏引路灯。灯随索弧运动，亮起时指示即将拉直的位置。
+function pulley(c,spin,lamp){
+ const ink='#090e2a'
+ shape(c,ink,-27,8,-20,-5,-11,-7,-5,-14,11,-11,23,-4,29,10,21,17,-17,18)
+ shape(c,'#27376b',-24,8,-19,-3,-10,-5,18,-3,26,10,15,16,-16,15)
+ shape(c,'#5274b3',-24,8,-19,-3,-11,-4,-18,2)
+ shape(c,'#425e9b',15,-3,22,-2,26,10,20,5)
+ shape(c,'#101d43',-22,10,-10,2,11,-3,17,3,24,11,15,16,-11,15)
+ for(const side of [-1,1]){
+   const x=side*16
+   disk(c,x,4,4.1,'#8c4e22',ink,1.6)
+   disk(c,x-.3,3.2,2.3,'#ffce68');disk(c,x-1,2.7,1,'#fffeda')
+ }
+ disk(c,0,0,14.5,'#794121',ink,2)
+ disk(c,0,-1,13,'#ffcb59')
+ disk(c,0,0,10,'#132143',ink,1.6)
+ c.save();c.rotate(spin)
+ for(let k=0;k<6;k++){
+   c.rotate(turn/6)
+   line(c,0,4,0,10,'#bd7429',3.6);line(c,1,4,1,8.5,'#ffe48a',1.2)
+ }
+ c.restore()
+ disk(c,0,0,5.1,lamp,ink,1.8);disk(c,-1.5,-1.6,1.8,'#fff9d9')
+ c.beginPath();c.arc(0,0,12,3.47,4.78);c.strokeStyle='#ffffcb';c.lineWidth=1.8;c.stroke()
+}
 function cable(c,r,phase,released){
  const live=phase>=3&&!released,warning=phase>=2&&!live&&!released
- const k=live?'#ff5448':warning?'#ffe071':'#8da9b6'
- const sag=(released?1:Math.max(0,Math.min(1,3-phase)))*50
- const end=released?r-26:0
- for(const col of ['#091423',k]){
-   c.beginPath();c.moveTo(0,r);c.quadraticCurveTo(sag,0,end,-r)
-   c.strokeStyle=col;c.lineWidth=col===k?(live?5:2):8;c.stroke()
+ const charge=warning?phase-2:live?1:0,sag=50*(1-charge)
+ const ink='#080e26',lamp=live?'#ff4d2b':warning?'#ffbd29':released?'#466180':'#66ebff'
+ const pulse=.5+.5*Math.cos(phase*23)
+ if(warning||live){
+   // 缆绳绷直前投出两条边线，正好对应中心线两边各 18 的危险宽度。
+   const band=c.createLinearGradient(-18,0,18,0)
+   const col=live?'255,62,30':'255,174,19'
+   const alpha=live?.38+.12*pulse:.13+.18*charge
+   band.addColorStop(0,'rgba('+col+','+alpha+')')
+   band.addColorStop(.5,'rgba('+col+',.045)')
+   band.addColorStop(1,'rgba('+col+','+alpha+')')
+   rect(c,-18,-r,36,2*r,band)
+   for(const d of [-1,1]){
+     line(c,18*d,-r,18*d,r,live?'#ff774e':'rgba(255,200,51,.72)',1.4)
+     const u=mod(phase*2.7,1)
+     for(const a of [-1,1])line(c,18*d,a*u*r,18*d,a*Math.min(r,u*r+15),'#fff2bb',2)
+   }
  }
- for(let j=1;j<4;j++){
-   const u=j*.25,x=2*sag*u*(1-u)+u*u*end,y=r*(1-2*u)
-   if(warning||live)light(c,x,y,22,'rgba(255,190,75,.69)')
-   rect(c,x-5,y-4,10,8,warning||live?'#fffdda':'#4d6777')
+ if(released){
+   // 剪线蠕虫被击败后，两端缩回绞盘，松散线头留在岸边。
+   for(const d of [-1,1]){
+     c.save();c.translate(0,d*r);c.scale(d,d)
+     c.beginPath();c.moveTo(-2,-9);c.bezierCurveTo(-3,-27,14,-12,11,-28)
+     c.strokeStyle=ink;c.lineWidth=6;c.stroke();c.strokeStyle='#648aa7';c.lineWidth=3.4;c.stroke()
+     for(let i=-1;i<=1;i++)line(c,11,-27,11+i*4,-34+i*i*2,'#a4c2ca',1.3)
+     c.restore()
+   }
+ }else{
+   c.beginPath();c.moveTo(0,r);c.quadraticCurveTo(sag,0,0,-r)
+   c.strokeStyle=ink;c.lineWidth=8;c.stroke()
+   c.strokeStyle=live?'#ed3528':warning?'#b56627':'#385577';c.lineWidth=5;c.stroke()
+   c.beginPath()
+   const n=Math.floor(r/3.5)
+   for(let j=1;j<n;j++){
+     const u=j/n,x=2*sag*u*(1-u),y=r*(1-2*u)
+     c.moveTo(x-1.7,y+1.45);c.lineTo(x+1.7,y-1.45)
+   }
+   c.lineWidth=2;c.strokeStyle=live?'#ffb654':warning?'#ffe077':'#95c0db';c.stroke()
+   for(let j=1;j<4;j++){
+     const u=j*.25,x=2*sag*u*(1-u),y=r*(1-2*u)
+     c.save();c.translate(x,y);c.rotate(Math.atan(sag*(1-2*u)/r))
+     light(c,0,0,live?26:19,live?'rgba(255,64,24,.87)':warning?'rgba(255,180,28,.88)':'rgba(73,201,255,.46)')
+     disk(c,0,0,6.4,lamp,ink,1.7)
+     for(const d of [-1,1]){
+       line(c,-4.5,d*5,4.5,d*5,ink,4.5);line(c,-4.5,d*5,4.5,d*5,'#fbd375',1.9)
+     }
+     disk(c,-1,0,live||warning?2.8:2,'#ffffd2')
+     c.restore()
+   }
  }
- for(const y of [-r,r])spool(c,y<0?end:0,y,11,k)
+ for(const d of [-1,1]){
+   c.save();c.translate(0,d*r);c.scale(d,d)
+   pulley(c,charge*1.95,lamp);c.restore()
+ }
 }
+// 玻璃色的盐水沿局部 +Y 横过水道，波峰随真实流速起伏，外沿止于横流判定。
 function current(c,r,t){
+ const body=c.createLinearGradient(-118,0,118,0)
+ body.addColorStop(0,'rgba(136,253,255,.06)')
+ body.addColorStop(.08,'rgba(125,247,255,.25)')
+ body.addColorStop(.5,'rgba(28,203,236,.16)')
+ body.addColorStop(.92,'rgba(125,247,255,.25)')
+ body.addColorStop(1,'rgba(136,253,255,.06)')
+ rect(c,-118,-r,236,r*2,body)
+ for(const d of [-1,1]){
+   c.save();c.scale(d,1)
+   const bend=Math.sin(t*2+d)*3
+   c.beginPath();c.moveTo(118,-r)
+   c.bezierCurveTo(107,-r*.48,118,-r*.32,111+bend,0)
+   c.bezierCurveTo(105+bend,r*.3,118,r*.55,116,r)
+   c.lineWidth=1.8;c.strokeStyle='rgba(160,252,255,.83)';c.stroke()
+   c.lineTo(106,r);c.bezierCurveTo(112,r*.17,95,-r*.22,111,-r)
+   c.fillStyle='rgba(136,242,255,.22)';c.fill()
+   c.restore()
+ }
+ const flow=2*(42*t-7/3*Math.cos(3*t))
  for(let j=-3;j<=3;j++){
    const x=j*30
    for(let a=0;a<3;a++){
-     const y=mod(t*70+a*r*.62+j*17,1.86*r)-.93*r
-     line(c,x,y-14,x,y,'rgba(180,233,255,.42)',1.6)
+     const u=mod((flow+random(j+8)*r*1.4)/(r*2)+a/3,1),y=r*(2*u-1)
+     const drift=5*Math.sin(u*8+j*2+t*.66),size=Math.min(1,u*7,(1-u)*7)
+     if(size<.06)continue
+     c.save();c.translate(x+drift,y);c.scale(size,size)
+     // 亮部在下游，细长的盐粒拖迹与波峰一起指向水流去向。
+     c.beginPath();c.moveTo(-1,0);c.quadraticCurveTo(-3,-11,drift,-26)
+     c.quadraticCurveTo(1,-12,2,0);c.fillStyle='rgba(166,253,255,.44)';c.fill()
      if(a===1){
-       line(c,x-5,y-6,x,y,'#bde1ff',1.8);line(c,x+5,y-6,x,y,'#bde1ff',1.8)
+       c.beginPath();c.moveTo(-9,-10);c.quadraticCurveTo(-5,-1,0,1)
+       c.quadraticCurveTo(5,-1,9,-10);c.quadraticCurveTo(5,-6,0,-4)
+       c.quadraticCurveTo(-4,-6,-9,-10);c.fillStyle='#d5fffe';c.fill()
+       disk(c,-8,-16,1.1,'#c0f8ff')
+     }else{
+       disk(c,0,0,1.7,'#e6fffd');disk(c,5,-6,.95,'#b2feff')
      }
+     c.restore()
    }
  }
 }
@@ -436,15 +554,20 @@ function overlay(c,s,L,T,W,H,t){
    if(i===8)line(c,x,y,x+4+n*12,y,'rgba(215,232,255,.40)',1.3)
    if(i===9)disk(c,x,y,.5+n*1.25,'rgba(230,204,121,.42)')
  }
- for(const z of s.sea.zones){
+ c.restore()
+ hazards(c,s,L,T,W,H)
+}
+// 机关与静态岩岸分开。航行、暂停和救援都用同一份水道坐标与关卡时钟。
+function hazards(c,s,L,T,W,H){
+ for(const z of s.sea.zones||[]){
    if(z.x<L-190||z.x>L+W+190||z.y<T-190||z.y>T+H+190)continue
    c.save();c.translate(z.x,z.y);c.rotate(z.axis.angle);c.scale(1,z.side)
+   c.lineCap=c.lineJoin='round'
    if(z.kind==='vents')vent(c,z.axis.r,z.phase(s.elapsed))
    if(z.kind==='cables')cable(c,z.axis.r,z.phase(s.elapsed),!z.taut())
    if(z.kind==='currents')current(c,z.axis.r,s.elapsed)
    c.restore()
  }
- c.restore()
 }
 
-module.exports={palettes,rocks,floor,rail,overlay}
+module.exports={palettes,rocks,floor,rail,overlay,hazards}

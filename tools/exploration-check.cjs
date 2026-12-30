@@ -71,3 +71,55 @@ for(let level=1;level<charts.length;level++){
  assert(!hasGoal(choice))
  console.log('PASS survey',level+1,'main only',replay.exploration.percent()+'%','full',percent()+'%','writes',s.writes)
 }
+// 曾经只测整条走完。这里从捷径的两端分别进入，刚绕过第一个弯就折返。
+function checkRetreat(level,index,reverse){
+ const data={},s=survey(level,data),cut=s.sea.cuts[index]
+ const edge=reverse?cut.parts.at(-1):cut.parts[0]
+ const at=d=>cut.at(reverse?cut.len-d:d)
+ function move(p){
+   Object.assign(s.p,p)
+   s.clock+=1/30;s.exploration.visit()
+ }
+ function ranges(state){
+   return state.sea.cuts[index].parts.map(e=>visibleCut(state,e))
+ }
+ function retains(state,prior){
+   const now=ranges(state)
+   prior.forEach((spans,j)=>{
+     for(const [a,b] of spans)assert(now[j].some(([lo,hi])=>lo<=a+1e-5&&hi>=b-1e-5),
+       '折返后回雾 '+[level+1,index,reverse,j,a,b])
+   })
+ }
+ move(at(0))
+ const mouth=ranges(s)
+ move(s.sea.start);retains(s,mouth)
+ assert(!s.exploration.segments.some(v=>v.kind==='cut'),'看到岔口不算走进捷径')
+ for(const wall of s.walls)if(wall.axis.cut===cut)wall.gone=true
+ const peak=edge.len+53
+ for(let d=0;d<peak;d+=8)move(at(d))
+ move(at(peak))
+ const seen=ranges(s)
+ assert(seen[reverse?seen.length-2:1]?.length,'已看见拐角后方')
+ for(let d=peak-1;d>0;d-=8){move(at(d));retains(s,seen)}
+ move(s.sea.start);retains(s,seen)
+ s.exploration.flush()
+ const replay=survey(level,data)
+ retains(replay,seen)
+ assert.equal(replay.exploration.percent(),s.exploration.percent())
+}
+let tries=0
+for(let level=1;level<charts.length;level++){
+ for(let i=0;i<charts[level].cuts.length;i++){
+   for(const reverse of [false,true]){checkRetreat(level,i,reverse);tries++}
+ }
+}
+{
+ const s=survey(1),cut=s.sea.cuts[0]
+ for(const p of [cut.a,cut.b,s.sea.start]){
+   Object.assign(s.p,p);s.exploration.visit()
+ }
+ assert.equal(s.exploration.knownCut(cut).length,2,'入口和出口都看过，中间仍应保留未知段')
+ assert.equal(visibleCut(s,cut.parts[1]).length,0)
+ assert(!s.exploration.segments.some(e=>e.kind==='cut'))
+}
+console.log('PASS',tries,'次捷径双向折返、同图重载保留视野，已见岔口不增加探索率')

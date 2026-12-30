@@ -148,7 +148,8 @@ function createRogue(s,env,{sound,music,controlsOff}){
  }
  function snapshot(level){
    const r=s.rogue
-   return {v:1,level,seed:r.seed,...(!level&&r.trainingPath?{trainingPath:true}:{}),focus:r.focus,slots:s.guns.slice(),guns:copy(r.guns),owned:s.owned.slice(),xp:r.xp}
+   return {v:1,level,seed:r.seed,...(!level&&r.trainingPath?{trainingPath:true}:{}),
+      ...(level>0&&level<=2&&(r.trainingPath||r.fromTutorial)?{fromTutorial:true}:{}),focus:r.focus,slots:s.guns.slice(),guns:copy(r.guns),owned:s.owned.slice(),xp:r.xp}
  }
  // 在重置地图、清空武器和更换章节之前决定这一次的起点。
  function source(level,mode){
@@ -190,7 +191,8 @@ function createRogue(s,env,{sound,music,controlsOff}){
  function prepare(cp,mode,weaponLevels=[]){
    gateEntry=null;lastEntry=null
    // 登录、自动恢复账号会先构建一个占位关卡。只有玩家实际出发才能生成或写入航程。
-   if(s.challenge||s.replay||env.dockPreview||env.tutorial||
+   // 从普通审关的侧栏直达首领时，不在战斗前弹出整章补选。
+   if(s.challenge||s.replay||env.dockPreview||env.tutorial||(env.stagePreview&&env.bossPreview===s.level+1)||
      (main?(!canRun()||mode==='select'):!env.rogueStart)){
      s.rogue=null;return
    }
@@ -215,6 +217,8 @@ function createRogue(s,env,{sound,music,controlsOff}){
      focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
    // 教学坐标使用原有直道，跳过教学后新开的关卡走随机图；重试和续玩仍保留出发时的地形。
    r.trainingPath=!s.level&&(!!cp?.trainingPath||!!s.catchup)
+   // 教学首关是向上的直道，后两段复原中转站朝向时也需要这个信息。
+   r.fromTutorial=cp?.fromTutorial===true&&s.level>0&&s.level<=2
    // 旧补给站的 owned 只参与格式校验。续航沿用已配装的武器，不沿用旧拾取限制。
    if(cp)arsenal.assign(s,cp.slots.slice())
    stats()

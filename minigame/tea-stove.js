@@ -154,16 +154,48 @@ function create(c,pens){
    }catch(_){sheet=null;enabled=false;return false}
  }
  // 一块块木炭的切面从灰黑转为通红，炉眼烧白时才吐火。
- function coals(heat,seed){
+ function coals(heat,seed,ctx=c,pen=pens){
    const lit=heat>.63
-   oval(0,0,17,10,lit?'#ff652c':'#472436',ink,1.8)
+   pen.oval(0,0,17,10,lit?'#ff652c':'#472436',ink,1.8)
    for(let i=-1;i<=1;i++){
      const d=sin(seed+4*i)
-     c.save();c.translate(i*8,i?d:2);c.rotate(.37*d)
-     if(!stamp(heat>.8?6:lit?5:4))coal(pens,lit,heat)
-     c.restore()
+     ctx.save();ctx.translate(i*8,i?d:2);ctx.rotate(.37*d)
+     if(ctx!==c||!stamp(heat>.8?6:lit?5:4))coal(pen,lit,heat)
+     ctx.restore()
    }
-   if(heat>.33)oval(0,2,15,7,'rgba(255,77,22,'+(.58*heat)+')',null)
+   if(ctx===c||heat===1)ember(heat,pen)
+ }
+ function ember(heat,pen){
+   if(heat>.33)pen.oval(0,2,15,7,'rgba(255,77,22,'+(.58*heat)+')',null)
+ }
+ // 同一格的三块炭位置不变，预热、红炭、白炭和点燃各换一次底图。
+ // 所有格子共享一张 528 像素的画布。预热的炭光、火舌及警示边线仍逐帧绘制。
+ let stoves,brush,reuse=enabled
+ const stages=[0,0]
+ function prepareStoves(parity,u,on){
+   if(!reuse)return false
+   const key=on?4:u>.8?3:u>.63?2:1
+   if(stages[parity]===key)return true
+   try{
+     if(!stoves){
+       stoves=pens.layer(528,528)
+       if(!stoves||stoves===c.canvas||stoves===sheet)throw Error('需要独立画布')
+       if(stoves.width!==528)stoves.width=528
+       if(stoves.height!==528)stoves.height=528
+       brush=pens.makePen(stoves.getContext('2d'))
+     }
+     // 同一批炉子先合绘再取样，避免边读边改造成画布重复拷贝。
+     const a=stoves.getContext('2d')
+     a.lineCap=a.lineJoin='round'
+     for(let j=0;j<6;j++)for(let i=(parity+j)%2;i<6;i+=2){
+       a.setTransform(2,0,0,2,i*88+44,j*88+44);a.clearRect(-22,-22,44,44)
+       body(brush,on);a.translate(0,-6);a.scale(.81,.77)
+       coals(on?1:u,i*3.85+j*6.91,a,brush)
+       if(on)bars(brush,true)
+     }
+     stages[parity]=key
+     return true
+   }catch(_){reuse=false;stoves=brush=null;return false}
  }
  function flame(t,q,seed,size){
    const w=sin(19*t+seed),lean=cos(seed*3),s=sin(PI*q),h=sin(30*t+seed)
@@ -238,6 +270,21 @@ function create(c,pens){
    const {k:u,q,hot:on}=e
    c.save();c.translate(e.x,e.y);c.globalAlpha*=Math.min(1,u*9)
    c.fillStyle='#38c9bf22';c.fillRect(-180,-200,360,400)
+   const baked=q<1&&prepareStoves(e.parity,u,on)
+   if(q<1){
+     // 同色十八格共用一次描边，外沿始终对齐原判定格。
+     const side=6+22*u
+     c.fillStyle=on?'#f74f36a8':'#ef473f46';c.beginPath()
+     for(let j=0;j<6;j++)for(let i=(e.parity+j)%2;i<6;i+=2){
+       const x=(i-2.5)*column,y=(j-2.5)*row
+       c.fillRect(x-30,y-row*.5,column,row)
+       for(let dx=-1;dx<=1;dx+=2)for(let dy=-1;dy<=1;dy+=2){
+         c.moveTo(x+dx*(29-side),y+dy*32)
+         c.lineTo(x+dx*29,y+dy*32);c.lineTo(x+dx*29,y+dy*(29-side))
+       }
+     }
+     c.strokeStyle=on?cream:warning;c.lineWidth=1.9;c.stroke()
+   }
    for(let j=0;j<6;j++)for(let i=0;i<6;i++){
      const x=(i-2.5)*column,y=(j-2.5)*row,seed=i*3.85+j*6.91
      if((i+j)%2!==e.parity||q===1){
@@ -248,26 +295,18 @@ function create(c,pens){
        }
        continue
      }
-     c.save();c.translate(x,y)
-     c.fillStyle=on?'#f74f36a8':'#ef473f46'
-     c.fillRect(-30,-row*.5,column,row)
-     const w=on?cream:warning
      // 炉口错开一拍浮上来，火焰的实际起止仍同步。
-     const up=clamp(6*u-.94-.88*cos(seed)),side=6+22*u
-     for(const sign of [-1,1]){
-       c.save();c.scale(sign,sign)
-       path([[-29+side,-32],[-29,-32],[-29,-32+side+3]],null,w,1.9)
-       path([[29-side,-32],[29,-32],[29,-32+side+3]],null,w,1.9)
-       c.restore()
-     }
-     c.translate(0,3)
+     const up=clamp(6*u-.94-.88*cos(seed))
+     c.save();c.translate(x,y+3)
      oval(0,1,21,16,'#07192fc7','#942c32',1.5)
      if(up>0){
        c.scale(.68+.32*up,.3+.7*up)
-       if(!stamp(on?1:0))body(pens,on)
+       if(baked)c.drawImage(stoves,i*88,j*88,88,88,-22,-22,44,44)
+       else if(!stamp(on?1:0))body(pens,on)
        c.translate(0,-6);c.scale(.81,.77)
-       coals(on?1:u,seed)
-       if(!stamp(u>.72?3:2))bars(pens,u>.72)
+       if(!baked)coals(on?1:u,seed)
+       else if(!on)ember(u,pens)
+       if((!baked||!on)&&!stamp(u>.72?3:2))bars(pens,u>.72)
        if(on)flame(t,q,seed,.84+.12*sin(seed))
      }
      c.restore()

@@ -1,7 +1,7 @@
 'use strict'
 // 小怪重绘后运行 node tools/studio/render-enemies.cjs。创作台仅使用输出的透明 PNG。
 const fs=require('node:fs'),path=require('node:path')
-const {createCanvas}=require('@napi-rs/canvas')
+const {createCanvas,loadImage}=require('@napi-rs/canvas')
 const createSprites=require('../../minigame/sprites')
 const {units}=require('../../minigame/voyage')
 const teaArt=require('../../minigame/tea-art')
@@ -13,9 +13,9 @@ const poses=[
  {state:'burst',angle:Math.PI/2,rounds:5},
  ...Array(5),{angle:Math.PI/2},{angle:-.13}
 ]
-function render([name,hp,r],type,size=420,pose=poses[type],pad=size*24/420){
+function render([name,hp,r],type,size=420,pose=poses[type],pad=size*24/420,image){
  const model={x:0,y:0,type,hp,max:hp,r,angle:type<5?-Math.PI/2:-.19,...pose}
- return portrait(name,size,pad,4,c=>createSprites(c).enemy(model,.18))
+ return portrait(name,size,pad,4,c=>createSprites(c,null,undefined,undefined,image).enemy(model,.18))
 }
 function teaBoss(id,size=420){
  const model={tea:id,big:id===17,x:0,y:0,phase:1,progress:1,state:'fight'}
@@ -48,9 +48,12 @@ function portrait(name,size,pad,zoom,paint){
  return canvas.toBuffer('image/png')
 }
 module.exports={render,teaBoss}
-if(require.main===module){
- const images=units.map((unit,type)=>render(unit,type))
+async function main(){
+ const sponge=await loadImage(path.join(__dirname,'../../minigame/art/echo-sponge.png'))
+ const image=(file,done)=>done(file==='art/echo-sponge.png'?sponge:null)
+ const images=units.map((unit,type)=>render(unit,type,420,poses[type],24,image))
  images.forEach((png,i)=>fs.writeFileSync(path.join(__dirname,'art','enemy'+i+'.png'),png))
  for(const id of Object.keys(bosses))fs.writeFileSync(path.join(__dirname,'art','boss'+id+'.png'),teaBoss(+id))
  console.log('已生成 '+images.length+' 张敌人图及 '+Object.keys(bosses).length+' 张茶街首领图')
 }
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1})
