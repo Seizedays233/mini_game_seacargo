@@ -31,6 +31,7 @@ const {createFile,canRead}=require('./crab-file')
 const {createEnemyFile}=require('./enemy-file')
 const createCrabMail=require('./crab-mail')
 const createTransit=require('./transit')
+const {crossesSea}=require('./docking')
 const createGuide=require('./guidance')
 const createRogueView=require('./rogue-view')
 const createControls=require('./controls')
@@ -55,14 +56,15 @@ function createPort(canvas,env,session){
  const coast=require('./coast')(c,env.image,env.layer)
  if(!session)coast.ready(s.level)
  const boosts=require('./buff-view')(c,s,art,{box,line,ring,label})
- const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register,coast},env.layer)
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
  const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,layer:env.layer,shot5:cinema.shot5})
  const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient,layer:env.layer}),transit=createTransit(c)
  const teach=createGuide(c,{box,ring,line,label:playLabel,measure,art})
  const controls=createControls(c,s,art,{box,ring,line,label,gradient,clear})
- const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer,shot5:cinema.shot5}
- const {suspension,board,plateButton}=Object.assign(tools,harborUI(c,tools))
+ const atlas=require('./atlas').create(env.image)
+ const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer,shot5:cinema.shot5,atlas,sheet:session?.sheet||brand.sheet,pressed}
+ const {suspension,board,plateButton,skin}=Object.assign(tools,harborUI(c,tools))
+ const pilot=createPilot(c,s,art,map,{box,ring,label:playLabel,line,register,coast,skin},env.layer)
  const rogueView=createRogueView(c,s,art,tools)
  const equipment=tools.equipment=equipmentArt(c,art,tools)
  const share=createShare(c,s,tools,env)
@@ -104,8 +106,9 @@ function createPort(canvas,env,session){
    c.setTransform(ratio,0,0,ratio,margin,0);c.globalAlpha=1
    buttons=[]
    box(0,0,W,H,0,'rgba(0,12,30,.82)')
-   box(23,y,344,324,22,gradient(y,324,'#124259','#062238'),'#5c9eb3',1.6)
-   label('还有一趟航程没结束',195,y+34,21,white,true)
+   skin.frame(23,y,344,324,23)
+   skin.sprite(6,77,y+36,38)
+   label('还有一趟航程没结束',210,y+36,21,'#fff4ca',true)
    const code=prior.seed?'航线 #'+prior.seed:'经典航线'
    label(stage(prior.level)+'  '+s.routes[prior.level].name+'   ·   '+code,195,y+69,14,mint,true)
    const place=prior.live?'从暂停处继续':prior.pending?'继续出发前的强化':'从本关起点继续'
@@ -113,7 +116,7 @@ function createPort(canvas,env,session){
    label('重开会生成新航线'+(saved?'，替换 '+stage(saved.level)+' 的进度。':'，保留另一章的进度。'),195,y+123,13.5,gold)
    for(const [i,id,title] of [[0,'routeResume','继续航程  ·  '+stage(prior.level)],[1,'routeRestart','重新开局  ·  '+stage(level)],[2,'routeCancel','返回']]){
      const yy=y+147+55*i
-     if(i<2)box(47,yy,296,45,13,i?'#0e354c':mint,i?'#528aa0':null,1.2)
+     if(i<2)skin.key(47,yy,296,45,i?'blue':'gold')
      label(title,195,yy+22,i===2?14:16,i?i===1?white:pale:navy,true)
      register(id,47,yy,296,45)
    }
@@ -279,7 +282,7 @@ function createPort(canvas,env,session){
    if(!original)return
    const bank=presets.create(s,env)
    const room={
-     bank,original,readLayout:s.readLayout,phone,home:home&&!sample,
+     bank,original,readLayout:s.readLayout,phone,home:home&&!sample,sheet:brand.sheet,
      copyText:env.copyText,input:env.rangeInput,
      load(loadout,mode=0){
        child?.clear()
@@ -468,8 +471,16 @@ function createPort(canvas,env,session){
    if(id==='dash'){s.dash();return}
    if(id.startsWith('gun'))s.choose(+id[3])
  }
- function inside(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h}
- function register(id,x,y,w,h){buttons.push({id,x,y,w,h})}
+ function inside(b,x,y){return x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h&&(!b.hitTest||b.hitTest(x,y))}
+ function register(id,x,y,w,h,hitTest){buttons.push({id,x,y,w,h,hitTest})}
+ // 只匹配当前控件；拖动关卡列表、划出按键或取消时立即解除按下外观。
+ function pressed(cx,cy){
+   for(const id in pending){
+     const b=pending[id]
+     if(!b.outside&&!b.routeDrag?.moved&&Math.abs(b.x+b.w/2-cx)<4&&Math.abs(b.y+b.h/2-cy)<5)return true
+   }
+   return false
+ }
  function upgradeButton(x,y){
    if(range)return null
    if(!s.rogue||routeChoice||panel()||controls.active()||menu||book>=0||survey||s.rescue.phase)return
@@ -534,6 +545,7 @@ function createPort(canvas,env,session){
  function motion(id,X,Y){
    if(controls.active())return controls.motion(id,X/scale,Y/scale)
    const tap=pending[id]
+   if(tap?.w)tap.outside=!inside(tap,X/scale,Y/scale)
    if(tap?.routeDrag){
      const d=tap.routeDrag,y=Y/scale
      if(!d.moved&&Math.hypot(X/scale-d.x,y-d.y)<6)return
@@ -1068,40 +1080,38 @@ function createPort(canvas,env,session){
  }
  function fanLesson(y){
    const t=s.clock-s.fanFocus.start
-   box(27,y+24,336,358,26,'#082e44','#6599a8',1.5)
+   skin.frame(27,y+24,336,358,26)
    label('逆流风扇',195,y+63,24,white,true)
    c.save();c.translate(195,y+141);c.scale(1.37,1.37)
    pump({phase:t,rest:0},false);valveFocus(0,0,t);c.restore()
    label('射击风扇中央的橙色阀门',195,y+216,17,gold,true)
    label('风扇会停转 '+s.fanStop+' 秒，趁机游过去！',195,y+244,16,white,true)
-   box(53,y+278,284,54,15,mint)
+   skin.key(53,y+278,284,54,'gold')
    label('知道了',195,y+306,17,navy,true)
    register('understood',53,y+278,284,54)
    playLabel(s.keyboard?'鼠标瞄准，按左键开火':'瞄准后把右摇杆推到外圈开火',195,y+355,13,pale)
  }
+ const instruments=controls.panel
+ instruments.cache(env.layer)
  function stick(x,y,p,f){
-   const live=f&&(s.shooting||s.aimLock),q=live?'#ffae38':f?'#ffc879':'#bcecf0'
+   const live=f&&(s.shooting||s.aimLock)
    if(p&&!pads){x=clamp(p.x,R+5,385-R);y=clamp(p.y,row+58+R,H-bottom-R-3)}
-   ring(x,y,R,'rgba(3,28,48,.58)',q,live?3:2);ring(x,y,R-6,null,'rgba(188,230,241,.27)',1)
+   instruments.draw(f?'aim':'move',x,y,R/57)
+   if(p&&p.dx*p.dx+p.dy*p.dy>16){
+     const angle=Math.atan2(p.dy,p.dx)
+     c.beginPath();c.arc(x,y,R-2,angle-.48,angle+.48);stroke(live?'#ff7e2a':f?'#ffe187':mint,4)
+     line(x,y,x+p.dx,y+p.dy,'#9bedfa55',6)
+   }
    if(f&&s.guns[s.weapon]===5)arc(x,y,R-5,s.charge/arsenal.chargeTime,s.charge===arsenal.chargeTime?gold:s.colors[5],3)
    else if(f&&s.guns[s.weapon]>=2&&s.cd[s.weapon])arc(x,y,R-5,1-s.cd[s.weapon]/s.cadence[s.weapon],s.colors[s.guns[s.weapon]],3)
    if(f)ring(x,y,Math.min(R-10,18/scale),null,'rgba(233,251,251,.65)',1.1)
-   c.beginPath()
-   for(let i=0;i<24;i++){
-     const a=i*tau/24,dx=Math.sin(a),dy=Math.cos(a),d=i%6?R-10:R-15
-     c.moveTo(x+d*dx,y+d*dy);c.lineTo(x+(R-5)*dx,y+(R-5)*dy)
-   }
-   stroke('#83bac6',1.4)
-   x+=p?p.dx:0;y+=p?p.dy:0
-   ring(x,y,20,gradient(y-20,40,live?'#fff1c4':'#e3faff',live?'#f49716':'#699aae'),'#d5f5ff',1.5)
-   if(f)ring(x,y,8,null,navy,1.6)
-   for(const i of [-1,1]){line(x+i*5,y,x+i*12,y,navy,1.7);line(x,y+i*5,x,y+i*12,navy,1.7)}
+   instruments.draw(live?'firing':f?'aimKnob':'moveKnob',x+(p?p.dx:0),y+(p?p.dy:0))
  }
  function reloadButton(){
-   const x=pads?pads.reload.x:340,v=pads?pads.reload.y-31:row,y=v+20,loading=s.reload>0,usable=s.canReload()
-   const q=usable?gold:loading?mint:'#90b1bf'
-   box(x-40,v,80,62,12,usable?'#63401c':'#07283d',q,usable?2:1)
-   ring(x,y,13,null,'#456474',2)
+   const x=pads?pads.reload.x:340,v=pads?pads.reload.y-31:row,y=v+22,loading=s.reload>0,usable=s.canReload()
+   const q=usable?'#ffda72':loading?mint:'#bcdae9'
+   instruments.draw(usable?'ready':'reload',x,v+31)
+   ring(x,y,13,'#062140','#345674',2.5)
    if(loading){
      arc(x,y,14,1-s.reload/s.reloadDuration(),mint,3.4)
      label(s.reload.toFixed(1),x,y+1,12,white,true)
@@ -1110,13 +1120,13 @@ function createPort(canvas,env,session){
      line(x-5,y-17,x+1,y-13,q,2.5);line(x-4,y-9,x+1,y-13,q,2.5)
      for(let j=-1;j<=1;j++){
        const a=x+j*5
-       box(a-1.6,y-5,3.2,10,1.5,q)
-       line(a-1.3,y+6.5,a+1.3,y+6.5,q,1.2)
+       box(a-1.8,y-5,3.6,9.5,1.6,q)
+       line(a-1.3,y+6,a+1.3,y+6,usable?'#ff9153':q,1.5)
      }
    }
    const k=s.weapon,full=s.ammo[k]===s.capacity[k]
    const status=loading?'装填中':full?'换弹 · 满':'换弹'
-   label(status,x,v+48,usable?16:13,q,true)
+   label(status,x,v+48,usable?16:13,usable?'#fff0bd':q,true)
    register('reload',x-42,v-1,84,65)
  }
  function battleCenter(){return (top+141+playBottom)/2}
@@ -1133,10 +1143,16 @@ function createPort(canvas,env,session){
    const h=(compact?74:82)+(lineCount-2)*lead,head=y+(h-lineCount*lead)/2
    const accent=reply?gold:mint,name=reply?courier.name:'邮局调度员 · 阿波'
    const px=51,py=y+h/2,r=21
-   box(x,y+3,w,h,13,'rgba(1,17,29,.38)')
-   box(x,y,w,h,13,'rgba(4,32,49,.95)',reply?'#d9aa5e':'#66a5ac',1.3)
+   // 两侧信封封条与黄铜舷窗，话筒音量与台词都在原框内更新。
+   box(x-1,y+2,w+2,h,16,'#04192c','#021527',2)
+   box(x,y,w,h,15,gradient(y,h,'#104768f5','#051e39f5'),reply?'#ffc367':'#69c7db',1.4)
+   line(x+16,y+2,x+61,y+2,'#b2f9ff',1.4)
+   for(let j=0;j<3;j++)line(x+10+j*10,y+h-2,x+14+j*10,y+h-5,j%2?'#fff6d3':'#fa6f56',2.2)
+   ring(px,py,24,'#061a32','#021227',2)
+   ring(px,py,23,null,gradient(py-23,46,'#fff3ad','#cf8128'),2)
    if(reply)brand.portrait(px,py,r)
    else art.portrait(px,py,r,'dispatch')
+   ring(px-16,py-16,1.8,'#fff9d8')
    label(name,83,head,13,accent,true,'left')
    let remaining=phrase.count(age)
    for(let i=0;i<rows.length&&remaining>0;i++){
@@ -1171,8 +1187,10 @@ function createPort(canvas,env,session){
    const y=top+82,tint=urgent?'#ffca66':mint
    c.save()
    if(report)c.globalAlpha=Math.min(1,(age-.36)*7,(4.7-age)*3)
-   box(28,y,334,60,15,urgent?'#491d28f7':'#052636f7',tint,1.8)
-   ring(59,y+29,19,urgent?'#aa3733':'#145068',tint,1.4)
+   box(27,y+2,336,60,15,'#04172c','#04172c',2)
+   box(28,y,334,60,15,gradient(y,60,urgent?'#7e3535':'#134f71',urgent?'#42192a':'#06213c'),tint,1.6)
+   ring(59,y+29,21,'#081934',gold,1.4)
+   ring(59,y+29,18,urgent?'#b32e38':'#156282',tint,1.4)
    for(const side of [-1,1])for(let i=0;i<2;i++){
      const x=59+side*(5+i*5)
      c.beginPath();c.moveTo(x,y+24-i*3);c.quadraticCurveTo(x+side*(4+i*2),y+29,x,y+34+i*3)
@@ -1189,11 +1207,13 @@ function createPort(canvas,env,session){
    c.fillStyle=gradient(0,top+118,'rgba(2,22,36,.90)','rgba(2,30,43,0)');c.fillRect(0,0,W,top+118)
    const injury=hits.recent()
    if(injury)hits.edge(injury,W,top+(s.boss?.active?119:78),playBottom,playerX,playerY)
-   box(13,t+1,44,44,15,'rgba(3,31,47,.89)','#76b5be')
-   line(31,t+17,31,t+29,white,3.8);line(39,t+17,39,t+29,white,3.8);register('pause',9,t-3,52,51)
-   box(59,t+1,57,44,10,'rgba(3,28,44,.82)')
-   label(s.challenge?'标准挑战':s.route.chapter.id+' - '+s.route.number,87,t+11,s.challenge?11:13,s.challenge?gold:mint,true)
-   label(s.route.name,87,t+30,s.level===0?12:10,white,true)
+   // 名牌与里程共用仪表底座，两侧不再叠放单独的信息卡。
+   box(24,t+2,354,45,14,gradient(t,46,'#104764ef','#041d37ef'),'#02152c',2)
+   line(48,t+3,363,t+3,'#4687a4',1.4)
+   instruments.draw('pause',35,t+23)
+   register('pause',9,t-3,52,51)
+   label(s.challenge?'标准挑战':s.route.chapter.id+' - '+s.route.number,87,t+13,s.challenge?11:13,s.challenge?gold:mint,true)
+   label(s.route.name,87,t+32,s.level===0?12:10,white,true)
    hits.oxygenHUD(t,injury,shade,low)
    const a=s.lure,urgent=lure.ready(a)&&!a.final,report=a?.stage==='report'
    const dodging=lure.busy(a)
@@ -1206,8 +1226,12 @@ function createPort(canvas,env,session){
      battle.hud(s,t,battleCenter())
    }else{
      label('剩余路程',348,t+11,11,'#d0ecec',true);label(Math.ceil(nav.remain/10)+' m',348,t+32,15,white,true)
-     box(22,t+62,346,4,2,'#143e4b');box(22,t+62,Math.max(5,346*progress),4,2,mint)
-     ring(22+346*progress,t+64,4.5,gold,navy,1.3)
+     const u=22+346*progress
+     box(20,t+61,350,6,3,'#062441','#2e6080',.9)
+     box(22,t+62,Math.max(5,346*progress),4,2,mint)
+     for(let j=1;j<4;j++)line(22+86.5*j,t+62,22+86.5*j,t+66,'#418298',1.2)
+     box(u-7,t+59,14,10,2,'#fff2bd','#041c36',1.6)
+     line(u-5,t+61,u,t+65,'#ee593d',1.65);line(u,t+65,u+5,t+61,'#ee593d',1.65)
      if(!dodging&&!report&&!s.dock.autoRadio&&!s.dock.call)pilot.mini(top)
      if(!dodging)collection.toast(report?top+61:top)
      if(!report&&!dodging&&s.level>=5&&s.level<10&&!s.challenge&&s.mode==='play'&&s.clock-s.dock.photoAt<2.5){
@@ -1268,14 +1292,18 @@ function createPort(canvas,env,session){
    for(let i=0;i<4;i++){
      const pos=pads&&pads['gun'+i],v=pos?pos.y-31:row
      const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],mark=guided&&guide.control==='gun'+i
-     box(x,v,65,62,11,sel?'#124563':'#082c41',sel?gold:'#6fa8bb',sel?2.4:1)
+     instruments.draw(sel?'current':'slot',x+32.5,v+31)
      art.gun(x+32,v+14,id)
      label(s.weapons[id],x+32,v+33,id>=4?11:12,clr,true)
-     label(s.ammo[i]+'/∞',x+32,v+50,15,sel?gold:white,true)
+     label(s.ammo[i]+'/∞',x+32,v+49,15,s.ammo[i]===0?'#ff937e':sel?'#ffdb74':white,true)
      const loading=sel?s.reload:s.stowedReload[i]
-     if(loading)box(x+6,v+58,53*(1-loading/(sel?s.reloadDuration():s.stowedSpan[i])),2.5,1,mint)
-     else if(id===5&&s.charge)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
-     else if(id>=2&&s.cd[i])box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
+     // 避开金属折边，在底缘留深色槽，冷却、蓄力和装填都使用同一把刻度尺。
+     const charging=id===5&&s.charge
+     if(loading||charging||id>=2&&s.cd[i]){
+       const q=loading?1-loading/(sel?s.reloadDuration():s.stowedSpan[i]):charging?s.charge/arsenal.chargeTime:1-s.cd[i]/s.cadence[i]
+       box(x+6,v+56,53,4,2,'#03182f')
+       box(x+7,v+56.5,51*clamp(q,0,1),3,1.5,loading?mint:charging&&s.charge===arsenal.chargeTime?gold:clr)
+     }
      if(mark)box(x-2,v-2,69,66,13,null,'#ffea69',2.5+Math.sin(s.clock*9))
      if(s.rogue)rogueView.slotBadge(id,x,v)
      if(fx&&fx.id===id){rewardX=x+32.5;rewardY=v+31}
@@ -1292,7 +1320,9 @@ function createPort(canvas,env,session){
      const cd=s.p.boost,disabled=!lure.ready(a)&&(cd>0||s.air<=s.dashRules.cost)
      const gate=!s.p.dash&&s.nearNet()
      const y=row+68
-     box(10,y,230,35,10,disabled?'#153c50':gradient(y,35,gate?'#ffe698':'#ffce65','#ff982c'),disabled?'#548493':'#ffdf84',1.5)
+     box(9,y+1,232,36,11,navy,'#021b31',1.8)
+     box(10,y,230,35,10,disabled?'#153c50':gradient(y,35,gate?'#fff1ac':'#ffdf6f','#ff8d26'),disabled?'#548493':'#ffed9c',1.5)
+     if(!disabled)line(22,y+3,72,y+3,'#fff7c9',1.7)
      for(const x of [26,34]){
        line(x,y+12,x+5,y+17,disabled?pale:navy,2.4)
        line(x+5,y+17,x,y+22,disabled?pale:navy,2.4)
@@ -1302,8 +1332,9 @@ function createPort(canvas,env,session){
      if(cd)box(20,y+30,210*(1-cd/s.dashRules.cooldown),3,1.5,gold)
      if(urgent||breakCup)box(8,y-2,234,39,12,null,'#fff8cf',3+Math.sin((breakCup?s.clock:a.age)*14))
      register('dash',10,y,230,35)
-     box(247,y,133,35,10,'#062235','#427383')
-     label('R  换弹',313,y+18,12,pale,true)
+     box(246,y+1,135,36,11,navy,'#021b31',1.8)
+     box(247,y,133,35,10,gradient(y,35,'#155479','#092845'),'#6099b1',1.3)
+     label('R  换弹',313,y+18,13,white,true)
      register('reload',247,y,133,35)
      if(guide?.step)teach(guide,{keyboard:true,row,cam,top,clock:s.clock,player:s.p})
      else if(guide)coach(guide)
@@ -1322,10 +1353,9 @@ function createPort(canvas,env,session){
      ring(dx,dy,35+9*u,null,'rgba(255,212,113,'+(1-u)+')',4)
      ring(dx,dy,33,null,'#fff6c8',3)
    }
-   ring(dx,dy,31,'#092a40','#588494',2)
-   ring(dx,dy,27,off?'#325165':gradient(dy-27,54,'#ffc150','#ee731d'),off?'#53899a':'#ffe396',1.8)
+   instruments.draw(off?'off':'dash',dx,dy)
    if(d){arc(dx,dy,29,1-d/s.dashRules.cooldown,mint,3);label(d.toFixed(1),dx,dy,15,white,true)}
-   else for(let j=-1;j<=1;j+=2){const x=dx+j*6;line(x-5,dy-9,x+3,dy,white,3.6);line(x-5,dy+9,x+3,dy,white,3.6)}
+   else instruments.arrows(dx,dy,off)
    register('dash',dx-35,dy-35,70,70)
    label(range||lure.ready(a)?'冲刺':(breakCup?'冲刺破盏':'无敌冲刺')+' −'+Number(s.dashRules.cost.toFixed(1))+'%',dx,dy+47,12,'#ffddae',true)
    if(s.mode==='ready'||s.elapsed<9||s.lesson){
@@ -1342,8 +1372,9 @@ function createPort(canvas,env,session){
  function coach(h){
    const focus=h.key==='dash'||h.key==='wait'||h.key==='barrel'||h.key==='fire',k=focus?gold:mint
    const w=clamp(c.measureText?measure(h.text,15)+53:292,192,360),left=(W-w)*.5
-   box(left,row-49,w,35,15,'rgba(3,29,43,.96)',k,1.4)
-   ring(left+17,row-31,6,k)
+   box(left,row-47,w,35,14,'#031832','#02142c',2)
+   box(left,row-49,w,35,14,gradient(row-49,35,'#144867','#041c36'),k,1.4)
+   ring(left+17,row-31,7,navy,k,1.4);ring(left+17,row-31,4,k)
    label(h.text,204,row-31,15,white,true)
    if(desktop&&!phone||!['move','fire','dash'].includes(h.key))return
    const dash=h.key==='dash',move=h.key==='move',p=pads&&pads[dash?'dash':move?'left':'right']
@@ -1403,8 +1434,8 @@ function createPort(canvas,env,session){
    list.forEach(([name,desc],i)=>{
      const gun=book===1,locked=gun&&!arsenal.unlocked(s,i)
      const h=gun?46:89,a=y+118+i*h,height=h-(gun?3:8),v=a+height/2
-     box(38,a,314,height,gun?9:13,locked?'#142e3c':'#0c3449',locked?'#314752':'#25566a')
-     ring(68,v,gun?18:23,'#08283b','#2e6374',1.1)
+     box(38,a,314,height,gun?9:13,locked?'#102844':gradient(a,height,'#124d76','#082646'),locked?'#24405e':'#3c7a9f')
+     ring(68,v,gun?18:23,'#041a36',locked?'#325068':gun?s.colors[i]:'#ffcd6d',1.15)
      if(locked){
        ring(68,v-4,5,null,'#829ba7',2);box(60,v-4,16,13,3,'#829ba7')
        label(s.weapons[i]+'   /   未解锁',99,v-9,13,'#8da5b1',true,'left')
@@ -1435,12 +1466,19 @@ function createPort(canvas,env,session){
    c.fillStyle='rgba(2,18,32,'+(.70*Math.min(1,t/.32))+')';c.fillRect(0,0,W,H)
    if(s.mode==='fan'){fanLesson(y);return}
    if(paused&&!survey&&y-top>90)brand.title((top+y)/2,Math.min(280,(y-top-12)*2.55))
-   if(hanging)box(26,y+6,338,406,25,'rgba(1,12,24,.45)')
-   box(26,y,338,406,25,'#082e44','#6599a8',1.4)
+   skin.frame(26,y,338,406,25)
    if(hanging){suspension(89,y);suspension(301,y)}
    const button=(id,dy,text,main,x=53,w=284,h=49)=>{
-     box(x,y+dy,w,h,13,main?mint:'#123e54',main?null:'#488298')
-     label(text,x+w/2,y+dy+h/2+1,main?17:15,main?navy:white,true)
+     const sy=y+dy,mid=sy+h/2-1
+     const type=main?'gold':w>=245?'royal':'blue'
+     skin.key(x,sy,w,h,type,h>=45?15:12)
+     const mark={settings:7,cabinet:1,library:3,map:5,chamber:2}[id]
+     const size=main?17:15,width=measure(text,size)
+     const inset=mark==null||w-width<39?0:Math.min(31,h-8,w-width-16)
+     const cx=x+w/2
+     const show=inset&&skin.sprite(mark,cx-width/2-3,mid,inset)
+     const maxWidth=w-(show?inset+10:main&&w/h>=3.85?1.95*h:13)
+     label(text,cx+(show?inset/2+3:0),mid,Math.min(size,size*maxWidth/width),main?'#492512':white,true)
      if(t>=.43)register(id,x,y+dy,w,h)
    }
    if(survey){
@@ -1496,7 +1534,14 @@ function createPort(canvas,env,session){
    }else label((chapterLabels[chapterOf(s.level)]+' · ')+s.route.chapter.name+'    /    '+s.route.chapter.id+'-'+s.route.number+'  '+s.route.name,195,y+31,13,mint,true)
    const lossTitle=s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'
    const heading=paused?(s.challenge?'标准挑战暂停':'航程暂停'):win?(s.challenge?'标准挑战完成':isLast(s.level)?chapterLabels[chapterOf(s.level)]+' · 已送达':'抵达'+s.goal.name):lossTitle
-   label(heading,195,y+(win?64:paused?68:76),win?26:Math.min(29,Math.floor(295/heading.length)),win?gold:white,true)
+   const ty=y+(win?67:paused?68:76),fs=Math.min(win?25:26,Math.floor(278/heading.length))
+   const wing=measure(heading,fs)/2+13
+   if(wing<131)for(const sign of [-1,1]){
+     line(195+sign*wing,ty,195+sign*137,ty,'#4c94b1',1.4)
+     twinkle(195+sign*wing,ty,4.2,win?gold:mint)
+   }
+   label(heading,195,ty+2,fs,'#001230',true)
+   label(heading,195,ty,fs,win?'#ffdb76':paused?'#fff6d4':'#ffbf99',true)
    if(paused){
      const challenge=s.cleanRun()?'本次无伤':'本次无伤已中断'
      const timing=s.previewBoss||s.dockPreview?'单独试玩':'用时 '+s.elapsed.toFixed(1)+' 秒'
@@ -1519,10 +1564,13 @@ function createPort(canvas,env,session){
        if(k==='coach'){
          button('coach',sy,s.lesson||s.catchup?'跳过教学':'重练教学',false,x+3,w-6,70);return
        }
-       box(x+3,y+sy,w-6,70,13,'#0c394d','#315e70')
+       box(x+3,y+sy,w-6,70,14,'#061c38','#235577')
        label({music:'背景音乐',sound:'游戏音效',guide:'新手引导'}[k],x+w/2,y+sy+19,13,pale,true)
        const on=s[k]
-       box(x+w/2-20,y+sy+34,40,22,11,on?mint:'#4d6676');ring(x+w/2+(on?9:-9),y+sy+45,8,on?navy:white)
+       const u=x+w/2,v=y+sy+45
+       box(u-23,v-12,46,24,12,gradient(v-12,24,on?'#008283':'#16243c',on?'#34e5c8':'#4a6375'),on?'#72ffe1':'#688299',1.2)
+       ring(u+(on?11:-11),v,9,gradient(v-9,18,'#ffffef',on?'#ffbc35':'#a0bbd1'),'#081835',1.8)
+       ring(u+(on?11:-11)-3,v-4,2,'#ffffffed')
        register(k,x+3,y+sy,w-6,70)
      })
    }else{
@@ -1636,13 +1684,7 @@ function createPort(canvas,env,session){
    box(0,0,W,H,0,'rgba(0,13,30,.81)')
    c.translate(cx,cy+z*(26*(1-u)**3-4*Math.sin(Math.PI*u)));c.scale(z,z);c.translate(-cx,0)
    c.globalAlpha=Math.min(1,u*2)
-   box(18,6,354,h,25,'#020f20')
-   box(18,0,354,h,25,gradient(0,h,'#ffe996','#c17a2a'),'#351e1b',2)
-   box(22,4,346,h-8,21,gradient(4,h,'#174f67','#061e33'),'#fff5bf',1)
-   box(27,9,336,h-18,18,null,'#5295a3',1)
-   for(const x of [39,351])for(const y of [22,h-22]){
-     ring(x,y,4,'#995322','#392822',1);ring(x,y-1,3.2,gold);line(x-1,y-2,x+1,y,'#a55017',1.2)
-   }
+   skin.frame(18,0,354,h,25)
    for(const d of [-1,1]){
      for(let j=0;j<3;j++)line(cx+26*d,3+7*j,cx+(64-10*j)*d,-3+9*j,'#ffdb70',4)
      twinkle(cx+d*82,10,6+1.8*Math.sin(t*4),gold)
@@ -1672,8 +1714,7 @@ function createPort(canvas,env,session){
      c.restore()
    })
    label('主页 › 选择关卡 › 武器配装',cx,364,13.5,pale,true)
-   box(46,389,298,51,14,'#ad5d15')
-   box(46,385,298,51,14,gradient(385,51,'#fff0a4','#ffb32d'),'#fff4ba',1.5)
+   skin.key(46,385,298,51,'gold')
    label('立即配装   ›',cx,411,19,navy,true)
    label(lobby.active()?'稍后再说':'先看通关结算',cx,462,14,'#c7e7ee',true)
    c.restore()
@@ -1693,7 +1734,7 @@ function createPort(canvas,env,session){
      c.setTransform(ratio,0,0,ratio,margin,0);c.globalAlpha=1
      buttons=[]
      box(0,0,W,H,0,'rgba(0,12,32,.79)')
-     features.draw(c,{label,box,line,ring,register,gradient},feature,top+(H-top-bottom)/2,featureAge,s.level)
+     features.draw(c,tools,feature,top+(H-top-bottom)/2,featureAge,s.level)
      return
    }
    if(unlockReady())drawUnlock()
@@ -1841,12 +1882,14 @@ function createPort(canvas,env,session){
      if(lobby.active()){lobby.draw(H,top,bottom);return}
    }
    if(panel()){
-     c.fillStyle=gradient(0,H,'#092f40','#041928');c.fillRect(0,0,W,H)
+     lobby.backdrop(H,top,bottom,1)
      const y=top+(H-top-bottom-490)/2
      if(share.active())share.draw(y)
      else settings.draw(y)
      return
    }
+   // 跨章结束即释放两张地区图和剖面图，不让战斗常驻三张全尺寸解码图。
+   if(s.mode!=='transit')atlas.release()
    if(!session&&(s.level===5||s.level===10)&&s.mode==='ready'&&s.dock.photoIntro>=0)coast.ready(s.level)
    if(cinema.draw(H,top,bottom))return
    if(s.mode==='intro'){brand.intro(H,top,bottom);return}
@@ -1856,7 +1899,7 @@ function createPort(canvas,env,session){
      return
    }
    if(s.route.finale&&!cinema.canEnd())brand.loadFinale()
-   drawField(scanEnemies)
+   if(s.mode!=='transit'||!crossesSea(s.level))drawField(scanEnemies)
    if(range){
      buttons=[]
      if(!range.clean())weaponHud()
@@ -1871,7 +1914,7 @@ function createPort(canvas,env,session){
    }
    if(s.mode==='transit'){
      if(s.level===5)brand.storyArt()
-     transit(s,W,H,top,bottom)
+     transit(s,W,H,top,bottom,atlas)
      register('transit',0,0,W,H)
      if(s.level>=5||s.level===3){
        box(132,H-bottom-66,126,32,16,'rgba(2,22,38,.76)','#528394')

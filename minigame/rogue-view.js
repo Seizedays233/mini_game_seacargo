@@ -3,11 +3,18 @@
 const {evolutions,counts,perks,farPerk,discRank,gated,unlocked}=require('./rogue-catalog')
 const {chapterLimit}=require('./rogue')
 const {capacity}=require('./arsenal')
-const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
+const ink='#041a33',mint='#79f9da',paper='#fff8e2',gold='#ffd36c',muted='#bce1ec'
 const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
-module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,measure}){
+module.exports=function createRogueView(c,s,art,ui){
+ const {box,ring,line,label,gradient,measure}=ui
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
  const touch=(x,y,w,h,index)=>s.rogue.buttons.push({x,y,w,h,index})
+ function brass(y,h){
+   const metal=gradient(y,h,'#fffbd1','#ffce5f')
+   metal.addColorStop(.35,'#ffc441');metal.addColorStop(.76,'#ce6924')
+   return metal
+ }
  function star(x,y,r,k,edge=false){
    c.beginPath()
    for(let i=0;i<10;i++){
@@ -59,25 +66,39 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  function gun(id,x,y,size){
    c.save();c.translate(x,y);c.scale(size,size);art.gun(0,0,id);c.restore()
  }
+ // 武器像从舷窗探出来，玻璃反光裁在轮廓内，不盖住枪和弹道。
  function badge(x,y,r,k){
-   ring(x,y,r+2,'#031e31','#082039',1)
-   ring(x,y,r,gradient(y-r,r*2,'#295d72','#0e344f'),k,1.5)
-   ring(x,y,r-4,null,'rgba(231,255,255,.14)',1)
-   for(const dir of [-1,1])ring(x+dir*(r+1),y,1.7,'#e8ffff')
+   ring(x,y+2,r+2,'#021528')
+   ring(x,y,r+1,gradient(y-r,r*2,'#f2ffff',k),ink,2)
+   ring(x,y,r-2,gradient(y-r,2*r,'#072442','#187693'),ink,1.5)
+   c.save();c.clip()
+   line(x-10,y-r,x-r,y+12,'#b7ffff23',8)
+   line(x+3,y-r,x-r,y+r,'#b7ffff23',3)
+   ring(x+r*.56,y-r*.38,r*.09,null,'#aefaff88',1)
+   ring(x+r*.43,y-r*.58,1.25,'#edffff99')
+   c.restore()
+   for(const d of [-1,1])ring(x+d*r,y,2.1,gold,ink,1)
  }
+ // 升星与进阶共用带邮差双翼的珐琅章。
  function emblem(k,time){
+   c.save();c.lineJoin='round'
    for(const sign of [-1,1]){
      for(let i=0;i<3;i++){
-       const a=195+sign*18,b=195+sign*(54-i*8),y=7+i*5.8
-       line(a,y+4,b,y-2,ink,7)
-       line(a,y+4,b,y-2,i?'#ef9041':'#ffe3a5',4)
+       const a=195+sign*18,b=195+sign*(57-i*7),y=3+i*6
+       c.beginPath();c.moveTo(a,y+4);c.lineTo(b,y-3)
+       c.quadraticCurveTo(b-sign*2,y+4,b-sign*8,y+5)
+       c.lineTo(a,y+11);c.closePath()
+       c.fillStyle=brass(y-2,10);c.fill();c.strokeStyle=ink;c.lineWidth=1.8;c.stroke()
      }
    }
-   badge(195,11,25,k)
-   star(195,12,17,'#ec8937','#673c35')
-   star(195,10.5,16,gradient(-3,26,'#fff58d','#ffad35'),'#ffda64')
-   shine(192,7,5,'#fffddc')
-   for(let d of [-1,1])shine(195+d*33,1,4.7+Math.sin(time*3+d),paper)
+   ring(195,12,26,brass(-15,52),ink,2.8)
+   ring(195,11,21,gradient(-10,42,k===gold?'#fa5933':'#058697',k===gold?'#8d1c33':'#083456'),ink,2)
+   ring(195,11,18.5,null,'#ffffdf50',1)
+   star(195,12,16,'#ec8937','#4d2523')
+   star(195,10,15,gradient(-3,26,'#fffab3','#ffae24'),'#ffda64')
+   shine(192,7,4.5,'#fffddc')
+   for(const d of [-1,1])shine(195+d*34,-1,4.5+Math.sin(time*3+d),paper)
+   c.restore()
  }
  // 升星从潜水员身边泛起水纹，星星落在这次强化的枪位上。全程不拦截操作。
  function reward(fx,px,py,x,y){
@@ -177,16 +198,31 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    c.restore()
    gun(id,x-11,y+5,1.27)
  }
+ // 左侧是邮票存根，右侧留出整块深底读数区。烫金双效和进阶沿用同一套分栏。
+ function ticket(y,h,seam,tone,rare,evo){
+   const edge=rare?brass(y,h):tone
+   const bg=gradient(y,h,rare?'#754125':evo?'#3b396b':'#194f70',rare?'#392037':evo?'#13294b':'#082844')
+   box(30,y+3,330,h+1,16,'#021426')
+   box(31,y,328,h,15,bg,ink,3)
+   c.save();c.clip()
+   box(30,y,seam-30,h,0,rare?'#b861274a':'#63cdec14')
+   line(36,y+38,seam-9,y-14,'#ffffff0f',17)
+   line(33,y+50,seam-4,y-6,'#ffffff0f',4)
+   line(seam,y+3,seam,y+h-3,'#001a3060',2)
+   for(let j=10;j<h-8;j+=9)line(seam,y+j,seam,y+j+3,'#c3f2fc73',1.5)
+   for(const t of [y,y+h])ring(seam,t,5,ink,edge,1.2)
+   c.restore()
+   box(32,y+1,326,h-2,14,null,edge,rare?2.1:1.2)
+   line(47,y+3,seam-9,y+3,'#fffee467',1.5)
+   line(seam+10,y+3,343,y+3,'#fffee434',1.4)
+ }
  function card(item,index,y,evo,time,keyboard){
    const id=item.id??s.rogue.cards.id,weapon=s.rogue.guns[id],current=weapon.stars%3
    const linked=item.partner!=null,derived=!!item.requires
    const k=evo?linked?s.colors[item.partner]:derived?gold:branch[item.branch]||mint:s.colors[id],upgrade=!evo&&current===2
    const tone=item.rare||upgrade?gold:k
-   box(31,y+4,328,108,16,'#031a2d')
-   box(31,y,328,108,16,gradient(y,108,item.rare?'#67421d':evo?'#343552':'#184961',item.rare?'#36253b':evo?'#182344':'#0a3149'),tone,1.6)
-   box(35,y+4,320,100,13,null,'rgba(214,255,250,.095)')
-   box(32,y+15,3,78,2,tone)
-   const center=79
+   ticket(y,108,119,tone,item.rare,evo)
+   const center=76
    badge(center,y+44,30,k)
    if(linked){
      gun(id,center-6,y+33,1)
@@ -203,19 +239,18 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      shine(53,y+62,5+2*Math.sin(time*5),paper)
    }
    if(keyboard){
-     box(38,y+7,19,19,6,ink,'#64969d')
+     box(38,y+7,19,19,6,ink,'#9abfca')
      label(String(index+1),47.5,y+17,11,paper,true)
    }
    if(evo){
-     box(54,y+81,50,18,7,k)
+     box(center-25,y+81,50,18,7,k)
      label(linked?'联动':derived?'衍生':item.branch<3?'专属':'通用',center,y+90,11,ink,true)
    }else stars(center,y+89,7.7,current,true)
-   for(let i=0;i<8;i++)line(119,y+14+11*i,119,y+18+11*i,'#487188',1)
-   textFit(evo?item.name:s.weapons[id],131,y+23,18,128,tone)
    const title=evo?item.tag:item.name
-   const tag=item.rare?gold:evo?k:paper
-   const w=measure(title,12.5)+16
-   box(345-w,y+11,w,23,7,'rgba(0,16,32,.47)')
+   const tag=item.rare?ink:evo?k:paper
+   const w=Math.min(96,measure(title,12.5)+16)
+   textFit(evo?item.name:s.weapons[id],131,y+23,18,206-w,tone)
+   box(345-w,y+11,w,23,7,item.rare?brass(y+11,29):'#051c34',item.rare?ink:'#a1edff55',1)
    textFit(title,345-w/2,y+23,12.5,w-10,tag,true,'center')
    effectRows(item,y,evo,k)
    if(evo){
@@ -234,7 +269,8 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      const step=item.grant?item.grant+' · '+next:next
      textFit(step,131,y+90,12.4,196,upgrade?gold:mint)
    }
-   chev(340,y+89,4.2,tone)
+   ring(340,y+89,9,ink,'#dbffff3d')
+   chev(341,y+89,4.2,tone)
  }
  function summaryLine(slot,y){
    const id=s.guns[slot],r=s.rogue.guns[id],k=s.colors[id],n=r.stars
@@ -242,11 +278,11 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      const o=evolutions(id,r.evos.slice(0,i),r.perks)[branch]
      return o.partner==null?o.name:o.name+(unlocked(s.rogue.weaponLevels,id,o.partner)?'':'（改装不足）')
    })
-   box(31,y,328,87,15,gradient(y,87,'#15415b','#0a2c43'),s.weapon===slot?k:'#356780',1.3)
-   badge(73,y+34,23,k)
-   gun(id,73,y+34,1.37)
-   if(n===9)label('已满阶',73,y+71,12,gold,true)
-   else stars(73,y+71,6.7,n%3)
+   ticket(y,87,104,s.weapon===slot?k:'#477d96')
+   badge(68,y+34,23,k)
+   gun(id,68,y+34,1.37)
+   if(n===9)label('已满阶',68,y+71,12,gold,true)
+   else stars(68,y+71,6.7,n%3)
    textFit(s.weapons[id]+(r.evos.length?'  ·  '+r.evos.length+' 阶':''),116,y+20,16.5,157,k)
    textFit(s.ammo[slot]+' / ∞',344,y+20,12.5,78,muted,true,'right')
    const names=['伤害','射速','弹匣','换弹','首发','尾段','换枪','冲刺','远投']
@@ -263,17 +299,17 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const y=top+(H-top-bottom-234)/2
    s.rogue.buttons=[]
    c.fillStyle='rgba(0,11,26,.88)';c.fillRect(0,0,390,H)
-   box(26,y,338,234,20,gradient(y,234,'#18415c','#08283d'),mint,1.6)
+   skin.frame(26,y,338,234,20)
    emblemAt(195,y)
    label(demo?'激励视频 · 试玩模拟':'正在播放激励视频',195,y+48,20,paper,true)
    label('看完换三张新卡，本级限一次',195,y+79,14,muted,true)
    if(!demo)return
    if(!done){
-     box(74,y+117,242,8,4,'#061c30')
-     box(74,y+117,Math.max(2,242*(1-s.demoTime/3)),8,4,mint)
+     box(73,y+116,244,10,5,'#061c30','#427a92')
+     box(74,y+117,Math.max(2,242*(1-s.demoTime/3)),8,4,gradient(y+117,8,'#ccffed','#21cead'))
      label('剩余 '+Math.ceil(s.demoTime)+' 秒',195,y+146,13,gold,true)
    }else label('可以刷新了',195,y+126,19,gold,true)
-   box(60,y+169,270,45,13,done?mint:'#13374c',done?paper:'#537791',1)
+   skin.key(60,y+169,270,45,done?'mint':'blue',13)
    label((done?'换一批':'保留原卡')+(keyboard?'   ↵':''),195,y+192,16,done?ink:paper,true)
    touch(60,y+169,270,45,-4)
  }
@@ -284,14 +320,17 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const x=free?166:62,w=free?187:266
    const ready=!p.refreshed&&s.rewardType!=='none'
    const text=p.refreshed?'本级已刷新':s.rewardType==='none'?'视频暂不可用':'看视频换一批'+(keyboard?'  R':'')
-   box(x,y,w,42,13,ready?'#593a27':'#173449',ready?gold:'#426076',1.3)
+   skin.key(x,y,w,42,ready?'gold':'off',13)
    if(ready){
-     const cx=x+(w-(keyboard?137:112))/2+10
-     box(cx-10,y+13,20,16,4,gold)
-     c.fillStyle='#61351d';c.beginPath();c.moveTo(cx-3,y+16.5);c.lineTo(cx+4,y+21);c.lineTo(cx-3,y+25.5);c.fill()
+     // 预留金色海浪的两侧端头，键盘提示与播放图标作为整体居中。
+     const room=w-66-23,cx=x+(w-23-Math.min(room,measure(text,15)))/2+8.5
+     box(cx-8.5,y+14,17,14,4,ink)
+     c.fillStyle=paper;c.beginPath();c.moveTo(cx-3,y+16.5);c.lineTo(cx+4,y+21);c.lineTo(cx-3,y+25.5);c.fill()
      hit(x,y,w,42,-3)
+     textFit(text,x+w/2+11.5,y+21.5,15,room,ink,true,'center')
+   }else{
+     textFit(text,x+w/2,y+21.5,15,w-32,muted,true,'center')
    }
-   textFit(text,x+w/2+(ready?13:0),y+21.5,15,w-32,ready?gold:muted,true,'center')
  }
  function modal(H,top,bottom,keyboard){
    if(s.adBusy)return video(H,top,bottom,keyboard)
@@ -307,12 +346,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    c.translate(195,centerY);c.scale(z,z);c.translate(-195,0)
    const k=evo?gold:mint
    const clock=s.clock
-   box(14,6,362,h,23,'rgba(0,9,23,.7)')
-   box(14,0,362,h,23,gradient(0,h,evo?'#2d3055':'#0b3e54','#061d32'),k,1.7)
-   box(20,6,350,h-12,19,null,'rgba(204,247,255,.14)')
-   for(let x of [31,359])for(let y of [18,h-18]){
-     ring(x,y,3,'#407589',ink);ring(x-.6,y-1,1.05,paper)
-   }
+   skin.frame(14,0,362,h,23)
    label(require('./chapters').labels[require('./chapters').chapterOf(s.level)],45,25,13,k,true,'left')
    label('Lv.'+(p.kind==='star'?r.level+1:r.level)+' / '+chapterLimit(s.level),345,25,13,k,true,'right')
    emblem(k,clock)
@@ -328,7 +362,14 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
       c.restore()
     }
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
-   textFit(title,195,62,24,292,paper,true,'center')
+   const space=Math.min(284,measure(title,24))/2+14
+   for(const d of [-1,1]){
+     const x=195+d*space
+     line(x,62,195+d*151,62,'#71c8d26b',1.2)
+     shine(x,62,4,k)
+   }
+   textFit(title,195,64,24,284,ink,true,'center')
+   textFit(title,195,62,24,284,evo?gold:paper,true,'center')
    const hint=summary?'本关上限 Lv.'+r.cap
       :evo?'选择一项新能力'
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
@@ -344,7 +385,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const y=content+34
    if(summary){
      textFit('备弹无限，打空自动换弹。切枪后仍会继续装填。',195,content+11,12.5,322,muted,true,'center')
-     box(43,y,304,41,14,mint,'#b5ffff',1)
+     skin.key(43,y,304,41,'mint',14)
      label('返回',195,y+21,15,ink,true)
      hit(43,y-1,304,44,-1)
    }else{
@@ -352,7 +393,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      if(keyboard)tip='1–3 选择   ·   '+tip
      textFit(tip,195,content+11,12.5,314,p.error?gold:muted,true,'center')
      if(free){
-       box(37,y,119,42,13,'#183d54','#648b9e',1.2)
+       skin.key(37,y,119,42,'blue',13)
        label('自动分配'+(keyboard?'  F':''),96,y+21,14,paper,true)
        hit(37,y,119,42,-2)
      }
@@ -363,17 +404,22 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  function hud(row,keyboard){
    const r=s.rogue,g=r.guns[s.guns[s.weapon]],y=row-35,mid=y+14
    const full=r.level>=r.cap,xp=full?1:clamp(r.xp,0,1)
-   box(10,y,370,28,10,'rgba(3,30,47,.94)','#4c8d9d')
+   box(10,y,370,28,12,'rgba(3,28,51,.95)',ink,2)
+   box(11,y+1,368,26,11,null,'#528da3')
    label('Lv.'+r.level,20,mid,13,gold,true,'left')
-   box(60,y+10,144,8,4,'#25536b')
-   if(xp>0)box(60,y+10,144*xp,8,4,full?gold:mint)
-   for(let i=1;i<4;i++)line(60+144*i/4,y+11,60+144*i/4,y+17,'#092c44',1.2)
+   box(59,y+8,146,12,6,'#0a243c','#34607a')
+   if(xp>0){
+     box(60,y+9,144*xp,10,5,full?gold:'#24d3b2')
+     if(144*xp>5)box(62,y+10.5,144*xp-4,3,1.5,full?paper:'#a4ffea')
+   }
+   for(let i=1;i<4;i++)line(60+144*i/4,y+10,60+144*i/4,y+18,'#092c44',1.2)
    if(g.stars===9)label('满阶',249,mid,12,gold,true)
    else if(g.evos.length){
      label(g.evos.length+'阶',226,mid,10.5,gold,true)
      stars(259,mid,5,g.stars%3)
    }else stars(249,mid,6.4,g.stars%3)
-   box(294,y+3,82,22,8,'#124a5d')
+   box(294,y+3,82,22,9,'#105263','#36848a')
+   line(304,y+4,366,y+4,'#8cffde66',1.2)
    label(keyboard?'配装  B':'本章配装',331,mid,12,mint,true)
    chev(365,mid,3.8,mint)
    touch(10,y-3,370,33,-1)
@@ -388,7 +434,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
  }
  function pause(y){
    const r=s.rogue
-   box(53,y+277,169,36,11,'#114354','#4cadad')
+   skin.key(53,y+277,169,36,'blue',11)
    star(69,y+295,8,gold)
    label('本章配装',83,y+295,13,mint,true,'left')
    label('Lv.'+r.level+' / '+chapterLimit(s.level),201,y+295,12,gold,true,'right')

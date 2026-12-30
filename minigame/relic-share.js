@@ -133,13 +133,14 @@ module.exports=function createRelicShare(c,s,ui,env){
    const e=current
    if(!e)return
    const {box,label,register}=ui
+   const skin=ui.skin||require('./harbor-ui').skin(c,ui)
    function button(id,text,x,dy,width,primary){
-     box(x,y+dy,width,44,12,primary?mint:'#123e54',primary?null:'#50869b')
+     skin.key(x,y+dy,width,44,primary?'mint':'blue')
      label(text,x+width/2,y+dy+23,15,primary?ink:ice,true)
      if(!e.busy||id==='relicBack')register(id,x,y+dy,width,44)
    }
-   box(12,y,366,490,23,'#082e44','#689eac',1.5)
-   label(e.incoming?'好友的藏品卡':'分享藏品',195,y+31,21,mint,true)
+   skin.frame(12,y,366,490,23)
+   label(e.incoming?'好友的藏品卡':'分享藏品',195,y+33,21,'#fff6d9',true)
    if(e.loading)prepareWhenReady(e)
    if(e.loading){
      label('正在冲洗照片…',195,y+190,16,pale,true)

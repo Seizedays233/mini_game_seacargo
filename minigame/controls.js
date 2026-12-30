@@ -75,8 +75,162 @@ function geometry(H,top,bottom,R){
  }
  return {H,top,floor,start,height,R,base,size,fit,contains,overlaps,nearest,encode,decode}
 }
+// 战斗和编辑器共用同一套仪表。只缓存静态的外壳、旋钮与键帽；
+// 手指位置、射击/装填进度和提示仍逐帧读取，不进贴图。
+function instrumentPanel(screen){
+ const ink='#041c36',aqua='#73ffe1',cream='#fff8dc',gold='#ffd066'
+ const cells={
+   move:[0,0,120,120],aim:[120,0,120,120],
+   moveKnob:[240,0,48,48],aimKnob:[288,0,48,48],firing:[336,0,48,48],
+   dash:[240,48,72,72],off:[312,48,72,72],
+   slot:[0,120,70,68],current:[70,120,70,68],reload:[140,120,84,68],ready:[224,120,84,68],pause:[308,120,54,54]
+ }
+ let sheet,layer
+ function painter(c){
+   function finish(fill,edge,w){
+     if(fill){c.fillStyle=fill;c.fill()}
+     if(edge){c.strokeStyle=edge;c.lineWidth=w||1;c.stroke()}
+   }
+   function disk(x,y,r,k,e,w){
+     c.beginPath();c.arc(x,y,r,0,Math.PI*2);finish(k,e,w)
+   }
+   function arc(r,a,b,k,w){
+     c.beginPath();c.arc(0,0,r,a,b);finish(null,k,w)
+   }
+   function path(pts,k,e,w){
+     c.beginPath();c.moveTo(pts[0],pts[1])
+     for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1])
+     if(k)c.closePath()
+     finish(k,e,w)
+   }
+   function ramp(r,a,b,d){
+     const g=c.createLinearGradient(0,-r,0,r)
+     g.addColorStop(0,a);g.addColorStop(.55,b);g.addColorStop(1,d);return g
+   }
+   function dial(aim){
+     const light=aim?'#ffcf75':'#76f4eb'
+     disk(0,1,56,ramp(55,'rgba(3,20,44,.8)','rgba(3,27,50,.6)','rgba(8,51,73,.74)'),ink,3)
+     disk(0,0,55,null,ramp(55,aim?'#ffedb3':'#bcfff7',aim?'#ae7132':'#3383ab',aim?'#edab52':'#5ab7cb'),4)
+     disk(0,0,52,null,ink,2)
+     arc(55,3.54,4.55,'#fffdeb',1.6);arc(55,4.64,4.71,'#fffdeb',1.6)
+     arc(50,.45,2.28,'rgba(142,233,247,.27)',1.3)
+     arc(35,3.38,4.25,'rgba(198,245,255,.13)',4)
+     arc(35,4.42,4.6,'rgba(198,245,255,.13)',4)
+     c.beginPath()
+     for(let i=0;i<32;i++){
+       if(i%8===0)continue
+       const a=Math.PI*i/16,x=Math.cos(a),y=Math.sin(a),r=i%4?45:41
+       c.moveTo(r*x,r*y);c.lineTo(48*x,48*y)
+     }
+     finish(null,aim?'#bfafa0':'#84bdcb',1.35)
+     for(let i=0;i<4;i++){
+       path([-5,-47,0,-39,5,-47],light,ink,1)
+       path([-3,-47,0,-44,3,-47],cream)
+       disk(39,-39,3.2,ink)
+       disk(39,-39,2.15,aim?'#e49d47':'#4f9cbd')
+       disk(38.5,-39.7,1.25,'#ffffd9')
+       c.rotate(Math.PI/2)
+     }
+   }
+   function knob(key){
+     const fire=key==='firing',aim=key==='aimKnob'
+     disk(0,1,20,'#09223e',ink,2.5)
+     disk(0,-1,18.5,fire?ramp(18,'#fff394','#ffa126','#eb5121'):aim?ramp(18,'#fffbe0','#ffdc73','#e49232'):ramp(18,'#dcffff','#65e3e6','#0b95be'),fire?'#fff0aa':aim?'#ffdf82':'#aefff7',1.6)
+     arc(16,3.77,4.73,'#fffef2',2)
+     if(fire||aim){
+       disk(0,0,8,null,ink,1.8);disk(0,0,2,fire?'#ef3022':ink)
+       for(let i=0;i<4;i++){
+         path([0,-5,0,-12],null,ink,2);c.rotate(Math.PI/2)
+       }
+     }else{
+       for(let i=0;i<4;i++){
+         path([-3.3,-7,0,-11,3.3,-7],null,ink,2.3);c.rotate(Math.PI/2)
+       }
+       disk(0,0,2.8,cream,ink,1.8)
+     }
+   }
+   function push(key){
+     const pause=key==='pause',off=key==='off',r=pause?21:31
+     disk(0,1,r,'#082441',ink,3)
+     disk(0,0,r,null,ramp(r,off?'#91c7d3':'#fff3ad',off?'#447c99':'#ca7925',off?'#6298ad':gold),2.8)
+     disk(0,0,r-3,'#03213c',ink,1.5)
+     const color=pause?ramp(r,'#58eee0','#0ba4c1','#005b94'):off?ramp(r,'#4683a2','#154369','#0f3354'):ramp(r,'#ffdb62','#ff9423','#ee4725')
+     disk(0,-1,r-5,color,off?'#568599':pause?'#9cfff4':'#fff3a1',1.5)
+     arc(r-8,3.68,4.49,off?'#7aacc0':cream,2.1)
+     if(pause){
+       for(const x of [-4.6,4.6]){
+         path([x,-6,x,6],null,ink,7)
+         path([x,-7,x,5],null,'#f6fff5',4.3)
+       }
+     }
+   }
+   function face(key){
+     const active=key==='current',ready=key==='ready',r=key==='reload'||ready?40:32.5
+     function shape(t,y,fill,edge,w){
+       const u=r-t,v=30-t,d=11-t
+       c.beginPath();c.moveTo(-u+d,y-v)
+       c.lineTo(u-d,y-v);c.quadraticCurveTo(u,y-v,u,y-v+d)
+       c.lineTo(u,y+v-d);c.quadraticCurveTo(u,y+v,u-d,y+v)
+       c.lineTo(-u+d,y+v);c.quadraticCurveTo(-u,y+v,-u,y+v-d)
+       c.lineTo(-u,y-v+d);c.quadraticCurveTo(-u,y-v,-u+d,y-v)
+       c.closePath();finish(fill,edge,w)
+     }
+     shape(0,1,ink,ink,2)
+     shape(.5,0,active?ramp(30,'#fff5ae','#ffb42d','#ffce65'):ready?ramp(30,'#ffe99c','#b3522f','#ffa643'):ramp(30,'#92d4e2','#2e6284','#5da0b5'))
+     shape(active?3.4:2,0,ink)
+     shape(active?4.5:3,0,active?ramp(30,'#1b7292','#154363','#052447'):ready?ramp(30,'#b5672e','#804029','#402033'):ramp(30,'#165479','#0a304e','#061e39'))
+     path([-r+10,-29,-r+20,-29],null,active?'#fffce1':'#d9ffff',1.5)
+     if(active){
+       path([-r+2,7,-r+2,-6],null,'#fffaaf',2)
+       path([r-2,7,r-2,-6],null,'#fffaaf',2)
+     }
+   }
+   return (key,x,y,scale)=>{
+     c.save();c.translate(x,y);c.scale(scale,scale);c.lineJoin=c.lineCap='round'
+     if(key==='move'||key==='aim')dial(key==='aim')
+     else if(key==='moveKnob'||key==='aimKnob'||key==='firing')knob(key)
+     else if(key==='dash'||key==='off'||key==='pause')push(key)
+     else face(key)
+     c.restore()
+   }
+ }
+ const direct=painter(screen)
+ function bake(){
+   const atlas=layer(768,376)
+   if(!atlas||atlas===screen.canvas)throw Error('需要独立画布')
+   if(atlas.width!==768)atlas.width=768
+   if(atlas.height!==376)atlas.height=376
+   const paint=painter(atlas.getContext('2d'))
+   for(const key of Object.keys(cells)){
+     const [x,y,w,h]=cells[key]
+     paint(key,2*x+w,2*y+h,2)
+   }
+   sheet=atlas
+ }
+ function draw(key,x,y,scale=1){
+   if(layer){
+     try{
+       if(!sheet)bake()
+       const [u,v,w,h]=cells[key]
+       screen.drawImage(sheet,u*2,v*2,w*2,h*2,x-w*scale/2,y-h*scale/2,w*scale,h*scale)
+       return
+     }catch(_){sheet=layer=null}
+   }
+   direct(key,x,y,scale)
+ }
+ function arrows(x,y,disabled){
+   for(const d of [-6.5,6.5]){
+     screen.beginPath();screen.moveTo(x+d-5,y-9);screen.lineTo(x+d+3,y);screen.lineTo(x+d-5,y+9)
+     screen.strokeStyle=disabled?ink:'#923819';screen.lineWidth=7;screen.stroke()
+     screen.strokeStyle=disabled?'#91adc0':cream;screen.lineWidth=4.1;screen.stroke()
+   }
+ }
+ return {draw,arrows,cache:create=>{layer=create}}
+}
+
 function createControls(c,s,art,{box,ring,line,label,gradient,clear}){
- const ink='#062236',mint='#6bf5d4',gold='#ffcd63',ice='#ebffff',red='#ff9985',tau=Math.PI*2
+ const panel=instrumentPanel(c)
+ const ink='#062236',mint='#6bf5d4',gold='#ffcd63',ice='#ebffff',red='#ff9985'
  let geo,draft=null,grab=null,note='',actions=[],cache,live=null
  const active=()=>draft!==null
  function resize(H,top,bottom,R){
@@ -152,24 +306,20 @@ function createControls(c,s,art,{box,ring,line,label,gradient,clear}){
  function paint(key,p){
    const {x,y}=p,{R}=geo,held=grab&&grab.key===key
    const k=held?(grab.blocked?red:gold):mint
-   const fill=held?'#274b59':'#092c40'
    if(key==='left'||key==='right'){
-     ring(x,y,R,fill,k,2);ring(x,y,R-6,null,'#317282',1.15)
-     for(let i=0;i<16;i++){
-       const a=i*tau/16,u=Math.cos(a),v=Math.sin(a),r=R-(i%4?11:16)
-       line(x+u*r,y+v*r,x+u*(R-6),y+v*(R-6),'#81bbca',1.3)
-     }
-     ring(x,y,20,gradient(y-20,40,'#e9ffff','#6097b4'),ice,1.4)
-     if(key==='right')ring(x,y,8,null,ink,1.7)
-     for(const j of [-1,1]){line(x+5*j,y,x+12*j,y,ink,1.6);line(x,y+5*j,x,y+12*j,ink,1.6)}
+     panel.draw(key==='left'?'move':'aim',x,y,R/57)
+     panel.draw(key==='left'?'moveKnob':'aimKnob',x,y)
+     if(held)ring(x,y,R,null,k,3)
      label(key==='left'?'移动':'射击',x,y+R+10,12,ice,true)
    }else if(key==='dash'){
-     ring(x,y,32,ink,k,1.5);ring(x,y,27,gradient(y-27,54,'#ffc455','#ee731d'),'#ffeca2',1.6)
-     for(const j of [-6,6]){line(x+j-5,y-9,x+j+3,y,ice,3.6);line(x+j-5,y+9,x+j+3,y,ice,3.6)}
+     panel.draw('dash',x,y)
+     panel.arrows(x,y)
+     if(held)ring(x,y,32,null,k,3)
      label('无敌冲刺',x,y+46,12,gold,true)
    }else{
      const gun=key!=='reload',half=gun?32.5:40
-     box(x-half,y-31,half*2,62,11,fill,k,1.4)
+     panel.draw(gun?'slot':'reload',x,y)
+     if(held)box(x-half,y-31,half*2,62,10,null,k,3)
      if(gun){
        const i=Number(key[3])
        const id=s.guns[i]
@@ -184,25 +334,26 @@ function createControls(c,s,art,{box,ring,line,label,gradient,clear}){
  function draw(){
    const {H,top,start,floor}=geo
    c.save()
-   c.fillStyle=gradient(0,H,'#104456','#041c31');c.fillRect(0,0,390,H)
+   c.fillStyle=gradient(0,H,'#14658a','#03162e');c.fillRect(0,0,390,H)
    label('手机按键布局',195,top+32,19,ice,true)
    label('拖动按键调整位置，同类按键可拖到一起互换',195,top+72,13,'#bde8eb')
    for(const [id,text,x,y,w] of actions){
      const save=id==='save',on=grab?.action?.[0]===id
-     box(x,y,w,40,12,on?gold:save?mint:'#113a51',save?mint:'#61899b',1.3)
+     box(x,y+2,w,40,13,ink,ink,2)
+     box(x,y,w,40,12,on?gold:save?gradient(y,40,'#a6ffe4','#22cfbe'):gradient(y,40,'#19638a','#0c3753'),save?'#dcfff3':'#7ec5db',1.4)
+     line(x+11,y+3,x+w*.42,y+3,save?'#ecffdd':'#a5e3eb',1.5)
      label(text,x+w/2,y+20,15,on||save?ink:ice,true)
    }
    const gap=start-top-183
    if(gap>80){
      const y=top+144+gap*.5,r=Math.min(67,gap*.43)
-     ring(195,y,r,null,'rgba(87,218,216,.16)',1.6)
-     ring(195,y,r*.76,'rgba(3,34,56,.26)','rgba(87,218,216,.30)',1.4)
+     panel.draw('move',195,y,r/57)
      c.save();c.translate(195,y);c.scale(r/52,r/52)
      art.diver(0,0,-Math.PI/2,s.clock,false,0,false,false);c.restore()
    }
    const hint=grab?.blocked?'此处会挡住其他按键':grab?.swap?'松手交换这两个按键':grab?.key?'松手放置按键':note||'下方区域可放置按键'
    label(hint,195,start-20,14,grab?.blocked?red:grab?.key||note?gold:mint,true)
-   box(2,start,386,floor-start,16,'rgba(2,18,34,.58)','#3a7786',1.3)
+   box(2,start,386,floor-start,16,'rgba(2,18,34,.58)','#4794b1',1.3)
    c.beginPath()
    for(let x=15;x<390;x+=20)for(let y=start+13;y<floor-6;y+=20)c.rect(x,y,1.6,1.6)
    c.fillStyle='rgba(97,212,231,.29)';c.fill()
@@ -213,7 +364,7 @@ function createControls(c,s,art,{box,ring,line,label,gradient,clear}){
    if(grab?.key)paint(grab.key,grab.pos)
    c.restore()
  }
- return {resize,layout,open,cancel,active,draw,down,motion,up}
+ return {resize,layout,open,cancel,active,draw,down,motion,up,panel}
 }
 module.exports=createControls
 module.exports.geometry=geometry

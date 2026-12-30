@@ -129,11 +129,16 @@ async function main(){
         const bytes=atlas.getContext('2d').getImageData(156*k,0,156,120).data
         if(bytes.some((v,i)=>i%4===3&&v>0))guns++
       }
-      tests.push([key,textures.size,guns,blits>0,world.width,world.height,pixel[3]])
+     // 双摇杆、暂停、枪位及换弹的静态键帽必须合在一张离屏图里，跨帧复用。
+     const pads=[...textures].find(t=>t.width===768&&t.height===376)
+     const baked=pads&&pads.getContext('2d')
+     const hud=!!baked&&[[120,120],[360,120],[552,168],[70,308],[700,294]].every(([x,y])=>
+       baked.getImageData(x-22,y-22,44,44).data.some((v,i)=>i%4===3&&v>0))
+     tests.push([key,textures.size,guns,hud,blits>0,world.width,world.height,pixel[3]])
     }
     return tests
   })
-  assert.deepEqual(results,[['offscreen',4,7,true,390,844,255],['canvas',4,7,true,390,844,255],['fallback',0,0,false,390,844,255]])
+  assert.deepEqual(results,[['offscreen',5,7,true,true,390,844,255],['canvas',5,7,true,true,390,844,255],['fallback',0,0,false,false,390,844,255]])
   if(errors.length)throw new Error(errors.join('|'))
   console.log('PASS consent, local sign-in, first story, tutorial, return home, web, simulated WeChat canvas, offscreen textures and fallback')
  }finally{await b.close()}

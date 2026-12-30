@@ -1,6 +1,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const {swimSpeed}=require('../minigame/impact')
 const {drive,battleFrames,seeded}=require('./balance.cjs')
 const {base}=require('../minigame/channels')
 const run=(s,n)=>{while(n-->0)s.tick(1/60)}
@@ -434,8 +435,17 @@ for(const [level,phase,counts] of [[4,1,[7,0,15,0]],[4,2,[0,6,0,12]],[4,3,[6,0,3
      assert.equal(b.flight,1);assert(b.hazards.length)
      const {x,y}=s.p
      s.pause();run(s,10);assert.equal(b.flight,1);s.resume()
-     if(dodge)s.move(b.skill==='雷狱'?-1:1,0)
-     run(s,Math.round(b.travel*60)-1)
+     const frames=Math.round(b.travel*60)-1
+     if(dodge&&b.skill==='雷狱'){
+       // 游到两道雷束的空隙中央就停，持续横移会撞上相邻雷束。
+       const offset=(lanes[1].x-lanes[0].x)/2
+       const n=Math.round(Math.abs(offset)*60/swimSpeed(level,true))
+       assert(n>0&&n<=frames,'落雷前应能游到空隙中央')
+       s.move(Math.sign(offset),0);run(s,n);s.move(0,0);run(s,frames-n)
+     }else{
+       if(dodge)s.move(1,0)
+       run(s,frames)
+     }
      assert.equal(b.hazards[0].x,x);assert.equal(b.hazards[0].y,y)
      assert.equal(s.hits,0,b.skill);assert(b.flight>0)
      s.air=100;run(s,1)
@@ -461,9 +471,10 @@ for(const [phase,index] of [[1,3],[2,0],[3,1]]){
    assert.equal(zones.length,phase)
    assert.equal(zones[0].x,s.p.x)
    run(s,18)
+   const stride=swimSpeed(s.level,true)/60
    let dest
    for(let n=1;n<=70&&!dest;n++)for(const side of [-1,1]){
-     const x=s.p.x+(96/60)*n*side
+     const x=s.p.x+stride*n*side
      if(Math.abs(x-b.cx)<=limit&&zones.every(h=>Math.abs(x-h.x)>=h.w/2+s.p.r+4)){dest={side,n};break}
    }
    assert(dest,b.skill+' 无横移空间 '+dx)

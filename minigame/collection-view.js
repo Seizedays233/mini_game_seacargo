@@ -33,7 +33,10 @@ module.exports=function createCollectionView(c,s,ui){
    if(!a)return
    const y=top+104
    c.save();c.globalAlpha=Math.min(1,s.findLeft*4)
-   box(14,y-20,193,40,14,'rgba(6,32,49,.95)',gold,1.3)
+   box(14,y-18,193,40,14,shade,shade,1.5)
+   box(14,y-20,193,40,14,gradient(y-20,40,'#185986','#072440'),'#68afca',1.2)
+   ring(38,y,18,shade,a.rarity==='稀有'?'#86efff':gold,1.5)
+   box(155,y-13,46,26,10,shade)
    badge(38,y,a.icon,.87)
    label(a.name,61,y+1,14,cream,true,'left')
    label(s.findNumber+' / '+q.total,179,y+1,14,gold,true)
@@ -106,14 +109,19 @@ module.exports=function createCollectionView(c,s,ui){
  }
  function porthole(x,y,r,item,known){
    c.save();c.translate(x,y);c.scale(r/48,r/48)
-   ring(0,2,48,'#86663d')
-   ring(0,0,47,gradient(-47,94,'#ffda76','#ab5c27'),dark,1.6)
-   ring(0,0,40,gradient(-39,78,'#227286','#09304a'),dark,2)
+   const metal=gradient(-47,94,'#ffed91','#f1a026')
+   metal.addColorStop(.38,'#ffbf45');metal.addColorStop(.75,'#ba5c1d')
+   ring(0,3,48,'#85451e',dark,1.6)
+   ring(0,0,47,metal,dark,1.6)
+   ring(0,0,45.5,null,'#fff5b9',.9)
+   ring(0,0,40,gradient(-39,78,'#10739c','#04244a'),dark,2)
+   ring(0,0,37,null,'#70def28a',1)
    for(let i=0;i<8;i++){
      const a=i*tau/8,u=Math.cos(a)*43.5,v=Math.sin(a)*43.5
      ring(u,v,1.7,'#61371a');ring(u-.4,v-.6,1.3,'#fff1b0')
    }
-   c.beginPath();c.arc(0,0,35,3.68,4.72);c.strokeStyle='#98dae1';c.lineWidth=2.2;c.stroke()
+   c.beginPath();c.arc(0,0,34,3.68,4.5);c.strokeStyle='#a6eefa';c.lineWidth=2.2;c.stroke()
+   ring(0,-34,1.7,'#a6eefa')
    if(known)badge(0,Math.sin(s.clock*2)*1.5,item.icon,1.82)
    else silhouette(0,0,item,78)
    c.restore()
@@ -133,11 +141,13 @@ module.exports=function createCollectionView(c,s,ui){
  function postcard(i,a,y,big=false){
    const {known,owned,locked}=status(i,a)
    const h=big?326:232,sep=big?129:70,ink='#11364b',rust='#aa4329'
-   box(35,y+4,320,h,13,'#896344')
-   box(35,y,320,h,13,gradient(y,h,'#fff8e4','#ffeac1'),'#fff9e8',1.2)
+   box(35,y+5,320,h,13,'#af6637','#03132d',2.5)
+   box(35,y+2,320,h,13,'#ffcd85','#9f5d2d')
+   box(35,y,320,h,13,gradient(y,h,'#fffae8','#ffeac1'),'#fff9e8',1.2)
+   box(40,y+12,310,h-24,8,null,'#d9aa6380')
    for(let j=0;j<26;j++){
      const x=46+j*11.7
-     for(const v of [y+7,y+h-7])line(x,v+1.2,x+4.5,v-1.2,j%2?'#3d9092':'#d66549',2.2)
+     for(const v of [y+6,y+h-6])line(x,v+1.6,x+5,v-1.6,j%2?'#207d98':'#dc5b3b',2.6)
    }
    const type=known?a.name:locked?'尚未解锁':'尚未发现'
    const titleX=big?155:51,mid=y+(big?69:39)
@@ -148,12 +158,12 @@ module.exports=function createCollectionView(c,s,ui){
      const x=titleX+measure(type,big?20:18)+10,rare=a.rarity==='稀有'
      // 大卡片把稀有度放在标题下，避免长标题挤住右侧邮戳。
      const bx=big?titleX:x,by=big?mid+28:mid
-     box(bx,by-10,40,20,6,rare?'#c3e9f5':'#ebdfc5')
-     label(a.rarity,bx+20,by,12,rare?'#12699a':'#74573b',true)
+     box(bx,by-10,40,20,6,rare?'#c3efff':'#ffdda1',rare?'#65adc1':'#d0a468')
+     label(a.rarity,bx+20,by,12,rare?'#0b537c':'#80441e',true)
      if(owned)stamp(310,mid,'已入柜')
      else if(!big)label('待存档',333,mid,13,rust,true,'right')
    }
-   line(51,y+sep,339,y+sep,'#d3b687',1)
+   for(let x=51;x<338;x+=9)line(x,y+sep,x+5,y+sep,'#c7a375',1.25)
    const cy=y+sep+(h-sep-6)/2
    if(known){
      const step=big?26:22
@@ -180,13 +190,19 @@ module.exports=function createCollectionView(c,s,ui){
      label(approach+'   ·   '+total+' '+time,195,y+119,12.5,mint,true)
      label(stats,195,y+135,11.5,pale)
    }else label((s.record?'新纪录  ':'用时  ')+time+'     '+stats,195,y+127,12.5,pale)
-   box(44,y+145,302,114,16,'#0d4051','#27647a')
+   box(44,y+146,302,114,16,'#4b85a7')
+   box(44,y+145,302,114,16,gradient(y+145,114,'#082543','#124468'),shade,1.6)
    label('累计完成度',60,y+166,14,white,true,'left')
    if(q.added)label('本次新收 '+q.added+' 件',192,y+167,12,gold,true)
    else label('可分次达成',192,y+167,12,mint,true)
    label(q.score+'%',326,y+167,24,all?gold:mint,true,'right')
-   box(60,y+182,270,5,2.5,dark)
-   box(60,y+182,270*q.score/100,5,2.5,all?gold:mint)
+   box(58,y+180,274,10,5,'#041934','#285378')
+   if(q.score){
+     const width=270*q.score/100
+     box(60,y+182,width,6,3,gradient(y+182,6,all?'#fff29f':'#99ffed',all?'#ffa81a':'#1ec8ae'))
+     if(width>6)line(63,y+183,57+width,y+183,'#faffffab',1)
+   }
+   for(const x of [143,247])line(x,y+198,x,y+228,'#417097')
    const names=['送达','收集 '+q.found+'/'+q.total,'无伤']
    const centers=[92,195,298],stamps=s.stamps[s.level]
    const values=[stamps&1?50:0,q.collectionScore,stamps&4?10:0]
@@ -197,6 +213,7 @@ module.exports=function createCollectionView(c,s,ui){
    })
    const paid=stagePay(s,s.level)
    const hint=s.previewBoss||s.dockPreview?'单独试玩':'本关津贴  '+paid+' / 200     '+(s.earned?'本次 +'+s.earned:all?'已领满':'提升完成度可再领')
+   box(51,y+235,288,20,9,'#072443')
    label(hint,195,y+245,12.5,all?gold:mint,true)
  }
  return {badge,silhouette,pickup,toast,result,cell,postcard,status}

@@ -3,7 +3,7 @@ const {albums}=require('./collection')
 const catalogOrder=require('./catalog-order')
 // 藏品柜和图鉴共用格位、选中物、页码与排序。物品归属关卡只用来读存档和显示来源。
 const slots=albums.flatMap((list,level)=>list.map(item=>({level,item,rarity:item.rarity})))
-const white='#f2fffe',pale='#b6d8e2',mint='#68f2d4',gold='#ffce6a'
+const white='#fff6dc',pale='#c1dcef',mint='#68f2d4',ink='#041a33'
 module.exports=function createCabinet(c,s,ui){
  const {box,ring,line,label,gradient,register,collection,shareRelic,board}=ui
  const state=({level,item})=>collection.status(level,item)
@@ -38,6 +38,25 @@ module.exports=function createCabinet(c,s,ui){
    if(!book&&id==='cabShare'+item.key&&collection.status(level,item).owned)shareRelic(level,item.id)
    return false
  }
+ // 玻璃陈列格。普通件用暖黄铜衬圈，稀有件用发光蓝釉，未知件仅透出剪影。
+ function display(x,top,h,cy,size,known,rare,date){
+   const rim=rare?'#77eaff':known?'#4e91ac':'#2a5874'
+   const enamel=gradient(top,h,rare?'#1785a9':known?'#185a7a':'#103452',rare?'#11395d':'#071e39')
+   enamel.addColorStop(.68,rare?'#115c8b':known?'#0a3553':'#0d2d49')
+   box(x-38,top+2,76,h,11,ink,ink,1.6)
+   box(x-38,top,76,h,11,enamel,rim,known?1.3:1)
+   const r=size*.46
+   ring(x,cy+1,r+1.6,ink)
+   const bezel=gradient(cy-r,2*r,rare?'#ddffff':known?'#ffe69e':'#194363',rare?'#4adbff':known?'#eea248':'#356580')
+   bezel.addColorStop(.62,rare?'#3485b1':known?'#9a602f':'#1b4763')
+   ring(x,cy,r,gradient(cy-r,2*r,'#031b36',rare?'#139bb7':known?'#1d6684':'#295775'),bezel,known?2:1)
+   if(known){
+     // 舷窗顶部的反光不覆盖藏品。背光和底部铭牌留在玻璃后面。
+     c.beginPath();c.arc(x,cy,r-3,3.62,4.47)
+     c.strokeStyle='#a8edff91';c.lineWidth=1.5;c.stroke()
+     box(x-35,top+h-(date?34:21),70,date?31:18,6,rare?'#072e4b':'#061f38')
+   }
+ }
  function grid(y,book){
    catalog.controls(ui,y,book?113:70)
    const pitch=book?92:106,h=pitch-6
@@ -45,21 +64,18 @@ module.exports=function createCabinet(c,s,ui){
      const row=slots[id],{item}=row,{known,pending}=state(row)
      const x=72+82*(j%4),top=y+(book?152:110)+Math.floor(j/4)*pitch
      const rare=known&&item.rarity==='稀有',date=known&&catalog.date(time(row))
-     const cy=top+h/2-(known?(date?15:9):0),size=book?54:65
-     const rim=rare?'#72d6ff':known?'#367586':'#254b60'
-     box(x-38,top+2,76,h,11,'#041d2d')
-     box(x-38,top,76,h,11,gradient(top,h,rare?'#1e6586':known?'#164e61':'#13374a',rare?'#103755':known?'#0b3045':'#0b273a'),rim,rare?1.5:1)
-     ring(x,cy,size*.46,known?'#09283c':'#1f4356',known?'#356579':'#294e60',1)
+     const cy=top+h/2-(known?(date?17:11):0),size=(book?54:65)-(date?6:0)
+     display(x,top,h,cy,size,known,rare,date)
      if(known){
        collection.badge(x,cy,item.icon,size/40)
        if(rare){
-         box(x-35,top+3,20,16,5,'#95ecff')
-         label('稀',x-25,top+11,10.5,'#0a4164',true)
+         box(x-36,top+2,19,18,6,gradient(top,18,'#e4ffff','#5deaef'),ink,1.4)
+         label('稀',x-26.5,top+11,11,'#073655',true)
        }
        if(pending)ring(x+29,top+9,4,mint,'#06253a',1.2)
-       const font=Math.min(12.5,12.5*69/ui.measure(item.name,12.5))
-       label(item.name,x,top+h-(date?26:14),font,rare?'#a5efff':white,true)
-       if(date)label(date,x,top+h-10,10.5,pale)
+       const font=Math.min(12.5,12.5*67/ui.measure(item.name,12.5))
+       label(item.name,x,top+h-(date?26:12),font,rare?'#a5efff':white,true)
+       if(date)label(date,x,top+h-11,10.5,pale)
      }else collection.silhouette(x,cy,item,size)
      register((book?'relicSlot':'cabItem')+id,x-39,top,78,h+2)
    })
@@ -71,6 +87,7 @@ module.exports=function createCabinet(c,s,ui){
    label(r.chapter.id+'-'+r.number+'  '+r.name,195,cy,16,white,true)
    for(const d of [-1,1]){
      const x=195+d*137
+     ui.skin?.key(x-21,cy-16,42,32,'blue',11)
      for(const j of [-1,1])line(x-d*3,cy+j*7,x+d*4,cy,mint,2.6)
      register(d<0?'cabPrev':'cabNext',x-23,cy-19,46,38)
    }

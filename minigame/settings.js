@@ -4,7 +4,7 @@ const {name:gameName}=require('./brand')
 const {version:fallbackVersion,feedbackEmail,privacyDate}=require('./product')
 const white='#efffff',mint='#68f4d3',navy='#052439',pale='#afd0df',gold='#ffce77'
 module.exports=function settings(s,ui,env){
- const {box,label,register,gradient,line,ring,measure,openControls}=ui
+ const {box,label,register,gradient,line,ring,measure,openControls,skin,collection}=ui
  const a=s.account,handbook=createHandbook(s,ui)
  let version=fallbackVersion
  try{version=env.wx?.getAccountInfoSync?.().miniProgram.version||version}catch(_){}
@@ -13,7 +13,7 @@ module.exports=function settings(s,ui,env){
    ['登录与头像',a.demo?'本机试玩仅模拟登录，档案保存在本设备，不调用微信或上传信息。':'微信登录用于识别你的游戏存档。我们通过微信云环境核验账号，使用内部编号保存进度。可授权显示微信头像，也可选择阿驰头像。','微信头像只在本次会话内显示。我们不保存头像、昵称或手机号。本机记住登录和授权选择，退出后需重新确认。'],
    ['档案与退出','登录后保存解锁进度、最快时间、邮戳、藏品、首领击破次数与用时、探索记录和按键布局。使用随机设备标记合并击破次数，防止重复计数。','装备和插件也随账号同步。退出后停止自动登录，返回登录页。已上传的账号档案会保留，未完成的保存仅供原账号下次登录时补传。'],
    ['通关记录','每次送达会在本机保存关卡、日期、游戏版本、用时、收集与完成度、战斗表现、复活和重试次数。','登录后同步到该账号，便于统计个人成绩、恢复进度和核对异常。原本机进度仅随首次绑定账号同步。仅标准挑战全程成绩用于榜单候选，当前不公开排名。'],
-   ['分享与复活','分享藏品时，仅提供藏品卡片及其编号，不传递账号或存档。收件人可以看卡片，无法领取你的藏品。','启用群卡片复活时，本机临时保存失败现场，通过一次性凭证和群入口信息核对来源。仅记录发放状态。选择视频复活时，游戏依据完整播放结果发放奖励。'],
+   ['分享与复活','你可以保存或分享海图和明信片。明信片会显示本区送达和藏品数量。分享藏品只发送卡片及编号，对方无法领取。分享内容不含账号或存档。','启用群卡片复活时，本机临时保存失败现场，通过一次性凭证和群入口信息核对来源。仅记录发放状态。选择视频复活时，游戏依据完整播放结果发放奖励。'],
    ['反馈与数据管理','只有你点复制时才会把指定内容写入剪贴板。反馈模板包含游戏版本和关卡，由你自行填写和发送。请勿附带密码等敏感信息。','可在个人设置退出账号。需要咨询、查询、更正或删除已提交的数据，可通过反馈邮箱联系开发者。',feedbackEmail]
  ]
  function open(){view='main';msg='';attempt++}
@@ -64,38 +64,70 @@ module.exports=function settings(s,ui,env){
    if(line)label(line,50,y,size,color,false,'left')
    return y+34
  }
+ // 拨钮只用于当场生效的开关，与会切换页面的按键区分。开关两态保留文字提示。
+ function toggle(x,y,w,h,text,on){
+   const cy=y+h/2,cx=x+w-39,kx=cx+(on?13:-13)
+   box(x,y+2,w,h,11,'#031831')
+   box(x,y,w,h,11,gradient(y,h,'#134966','#0a2b48'),'#4182a0',1.2)
+   label(text,x+13,cy,15,white,true,'left')
+   box(cx-25,cy-12,50,24,12,gradient(cy-12,24,on?'#1abbad':'#213d59',on?'#76ffda':'#4d6782'),'#031831',2)
+   label(on?'开':'关',cx+(on?-10:10),cy,12,on?navy:white,true)
+   ring(kx,cy,9.5,gradient(cy-9,18,'#fffade',on?'#ffb238':'#9bc7d9'),navy,1.4)
+   ring(kx-2,cy-3,3,'#ffffffae')
+ }
+ // 账号信息画在一张邮局签发的纸票上，描绘撕线、票根与头像圆框。
+ function ticket(y){
+   box(33,y+82,324,94,15,'#031631')
+   box(34,y+81,322,92,14,gradient(y+81,92,'#fff9e4','#ffdfa6'),'#713d25',1.3)
+   box(37,y+84,316,86,11,null,'#dcad68')
+   for(let j=0;j<16;j++)line(48+j*13,y+90,52+j*13,y+87,j%2?'#41889c':'#d86041',2.3)
+   for(let j=0;j<10;j++)line(263,y+92+7*j,263,y+95+7*j,'#b78959',1.3)
+   for(const n of [81,173])ring(263,y+n,5,'#0a2b46')
+   ring(71,y+128,26,'#ffcf73','#102944',2)
+   ui.brand.portrait(71,y+128,24)
+ }
  function draw(y){
    const title={main:'个人设置',help:'玩法说明',keys:'键鼠操作',support:'关于与反馈',privacy:'隐私保护指引',login:'登录游戏',leave:'退出登录'}[view]
-   box(12,y,366,490,23,gradient(y,490,'#0f3c51','#061e34'),'#618da0',1.5)
-   label(title,34,y+34,21,white,true,'left')
-   if(view==='main')label('v'+version,131,y+35,12,pale,true,'left')
+   skin.frame(12,y,366,490,23)
+   const mark={main:7,help:3,support:6,privacy:3}[view]
+   if(mark==null||!skin.sprite(mark,50,y+34,36))collection.badge(50,y+34,view==='keys'||view==='main'?'gear':'key',.95)
+   label(title,76,y+34,21,'#fff4d5',true,'left')
+   if(view==='main')label('v'+version,170,y+35,Math.min(12,12*70/measure('v'+version,12)),pale,true,'left')
    else if(view!=='help')label(view==='privacy'?(page+1)+' / '+pages.length:'v'+version,350,y+34,13,mint,true,'right')
-   line(34,y+63,356,y+63,'#336075',1)
+   skin.divider(34,y+63,322)
    const btn=(id,text,dy,primary=false,x=34,w=322,h=45)=>{
-     box(x,y+dy,w,h,12,primary?mint:'#123e54',primary?null:'#477284',1.1)
-     label(text,x+w/2,y+dy+h/2,15,primary?navy:white,true)
+     const cy=y+dy+h/2
+     const style=id==='Logout'?'red':!primary?w>300?'royal':'blue':id==='Layout'||id==='Login'?'gold':'mint'
+     skin.key(x,y+dy,w,h,style,h<=34?9:12)
+     const icon={Layout:'gear',Keys:'compass',Support:'letter',Privacy:'key',Sync:'seal'}[id]
+     const center=x+w/2+(icon?15:0)
+     if(icon)collection.badge(center-measure(text,15)/2-18,cy,icon,.71)
+     label(text,center,cy-.5,15,primary&&id!=='Logout'?navy:white,true)
      if(!a.busy)register('pref'+id,x,y+dy,w,h)
+   }
+   const option=(id,text,dy,x,w,h)=>{
+     toggle(x,y+dy,w,h,text,s[id])
+     if(!a.busy)register('pref'+id[0].toUpperCase()+id.slice(1),x,y+dy,w,h)
    }
    if(view==='main'){
      btn('Help','玩法说明',13,false,249,107,39)
-     box(34,y+81,322,92,16,'#062638','#306278',1)
-     ring(70,y+127,24,'#0e485a','#70ebd0',1.5)
-     ring(70,y+120,6,mint);box(58,y+130,24,9,5,mint)
-     label(a.user?(a.demo?'本机试玩账号':'微信玩家  '+a.user.slice(-6)):a.busy?'正在登录…':'游客',107,y+111,16,white,true,'left')
+     ticket(y)
+     label(a.user?(a.demo?'本机试玩账号':'微信玩家  '+a.user.slice(-6)):a.busy?'正在登录…':'游客',107,y+116,16,navy,true,'left')
      const status=a.logError?'本局明细未写入，请检查存储':a.state==='storage'?'本机存储不足，请腾出空间':a.user?({syncing:'正在保存…',pending:'等待保存',offline:'本机待同步，稍后重试',storage:'本机存储不足，请腾出空间'}[a.state]||(a.demo?'本机模拟存档':'云档案已同步')):a.demo?'登录后可在本机模拟存档':'进度保存在此设备'
-     label(status,107,y+142,12,pale,false,'left')
+     label(status,107,y+142,Math.min(12,12*148/measure(status,12)),a.logError||a.state==='storage'?'#a32f26':'#35526d',false,'left')
      btn('Account',a.user?'退出':'登录',106,!a.user,275,68,41)
      if(s.keyboard){
        btn('Keys','键鼠操作',189,true,34,153)
        btn('Layout','按键布局',189,false,202,154)
      }else btn('Layout','按键布局',189,true)
-     btn('Privacy','隐私保护指引',247,false,34,153)
+     btn('Privacy','隐私保护指引',247,false,34,a.user?153:322)
      if(a.user)btn('Sync',a.demo?'保存本机档案':'同步云档案',247,false,202,154)
      btn('Support','关于与反馈',305,false,34,153)
-     btn('Numbers','伤害数字   '+(s.numbers?'开':'关'),305,s.numbers,202,154)
-     btn('Music','背景音乐   '+(s.music?'开':'关'),363,s.music,34,153,40)
-     btn('Sound','游戏音效   '+(s.sound?'开':'关'),363,s.sound,202,154,40)
+     option('numbers','伤害数字',305,202,154,45)
+     option('music','背景音乐',363,34,153,40)
+     option('sound','游戏音效',363,202,154,40)
    }else if(view==='privacy'){
+     box(32,y+76,326,271,14,gradient(y+76,271,'#0f3855','#081f3a'),'#346481')
      label(pages[page][0],40,y+94,17,mint,true,'left')
      label(privacyDate,350,y+94,12,pale,false,'right')
      let top=y+130
@@ -112,14 +144,16 @@ module.exports=function settings(s,ui,env){
      ]
      rows.forEach(([key,action],i)=>{
        const v=y+88+i*37
-       if(i%2===0)box(34,v-16,322,32,9,'#123e54')
-       label(key,47,v,14,mint,true,'left')
+       box(34,v-16,322,32,9,i%2?'#082844':'#0b3654')
+       box(40,v-12,151,24,7,gradient(v-12,24,'#2b7395','#144267'),'#508da8')
+       label(key,115,v,14,'#fff8db',true)
        label(action,343,v,14,white,true,'right')
      })
      label('所有武器都能按住左键连射，松开即停。',195,y+390,13,pale)
      label('按键布局只调整手机触控位置。',195,y+413,12,pale)
    }else if(view==='support'){
      label(gameName,195,y+103,23,gold,true)
+     box(34,y+131,322,69,14,'#06243c','#346481')
      label('问题反馈邮箱',195,y+151,13,pale)
      label(feedbackEmail,195,y+179,18,mint,true)
      wrap('复制模板，填写问题和操作步骤，再用自己的邮箱发给我们。',y+219)

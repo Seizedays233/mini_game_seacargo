@@ -47,7 +47,8 @@ function trial(gear={},bossPreview=0){
  assert.deepEqual([0,13,26,39,52,65,78].map(blastDamage),[60,50,40,30,20,10,0])
  assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60,15,14,24])
  assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90,22.5,21,36])
- assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,...Array(15).fill(100)]);assert.equal(swimSpeed(4,true),96)
+ assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[104,104,104,...Array(15).fill(108)])
+ for(const level of [2,4,7,9,13,17])assert.equal(swimSpeed(level,true),104)
  const impact=createImpact(s)
  assert.deepEqual([10,20,30,40,50,60,120].map(n=>impact.power({},n,true)),[20,30,50,60,80,90,180])
  s.reset(0)
@@ -136,14 +137,14 @@ for(const boss of [0,5]){
 // 脚蹼影响普通游速，不改变冲刺距离。
 for(const boss of [0,5]){
  const s=trial({speed:1.1},boss),start=s.p.x
- s.move(1,0);tick(s,30);near(s.p.x-start,96*1.1/2)
+ s.move(1,0);tick(s,30);near(s.p.x-start,swimSpeed(s.level,s.boss?.active)*1.1/2)
 }
 {
  const s=trial()
  s.reset(4);s.begin();s.gear=Object.freeze({...s.gear,speed:1.1})
  Object.assign(s.p,s.sea.at(310));s.items=[];s.enemies=[];s.barrels=[]
  const start=s.p.y
- s.move(0,-1);tick(s,30);near(start-s.p.y,55)
+ s.move(0,-1);tick(s,30);near(start-s.p.y,swimSpeed(s.level)*1.1/2)
 }
 {
  const s=trial({speed:1.1}),start=s.p.y

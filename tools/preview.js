@@ -6,7 +6,9 @@ const {phaseTrial,phasePreview,phase,teaKit,teaPierce,teaRounds,firstTeaMove}=bo
 const rangeTrial=localReview&&params.get('range')==='1'&&!['preview','boss','tutorial','relic'].some(k=>params.has(k))
 const defeatTrial=localReview&&bossPreview===8&&!params.has('approach')&&['hit','air'].includes(params.get('defeat'))
 const teaReel=teaKit&&phaseTrial&&params.get('reel')==='1'
-const desktopTools=!teaReel&&(params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/)
+const menuReview=localReview&&(params.get('ui')==='1'||params.get('atlas')==='1')&&!['boss','preview','range','tutorial','chapter','firstRun','upgrades','gallery','unlock','relic','rescue'].some(k=>params.has(k))
+const atlasReview=menuReview&&params.get('atlas')==='1'
+const desktopTools=!teaReel&&(!menuReview||params.get('desktop')==='1')&&(params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/)
 const review=rangeTrial||Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=18||params.get('tutorial')==='1'
 const desktop=desktopTools||((!review||rangeTrial)&&keyboardInput)
 const trial=review&&(rangeTrial||desktop||params.get('tutorial')==='1')?{'harbor-v1-open':17,'harbor-v1-last':rangeTrial?9:previewLevel>=1&&previewLevel<=18?previewLevel-1:0,
@@ -79,11 +81,28 @@ const playerOptions={
  },
  write(k,v){if(trial){if(trialPersistent(k))return deviceWrite(k,v);trial[k]=v;return true}if(secondSave||firstRun)return deviceWrite(k,v);try{localStorage.setItem(k,v);return true}catch(e){return false}},
 }
+// 海图试玩用三种进度展示圆满、已送达和进行中。整份档案和逐局统计只存于本页内存。
+if(menuReview){
+ const {profile}=demoProgress(false,true),memory=new Map()
+ const read=k=>memory.get(k)??null,write=(k,v)=>{memory.set(k,String(v));return true}
+ profile.open=14
+ const times=[48,56,95,107,151,82,92,139,108,173,73,76,89,142]
+ profile.stages=profile.stages.map((st,i)=>i>=times.length?{}:{
+   ...st,best:times[i],stamps:i<5?5:1,album:[6,12].includes(i)?0:st.album
+ })
+ profile.bossMet&=(1<<14)-1
+ write('harbor-account-demo',JSON.stringify(profile))
+ const stages=profile.stages.slice(0,5).map((st,i)=>({...st,bestChallengeMs:47000+9000*i}))
+ write('harbor-account-confirmed-demo',JSON.stringify({guest:0,own:0,stats:{stages}}))
+ for(const [k,v] of Object.entries({guide:'off',skip:'yes',taught:11,intros:127}))write('harbor-account-demo-'+k,v)
+ Object.assign(playerOptions,{fullTrial:true,atlasReview,read,write,deviceRead:read,deviceWrite:write})
+ document.title=(atlasReview?'邮路海图':'邮局首页')+' · 独立试玩'
+}
 // 第三章片尾先播放独立结局，退出短片后仍可检查该章的等级提示。
 if(finalePreview&&previewLevel===18&&!params.has('id'))playerOptions.rogueStart={mode:'stage',level:17,seed:requireLocal('./rogue').newSeed()}
 // 从过场起点审看，使用通关后同一套航行、跳过和靠泊逻辑。
-if(localReview&&previewLevel===4&&!bossPreview&&params.get('transit')==='1')
- playerOptions.studioStart=s=>s.reset(3,false,false,'transit')
+if(localReview&&[4,6,11].includes(previewLevel)&&!bossPreview&&params.get('transit')==='1')
+ playerOptions.studioStart=s=>s.reset(previewLevel-1,false,false,'transit')
 // buff=1 保留五箱随机试玩。all 或单个增益键直接套用实战时长，刷新即可再试。
 if(buffTrial)playerOptions.studioStart=s=>{
  const {x,y}=s.sea.at(buffMode==='1'?148:235)

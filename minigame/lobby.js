@@ -8,6 +8,7 @@ const {weaponStats,weaponDamage,swimSpeed}=require('./impact')
 const {privacyDate,version}=require('./product')
 const {name:gameName}=require('./brand')
 const createIdentity=require('./identity')
+const createAtlas=require('./postal-atlas')
 const mint='#71f5d7',ink='#03213a',pale='#afd5e4',gold='#ffcf68',white='#f4ffff'
 const seconds=ms=>ms>0?(ms/1000).toFixed(3)+' 秒':'—'
 const tau=2*Math.PI
@@ -17,18 +18,28 @@ module.exports=function createLobby(c,s,ui,env){
  const trialHome=!!(env.previewRun&&env.exitReview)
  const currentLevel=()=>ui.currentLevel?.()??s.unlocked
  let page=env.lobby?'login':'',agree=false,submitting=false,msg='',hintUntil=0
- let chapter=0,chapterMenu=false,routeScroll=0
- const routeStep=52,rowHeight=48,routeHeight=routeStep*4+rowHeight+2
+ let chapter=0,routeScroll=0,marker=0,routeHeight=0
+ const routeStep=52,rowHeight=48
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
+ const chart=createAtlas(c,s,ui,env,chooseChapter,pointAt)
  const chapterLength=i=>startOf(i+1)-startOf(i)
  const scrollMax=()=>Math.max(0,(chapterLength(chapter)-1)*routeStep+rowHeight+2-routeHeight)
  function chooseChapter(i){
-   chapter=i;chapterMenu=false;msg=''
-   // 当前关居中，最后一关靠底。查看其他章节时从首关开始。
-   const target=chapterOf(focus)===i?(focus-startOf(i)-2)*routeStep:0
-   routeScroll=Math.min(scrollMax(),Math.max(0,target))
+   chapter=i;msg='';routeHeight=routeScroll=0
+   marker=chapterOf(focus)===i?focus:startOf(i)
+ }
+ function pointAt(level,missing=false){
+   marker=level;msg=''
+   if(missing)standard=false
+   const mid=Math.floor((routeHeight+2)/routeStep/2)
+   routeScroll=Math.min(scrollMax(),Math.max(0,(level-startOf(chapter)-mid)*routeStep))
+ }
+ function leaveAtlas(){
+   // 航程记录只借用海图选章。战斗中返回保留原暂停或结算现场。
+   if(!chart.active()&&page==='routes')open(fromGame?'':'home')
  }
  function scrollBy(dy){
-   if(page!=='routes'||chapterMenu||gunSlot||!Number.isFinite(dy)||!scrollMax())return false
+   if(page!=='routes'||!chart.detail()||gunSlot||!Number.isFinite(dy)||!scrollMax())return false
    routeScroll=Math.min(scrollMax(),Math.max(0,routeScroll+dy))
    return true
  }
@@ -40,6 +51,7 @@ module.exports=function createLobby(c,s,ui,env){
  const notice=text=>{msg=text;hintUntil=s.clock+3.1}
  function refresh(){
    logs=shop.stats(s);plan=shop.read(s)
+   chart.refresh(logs)
    if(!arsenal.canSelect(s))gunSlot=gunDetail=0
    started=!!(s.unlocked||shop.cleared(s,0)||+a.load('started'))
    available=shop.total(s,logs)-shop.cost(plan.levels)
@@ -47,25 +59,27 @@ module.exports=function createLobby(c,s,ui,env){
    found=shop.plugins.map((_,i)=>shop.unlocked(s,i))
    focus=fromGame?s.level:currentLevel()
  }
- function open(name,game=false){
+ function open(name,game=false,{overview=false,region}={}){
    page=name;msg='';fromGame=game;tab=0;upgradeFlash=null
    gunSlot=0;incomingGun=0;gunDetail=0;gunHistory=[];gunChange=null;linkMain=-1;newLoadout=false
-   chapterMenu=false
+   chart.close()
    s.harborMusic(page==='login'?null:!!page&&!fromGame)
    if(name==='login'){
      agree=false;submitting=false;token++;identity.clear()
    }else if(name){
      refresh()
-     if(name==='routes'||name==='times')chooseChapter(chapterOf(focus))
+     if(name==='times')chooseChapter(chapterOf(focus))
      if(name==='routes'){
        standard=game&&s.challenge
        routeAt=s.clock
        loadoutSeen=!!(a.user&&+a.get('loadoutSeen-'+a.user))
+       const current=chapterOf(focus)
+       chart.open(current,page,logs,overview?null:region??current)
      }
    }
  }
  const panels={garage:0,times:3,routes:4}
- const boardPage=()=>panels[page]!=null?page:''
+ const boardPage=()=>panels[page]!=null&&(!chart.active()||gunSlot)?page:''
  // 签收奖励和查看配装是两件事。选「稍后再说」不会清除选关页的提示。
  function openLoadout(){
    if(!arsenal.canSelect(s))return notice('通关第一章后解锁')
@@ -75,14 +89,14 @@ module.exports=function createLobby(c,s,ui,env){
  }
  // 新武器解锁后直接打开第二章的普通配装，仍按正式邮路保存、检查已有进度。
  function equipNew(game){
-   open('routes',game)
-   chooseChapter(1);standard=false;newLoadout=true
+   open('routes',game,{region:1})
+   standard=false;newLoadout=true
    openLoadout()
  }
  function back(){
    if(!page)return
    if(gunDetail){gunDetail=0;return}
-   if(chapterMenu){chapterMenu=false;return}
+   if(chart.active()&&!gunSlot){chart.back();leaveAtlas();return}
    if(linkMain>=0){linkMain=-1;msg='';return}
    if(gunSlot){
      if(pickingGun())return cancelGuns()
@@ -102,7 +116,7 @@ module.exports=function createLobby(c,s,ui,env){
  }
  async function start(){
    // 发布页的全存档使用一次性浏览器模拟账号，完全不接触微信登录和授权。
-   if(env.fullTrial&&a.demo&&!env.wx&&await a.login()){arrive();return true}
+   if(env.fullTrial&&a.demo&&!env.wx&&await a.login()){arrive();if(env.atlasReview)act('postalChart');return true}
    const user=a.get('auto'),saved=a.get('consent')
    if(!user||![consent(true),consent(false)].includes(saved))return false
    const avatar=saved===consent(true)
@@ -151,15 +165,8 @@ module.exports=function createLobby(c,s,ui,env){
      }
      return
    }
-   if(chapterMenu){
-     if(id==='chapterCancel'||id==='chapterDismiss'||id==='harborBack')chapterMenu=false
-     if(id.startsWith('chapter-')){
-       const n=Number(id.slice(8))
-       if(Number.isInteger(n)&&n>=0&&n<chapterTitles.length)chooseChapter(n)
-     }
-     return
-   }
-   if(id==='chapterSwitch'&&(page==='routes'||page==='times')&&!gunSlot){chapterMenu=true;msg='';return}
+   if(chart.active()&&!gunSlot&&chart.act(id)){leaveAtlas();return}
+   if(id==='chapterSwitch'&&page==='times')return chart.open(chapterOf(focus),page,logs)
    if(page==='login'){
      if(a.busy)return
      if(id==='consent'||id==='policy'){
@@ -174,6 +181,7 @@ module.exports=function createLobby(c,s,ui,env){
    if(id==='harborHome')return ui.lift(ui.home,true)
    if(id==='depart')return go(currentLevel(),false,true)
    if(id==='chooseRoutes')return open('routes')
+   if(id==='postalChart'&&page==='home')return open('routes',false,{overview:true})
    if(id==='garage'||id==='times'||id==='profile')open(id)
    if(page==='routes'){
      if(id==='loadGuns')return openLoadout()
@@ -258,19 +266,14 @@ module.exports=function createLobby(c,s,ui,env){
    }
  }
  function primary(id,y,text,login=false){
-   const x=52,w=286
-   box(x-2,y+2,w+4,63,30,'#01162b')
-   box(x,y+1,w,59,30,login?'#04707c':'#bb500e',login?'#92ffea':'#ffe087',2)
-   box(x+1,y,w-2,54,27,gradient(y,54,...(login?['#aaffde','#3ce7cf']:['#fff09a','#ffa522'])),login?'#cdffef':'#fff7bd',1.6)
-   line(x+29,y+4,x+88,y+4,'rgba(255,255,255,.65)',2)
-   label(text,195,y+28,login?20:23,ink,true)
-   const k=login?'#0c7972':'#ac590e'
-   for(const i of [-1,1]){
-     const a=195+i*110
-     for(const j of [0,7]){const v=a+i*j;line(v,y+22,v-i*5,y+28,k,2.6);line(v-i*5,y+28,v,y+34,k,2.6)}
-   }
-   register(id,x,y,w,60)
-   return [x,y,w,59]
+   const x=43,w=304,h=64,mid=y+30
+   box(x+3,y+6,w-6,h-3,31,'#010e2cba')
+   skin.key(x,y,w,h,login?'mint':'gold',30)
+   const size=login?20:24
+   label(text,195,mid+1.6,size,login?'#9bfff7':'#ffdf65',true)
+   label(text,195,mid,size,login?'#052b44':'#522308',true)
+   register(id,x,y,w,h)
+   return [x,y,w,h]
  }
  function signin(top,end){
    const y=end-168
@@ -279,7 +282,8 @@ module.exports=function createLobby(c,s,ui,env){
    const info=msg&&hintUntil>s.clock?msg:waiting?'请在微信按钮上确认头像授权':a.demo?'本机试玩  ·  不会访问微信账号':'登录后保存航程、藏品和装备'
    label(info,195,y-23,Math.min(14,340*14/measure(info,14)),msg&&hintUntil>s.clock?gold:white,true)
    const cy=y+89
-   box(75,cy-10,20,20,5,agree?mint:'#082a4b','#b1e9f1',1.4)
+   box(74,cy-11,22,22,6,'#051531','#ffe19c',1.5)
+   box(76,cy-9,18,18,4,agree?gradient(cy-9,18,'#b7ffdd','#19d7c7'):'#0a3059')
    if(agree){line(79,cy,84,cy+5,ink,2.8);line(84,cy+5,91,cy-5,ink,2.8)}
    label('我已阅读并同意',103,cy,14,white,false,'left')
    label('《隐私保护指引》',201,cy,14,mint,true,'left')
@@ -304,7 +308,14 @@ module.exports=function createLobby(c,s,ui,env){
  const rankTitle=n=>titles[Math.min(n,titles.length-1)]
  function home(top,end){
    const head=top+30
-   box(14,head-21,144,42,21,'rgba(2,30,58,.86)','#72d8f2',1.3)
+   const pill=(x,y,w,h)=>{
+     box(x,y+2,w,h,h/2,'#021632','#031933',2.25)
+     box(x,y,w,h,h/2,gradient(y,h,'#165782','#031c42'),'#70daf5',1.25)
+     line(x+h/2,y+2,x+w-h/2,y+2,'#8cdcf572',1.1)
+   }
+   pill(13,head-21,146,42)
+   ring(36,head,21,'#08214a','#031634',2.5)
+   ring(36,head,19.6,null,'#ffd058',2.3)
    portrait(head)
    const rank=s.stamps.filter(v=>v&1).length
    label(rankTitle(rank),64,head-7,13,white,true,'left')
@@ -315,54 +326,58 @@ module.exports=function createLobby(c,s,ui,env){
    const balance=String(Math.max(0,available)),amountWidth=measure(balance,15)
    const padding=34+measure('津贴',12)+10+14
    const width=Math.min(150,Math.max(116,Math.ceil(padding+amountWidth))),left=323-width
-   box(left,head-17,width,34,17,'rgba(3,29,56,.87)','#87dced',1.1)
-   collection.badge(left+17,head,'seal',.76)
+   pill(left,head-17,width,34)
+   if(!skin.sprite(8,left+15,head,35))collection.badge(left+17,head,'seal',.76)
    label('津贴',left+34,head,12,pale,true,'left')
    label(balance,309,head,Math.min(15,15*(width-padding)/amountWidth),gold,true,'right')
    register('garage',left-3,head-23,width+3,46)
-   ring(352,head,21,'rgba(0,31,61,.88)','#9ce8fb',1.35);wheel(352,head,14)
+   ring(352,head+1,21,'#071c40','#03132a',2)
+   ring(352,head,20,gradient(head-20,40,'#1c6092','#062047'),'#78def9',1.25)
+   if(!skin.sprite(7,352,head,40))wheel(352,head,14)
    register('settings',327,head-25,50,50)
    const y=end-170
    const level=currentLevel(),r=s.routes[level]
-   // 五段短线依次对应本章的水道，已送达用薄荷绿，当前待送达站用金色。
-   box(52,y-79,286,68,18,'rgba(3,30,53,.95)','#5299ae',1.3)
-   label(trialHome?'当前试玩':'当前进度',68,y-59,12.5,pale,true,'left')
-   s.routes.forEach((_,i)=>{
+   // 以当前航线作为出发票，地图和选关各有独立入口。
+   const sy=y-78
+   box(29,sy+3,332,66,20,'#031332cc','#041433',2)
+   box(29,sy,332,66,20,gradient(sy,66,'#155581','#042149'),'#70dff4',1.6)
+   box(32,sy+3,326,60,17,null,'#92d4f533',1)
+   if(!skin.sprite(5,58,sy+33,47))ui.icon(4,58,sy+33)
+   label('邮路海图 ›',87,sy+20,13,gold,true,'left')
+   register('postalChart',28,sy,193,66)
+   const step=level>=10?8:12
+   s.routes.forEach((stage,i)=>{
      if(chapterOf(i)!==chapterOf(level))return
-     const col=shop.cleared(s,i)?mint:i===level?gold:'#35576c'
-     box(132+(level>=10?9:14)*(s.routes[i].number-1),y-62,level>=10?7:11,5,2.5,col)
+     const col=shop.cleared(s,i)?mint:i===level?gold:'#426d97'
+     box(152+step*(stage.number-1),sy+18,step-2.5,5,2.5,col)
    })
-   label(r.chapter.id+'-'+r.number,68,y-33,16,mint,true,'left')
-   label(r.name,106,y-33,16,white,true,'left')
-   box(216,y-67,110,44,14,gradient(y-67,44,'#14677c','#0c485f'),'#72d6dc',1.2)
-   label('选择关卡',263,y-45,15.5,white,true)
-   line(304,y-50,309,y-45,mint,2.4);line(309,y-45,304,y-40,mint,2.4)
-   register('chooseRoutes',210,y-73,123,56)
+   label(r.chapter.id+'-'+r.number,87,sy+44,15.5,mint,true,'left')
+   label(r.name,121,sy+44,Math.min(15.5,97*15.5/measure(r.name,15.5)),white,true,'left')
+   skin.key(225,sy+10,125,46,'mint',18)
+   label('选择关卡',281,sy+32,16,ink,true)
+   line(325,sy+27,330,sy+32,ink,2.5);line(330,sy+32,325,sy+37,ink,2.5)
+   register('chooseRoutes',222,sy+3,135,60)
    primary('depart',y,started?'继续游戏':'开始游戏')
-   const yy=end-59
-   box(14,yy-31,362,78,22,gradient(yy-32,77,'#103d56','#07243e'),'#437694',1.2)
+   const dock=end-91,yy=dock+28
+   skin.frame(9,dock,372,82,21)
    ;['改装室','藏品柜','靶场','图鉴','航程记录'].forEach((text,i)=>{
      const x=51+i*72
-     if(i)line(x-36,yy-15,x-36,yy+32,'#27526c',1)
-     if(i===2){
-       const y=yy-5
-       ring(x,y,18,ink,'#032031',4)
-       for(const [r,col] of [[17,'#f9fff8'],[13,'#f76546'],[9,'#fff8d8'],[5,'#e74935']])ring(x,y,r,col)
-       line(x,y,x+17,y-17,ink,5);line(x,y,x+17,y-17,gold,2.5)
-       for(const j of [0,4]){
-         line(x+11+j,y-11-j,x+11+j,y-16-j,mint,3)
-         line(x+11+j,y-11-j,x+16+j,y-11-j,mint,3)
-       }
-     }else ui.icon(i<2?i:i-1,x,yy-5)
-     label(text,x,yy+27,13,i===2?gold:white,true)
-     register(['garage','cabinet','chamber','library','times'][i],x-35,yy-31,70,78)
+     if(i){
+       line(x-36,dock+21,x-36,dock+63,'#031932',1.75)
+       line(x-35,dock+21,x-35,dock+63,'#71d4f054',1)
+     }
+     const pressed=ui.pressed?.(x,dock+40)
+     if(pressed)box(x-32,dock+9,64,64,15,'#49f7ff3d')
+     if(!skin.sprite(i,x,yy+(pressed?2:0),[51,54,51,49,51][i]*(pressed?.9:1)))ui.icon([0,1,5,2,3][i],x,yy)
+     label(text,x,dock+63,13.5,'#021632',true)
+     label(text,x,dock+61.5,13.5,'#fff8da',true)
+     register(['garage','cabinet','chamber','library','times'][i],x-35,dock-1,70,81)
    })
  }
  function panel(y,title,sub){
    if(boardPage())ui.board(y,panels[page],title,sub)
    else{
-     box(13,y+5,364,544,24,'#031529')
-     box(13,y,364,544,24,gradient(y,544,'#103f55','#062236'),'#60a0b5',1.5)
+     skin.frame(13,y,364,544,24)
      label(title,32,y+31,21,white,true,'left')
      if(sub)label(sub,353,y+32,14,gold,true,'right')
      line(32,y+56,356,y+56,'#32647b')
@@ -529,7 +544,7 @@ module.exports=function createLobby(c,s,ui,env){
    const locked=!arsenal.canSelect(s),fresh=!locked&&!loadoutSeen
    const edge=locked?'#345469':fresh?gold:'#59dcca'
    box(32,y+2,326,56,13,'#031a2c')
-   box(32,y,326,56,13,locked?'#0b293c':gradient(y,56,fresh?'#275569':'#185567','#103849'),edge,fresh?1.8:1.2)
+   box(32,y,326,56,13,locked?'#0d2a49':gradient(y,56,fresh?'#1c5482':'#15547a','#0a2449'),edge,fresh?1.8:1.2)
    register('loadGuns',32,y,326,56)
    if(locked){
      padlock(56,y+28)
@@ -546,7 +561,7 @@ module.exports=function createLobby(c,s,ui,env){
      ring(x,y+28,19,'#092b40','#40798b',1)
      equipment(weaponStats[guns[slot]],x,y+28,36)
    }
-   box(253,y+9,96,38,10,fresh?gold:mint)
+   skin.key(253,y+9,96,38,fresh?'gold':'mint',12)
    label('更换武器',295,y+28,14,ink,true)
    const arrow=331+(fresh?2*Math.sin(elapsed*5):0)
    line(arrow,y+23,arrow+5,y+28,ink,2)
@@ -556,53 +571,40 @@ module.exports=function createLobby(c,s,ui,env){
    btn('chapterSwitch',244,y+14,110,37,'选择章节',false,14)
    line(335,y+31,339,y+35,mint,1.8);line(339,y+35,343,y+31,mint,1.8)
  }
- function chapterPicker(y){
-   ui.board(y,panels[page],page==='routes'?'选择关卡':'航程记录')
-   box(17,y+5,356,534,19,'rgba(1,17,29,.65)')
-   const count=chapterTitles.length,step=Math.min(74,Math.floor(362/count))
-   const h=count*step+118,top=y+(544-h)/2
-   box(30,top+4,330,h,18,'#021324')
-   box(30,top,330,h,18,gradient(top,h,'#1b5065','#092b41'),'#6eb7c0',1.5)
-   label('选择章节',195,top+29,20,white,true)
-   for(let i=0;i<count;i++){
-     const first=startOf(i),v=top+57+step*(i+.5)-4,active=chapter===i
-     const unlocked=first<=s.unlocked,color=active?gold:unlocked?mint:'#93b4c5'
-     box(43,v-step/2+4,304,step-8,12,active?'#185565':unlocked?'#0e394d':'#0b293a',active?gold:'#326074',active?1.7:1)
-     label(chapterTitles[i],58,v,14,color,true,'left')
-     line(112,v-11,112,v+11,'#508091',1)
-     label(s.routes[first].chapter.name,126,v,16,unlocked?white:pale,true,'left')
-     if(active)label('当前',331,v,13,gold,true,'right')
-     else if(!unlocked)padlock(319,v)
-     else{
-       line(317,v-5,322,v,color,2);line(317,v+5,322,v,color,2)
-     }
-     register('chapter-'+i,43,v-step/2+4,304,step-8)
-   }
-   btn('chapterCancel',43,top+h-55,304,42,'取消')
-   register('chapterDismiss',0,y,390,544)
- }
- function routes(y){
-   if(gunSlot)return gunPanel(y)
-   panel(y,s.routes[startOf(chapter)].chapter.name,()=>chapterButton(y))
-   btn('ordinary',32,y+69,157,42,'普通航程',!standard)
-   btn('standard',201,y+69,157,42,'标准挑战',standard)
-   const caption=standard?'统一装备与补给，不能复活或续战':'使用当前改装和插件，送达后解锁本关挑战'
+
+ function atlasList(top,gearTop,hint,rows){
+   const height=rows*routeStep-2
+   if(height!==routeHeight){routeHeight=height;pointAt(marker)}
+   btn('ordinary',32,top,157,42,'普通航程',!standard)
+   btn('standard',201,top,157,42,'标准挑战',standard)
    const alert=msg&&s.clock<hintUntil
-   label(alert?msg:caption,195,y+130,13,alert||standard?gold:mint,true)
-   const top=y+145,end=top+routeHeight,start=startOf(chapter),max=scrollMax()
+   if(!alert&&!standard&&hint){
+     label(hint,195,top+58,13,gold,true)
+     register('atlasMissing',42,top+43,306,30)
+   }else label(alert?msg:standard?'统一装备与补给，不能复活或续战':s.routes[startOf(chapter)].chapter.name,195,top+58,13,alert?gold:pale,true)
+   routeRows(top+74)
+   loadoutButton(gearTop)
+ }
+ function routeRows(top){
+   const end=top+routeHeight,start=startOf(chapter),max=scrollMax()
+   routeScroll=Math.min(max,routeScroll)
    c.save();c.beginPath();c.rect(30,top,320,routeHeight);c.clip()
    for(let i=start;i<start+chapterLength(chapter);i++){
      const pos=top+1+(i-start)*routeStep-routeScroll
      const from=Math.max(pos,top),to=Math.min(pos+rowHeight,end)
      if(from>=to)continue
      const r=s.routes[i],cleared=shop.cleared(s,i),unlocked=i<=s.unlocked&&(!standard||cleared)
-     const current=unlocked&&!standard&&i===focus,accent=current?gold:mint
+     const current=i===marker,accent=current?gold:mint
      const number=r.chapter.id+'-'+r.number
-     box(32,pos,316,rowHeight,12,current?'#185563':unlocked?'#10394e':'#092639',current?gold:unlocked?'#46869b':'#23465a',current?1.7:1)
+     const held=ui.pressed?.(190,pos+rowHeight/2)
+     const fill=held?'#207696':current?gradient(pos,rowHeight,'#136387','#104166'):unlocked?gradient(pos,rowHeight,'#134b76','#0d3156'):'#092545'
+     box(32,pos+1.5,316,rowHeight,12,'#031631')
+     box(32,pos,316,rowHeight,12,fill,current?gold:unlocked?'#4187ae':'#25496f',current?1.7:1)
      const mid=pos+rowHeight/2
      label(r.name,83,mid-9,15,unlocked?white:'#88a9ba',true,'left')
      if(unlocked){
-       ring(57,mid,17,'#07283e',accent,1.4)
+       ring(57,mid,17,'#061c39',accent,1.4)
+       ring(57,mid,14.3,null,'#67d8ff4d')
        label(number,57,mid+1,13,accent,true)
        const ms=standard?logs[i]?.bestChallengeMs:s.bests[i]*1000
        const score=s.progress(i,false).score,paid=shop.stagePay(s,i)
@@ -631,7 +633,6 @@ module.exports=function createLobby(c,s,ui,env){
      box(353,top+(routeHeight-h)*routeScroll/max,5,h,2.5,'#71c8ce')
      register('routeScroll',30,top,330,routeHeight)
    }
-   loadoutButton(y+414)
  }
  function records(y){
    panel(y,chapterTitles[chapter]+'记录',()=>chapterButton(y))
@@ -959,12 +960,12 @@ module.exports=function createLobby(c,s,ui,env){
    c.fillStyle='rgba(0,18,38,'+.78*shade+')';c.fillRect(0,0,390,H)
  }
  function drawBoard(y){
-   if(chapterMenu)return chapterPicker(y)
    if(page==='garage')garage(y)
-   else if(page==='routes')routes(y)
+   else if(page==='routes')gunPanel(y)
    else records(y)
  }
  function draw(H,top,bottom){
+   if(chart.active())return chart.draw(H,top,bottom,marker,atlasList)
    const end=H-bottom,log=page==='login'
    sea(H,top,end,log)
    if(log){signin(top,end);return}

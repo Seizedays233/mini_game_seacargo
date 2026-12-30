@@ -8,6 +8,8 @@ const root=path.resolve(__dirname,'..'),file=name=>path.join(root,'测试','电�
 const url=pathToFileURL(require('./preview-paths.cjs').demo)
 url.searchParams.set('desktop','1')
 url.searchParams.set('preview','1')
+// 固定一条第二关朝上出舱的邮路，方便验证按 W 时的破网方向。
+url.searchParams.set('seed','123451')
 
 async function main(){
  const browser=await chromium.launch({headless:true,channel:'chrome'})
@@ -33,6 +35,21 @@ async function main(){
      assert.equal(a.frozen,false);assert.equal(a.boss,false);assert.equal(a.phone,false)
      return a
    }
+   // 从侧栏单独进入第二关需要补选第一关的两次升级。F 在此处应自动分配，
+   // 出战后同一按键恢复为定格。补选可能扩大弹匣，后面按实际容量验证换弹。
+   const prepare=async()=>{
+     await p.waitForFunction(()=>port.inspect().mode==='rogue')
+     const before=await state()
+     assert.equal(before.rogue.free,2);assert.equal(before.rogue.kind,'star')
+     assert.equal(before.fired,0);assert.equal(before.dash,0)
+     await press('KeyF')
+     const after=await state()
+     assert.equal(after.mode,'play');assert.equal(after.frozen,false)
+     assert.equal(after.rogue.free,0);assert.equal(after.rogue.level,2)
+     assert.equal(after.rogue.stars.reduce((a,b)=>a+b,0),2)
+     assert([12,16,20].includes(after.ammo[0]))
+     return after
+   }
    await p.goto(url.href)
    assert.deepEqual(errors,[])
    await ready(1);await unchanged()
@@ -50,6 +67,7 @@ async function main(){
    await snap('选关')
    await stage(2).click()
    const start=await ready(2)
+   assert.equal(start.rogue.seed,123451)
    // 通信时点击战场只翻页。关闭通信的那一次点击不能同时开枪。
    const advance=async()=>{
      await p.mouse.click(box.x+box.width/2,box.y+box.height*.18)
@@ -58,7 +76,7 @@ async function main(){
    await press('ShiftLeft');await ready(2)
    await advance();await ready(2)
    await advance()
-   const depart=await state()
+   const depart=await prepare()
    assert.equal(depart.mode,'play');assert.equal(depart.fired,0);assert.equal(depart.dash,0)
    // 等游戏中的位置实际变化再松键，避免依赖浏览器的刷新率。
    for(const [key,axis,sign] of [['KeyD','x',1],['KeyA','x',-1],['KeyS','y',1],['KeyW','y',-1]]){
@@ -79,10 +97,10 @@ async function main(){
    await p.waitForFunction(()=>port.inspect().fired>=2)
    await p.mouse.up()
    const fired=await state()
-   assert.equal(fired.weapon,0);assert.equal(fired.ammo[0],12-fired.fired)
+   assert.equal(fired.weapon,0);assert.equal(fired.ammo[0],depart.ammo[0]-fired.fired)
    await p.waitForFunction(t=>port.inspect().elapsed>t+.25,fired.elapsed)
    assert.equal((await state()).fired,fired.fired,'松开鼠标后应停火')
-   await press('KeyR');await p.waitForFunction(()=>port.inspect().ammo[0]===12)
+   await press('KeyR');await p.waitForFunction(cap=>port.inspect().ammo[0]===cap,depart.ammo[0])
    await move(.5,.18)
    const beforeDash=await state()
    await p.keyboard.down('KeyW')
@@ -138,14 +156,15 @@ async function main(){
    await p.waitForFunction(t=>!port.inspect().frozen&&port.inspect().elapsed>t,step.elapsed)
    await press('KeyT')
    const retry=await ready(2)
-   assert.equal(retry.x,start.x);assert.equal(retry.y,start.y);assert.deepEqual(retry.ammo,start.ammo)
+   assert.equal(retry.x,start.x);assert.equal(retry.y,start.y);assert.deepEqual(retry.ammo,depart.ammo)
+   assert.deepEqual(retry.rogue.stars,depart.rogue.stars)
    await press('KeyV');assert.equal((await state()).phone,true);await snap('手机界面')
    await press('KeyV');await ready(2)
    await press('BracketRight');await ready(3)
    await press('BracketLeft');await ready(2)
    await press('Enter');await ready(2)
    await press('Space')
-   assert.equal((await state()).mode,'play')
+   await prepare()
    assert.equal((await state()).boost,0,'结束通信的空格不能触发冲刺')
    await press('ShiftLeft')
    await p.waitForFunction(y=>port.inspect().y<y-65,start.y)

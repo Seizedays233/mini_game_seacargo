@@ -9,7 +9,7 @@ const labels=[],buttons=[],sent=[],copies=[],downloads=[]
 const noop=()=>{},gradient=()=>({addColorStop:noop})
 const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient,fillText:str=>labels.push(str)},
   {get:(o,k)=>o[k]??noop})
-const ui={box:noop,label:text=>labels.push(text),register:id=>buttons.push(id),collection:{badge:noop}}
+ const ui={box:noop,line:noop,label:text=>labels.push(text),register:id=>buttons.push(id),collection:{badge:noop}}
 const layer=()=>({getContext:()=>ctx,toDataURL:()=>'data:image/png;base64,AA=='})
 const copyText=async text=>{copies.push(text);return true}
 function render(view){

@@ -82,19 +82,25 @@ for(const phase of [1,2,3]){
 function pursuit(move,phase,count,rate,stop){
  const b={tea:17,big:true,phase,x:0,y:90,cx:0,cy:0,r:57,state:'fight',hp:1350,max:4600}
  reset(b);b.cooldown=0;b.deck=[menu(b).findIndex(m=>m[0]===move)]
- const p={x:-162,y:-108,r:13},s={p,air:100},cues=[],hits=new Set(),positions=new Map()
+ // 沿斜线全速直游，让末击前的路径留在场内，避免提前撞墙停步。
+ const start={x:-162,y:-165}
+ const p={...start,r:13},s={p,air:100},cues=[],hits=new Set(),positions=new Map()
  const hooks={random:()=>.5,sound:id=>cues.push(id),strike:(boss,n,e)=>hits.add(e.id)}
  for(let i=0;i<5*rate;i++){
-   p.x=Math.min(162,-162+swimSpeed(17,true)*Math.min(i/rate,stop))
+   const d=swimSpeed(b.tea,true)*Math.min(i/rate,stop)
+   p.x=start.x+d*.8;p.y=start.y+d*.6
+   assert(Math.abs(p.x)<=167&&Math.abs(p.y)<=187&&hypot(p.x-b.x,p.y-b.y)>=b.r+p.r,'追击测试路线必须可通行')
    step(b,s,1/rate,hooks)
    if(!b.cast)break
    field(b,e=>{
      if(!positions.has(e.id)){
        assert(!e.hot)
        assert.equal(e.x,p.x)
-       positions.set(e.id,e.x)
+       assert.equal(e.y,p.y)
+       positions.set(e.id,{x:e.x,y:e.y})
      }
-     assert.equal(positions.get(e.id),e.x)
+     assert.equal(positions.get(e.id).x,e.x)
+     assert.equal(positions.get(e.id).y,e.y)
    })
  }
  assert.equal(positions.size,count)

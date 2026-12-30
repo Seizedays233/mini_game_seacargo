@@ -168,12 +168,15 @@ function createDive(env){
   }
   function next(){
     if(s.challenge||s.mode!=='win'||s.level+1>s.unlocked)return
-    reset(s.level+1,false,false,require('./chapters').hasTransit(s.level+1)?'transit':'ready','next')
+    const level=s.level+1
+    reset(level,false,false,createDocking.crossesSea(level)||require('./chapters').hasTransit(level)?'transit':'ready','next')
   }
   function skipTransit(){
     if(s.mode!=='transit')return
     // 跳过海沟时只切断航行声，让靠泊和后续对讲各自在画面到位时播放。
-    if(s.level===3&&s.transit>0&&s.transit<1-1e-8)env.stopSound?.('subVoyage')
+    const {depart,arrive,duration}=createDocking.atlasTravel
+    const sailing=createDocking.crossesSea(s.level)&&s.transit>=depart/duration&&s.transit<arrive/duration
+    if(sailing||s.level===3&&s.transit>0&&s.transit<1-1e-8)env.stopSound?.('subVoyage')
     s.transit=1;s.mode='ready';s.screenStart=s.clock
     if(s.level>=5)music()
   }

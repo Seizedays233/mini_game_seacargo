@@ -27,7 +27,7 @@ function firstEncounter(){
    assert(labels.includes('特点')&&labels.includes('应对')&&!labels.includes('弱点'))
    for(const text of entries[i].tip)assert(labels.includes(text))
  }
- const create=()=>createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,label:text=>labels.push(text)})
+ const create=()=>createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,gradient:noop,label:text=>labels.push(text)})
  let file=create()
  const meet=(type,props={},x=190,y=180)=>file.observe({type,r:14,hp:30,...props},x,y,0,450)
  const advance=(n=4)=>{
@@ -76,7 +76,7 @@ function sceneEncounters(){
    const writes=[],labels=[]
    const normal={mode:'play',dock:{},boss:null,lure:{stage:'done'}}
    const s={...normal,units,clock:0,p:{},account:{load:()=>0,save:(k,v)=>writes.push([k,v])}}
-   const file=createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,label:x=>labels.push(x)})
+   const file=createEnemyFile(ctx,s,{enemy:noop},{box:noop,ring:noop,line:noop,gradient:noop,label:x=>labels.push(x)})
    const fish={type:5,r:11,hp:21}
    const meet=e=>file.observe(e,180,190,0,460)
    function frame(...enemies){

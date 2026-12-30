@@ -1,14 +1,17 @@
 'use strict'
 // 港口面板共用首页图标、钢链和黄铜吊耳。坐标均为 390 宽的游戏逻辑像素。
-module.exports=function harborUI(c,{box,line,ring,label,gradient,measure,register}){
+module.exports=function harborUI(c,ui){
+ const {box,line,ring,label,gradient,measure,register}=ui
+ const skin=createSkin(c,ui)
  const ink='#03213a',mint='#71f5d7',gold='#ffcf68',white='#f4ffff'
  function poly(points,fill,stroke=ink,w=1.7){
    c.beginPath();for(const [x,y] of points)c.lineTo(x,y)
    c.closePath();c.fillStyle=fill;c.fill()
    if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}
  }
- // 舱底工具条的四枚图标。颜色沿用潜水服黄铜与邮包红。
+ // 首页和吊牌共用同一枚实物图标。图集解码前用矢量轮廓占位。
  function icon(i,x,y){
+   if(skin.sprite([0,1,3,4,5,2][i],x,y,45))return
    c.save();c.translate(x,y)
    if(i===0){
      c.rotate(.7)
@@ -33,6 +36,10 @@ module.exports=function harborUI(c,{box,line,ring,label,gradient,measure,registe
      line(-9,-14,-9,10,'#95ffdf',1.8)
      poly([[-4,0],[-4,-6],[2,-10],[9,-7],[10,-2],[5,3],[0,4],[-3,6]],'#fff0a2')
      ring(5,-5,1.6,ink)
+   }else if(i===5){
+     for(const [r,col] of [[17,'#fff4ce'],[13,'#ee533a'],[9,'#fff4ce'],[5,'#df3439']])ring(0,0,r,col)
+     line(0,0,16,-16,ink,4);line(0,0,16,-16,gold,2)
+     poly([[10,-10],[10,-16],[17,-22],[17,-17],[22,-17],[16,-10]],mint)
    }else if(i===4){
      // 选关用折叠海图和黄铜航标。
      poly([[-18,-12],[-6,-16],[6,-12],[18,-16],[18,12],[6,16],[-6,12],[-18,16]],'#ffdc8b')
@@ -82,24 +89,9 @@ module.exports=function harborUI(c,{box,line,ring,label,gradient,measure,registe
    line(x-6,y-.3,x+6,y-.3,'#ffe398',1.7)
  }
 
- function rivet(x,y){
-   ring(x,y,3.3,'#122838','#5594a0',.65)
-   ring(x,y-.3,2.1,'#d88a3f')
-   ring(x-.35,y-.9,1.45,'#ffda86')
-   line(x-1,y+.7,x+1,y-1,'#83532a',.85)
- }
  function board(y,kind,title,sub){
    const h=544
-   // 暗色背板、搪瓷面和两道不同亮度的金属折边。
-   box(11,y+5,368,h+2,25,'rgba(0,9,21,.55)')
-   const rim=gradient(y,h,'#a1ebeb','#315b73')
-   rim.addColorStop(.16,'#427e94');rim.addColorStop(.74,'#224456');rim.addColorStop(.98,'#6aa5af')
-   box(12,y,366,h,23,rim,'#041725',2)
-   box(15,y+3,360,h-6,20,'#082235','#29586a',1)
-   const enamel=gradient(y,h,'#185370','#061e31')
-   enamel.addColorStop(.13,'#0d394f');enamel.addColorStop(.62,'#08293e')
-   box(18,y+6,354,h-12,18,enamel,'#477b8a',.9)
-   for(const x of [27,363])for(const t of [y+19,y+h-19])rivet(x,t)
+   skin.frame(12,y,366,h,23)
    suspension(80,y+1);suspension(310,y+1)
    const center=y+33
    const tx=sub?78:195-measure(title,21)/2+17
@@ -114,15 +106,100 @@ module.exports=function harborUI(c,{box,line,ring,label,gradient,measure,registe
        line(195+d*75,center-2+i*5,195+d*(107-i*10),center-2+i*5,'#73b0bc',1.4)
      }
    }
-   line(32,y+56,358,y+56,'#061c2e',1.5)
-   line(32,y+57,358,y+57,'#38687c',1)
+   skin.divider(32,y+56,326)
  }
  function plateButton(id,x,y,w,h,text,on=false,size=15){
-   const bg=on?gradient(y,h,'#a2ffdf','#4be4ca'):id?gradient(y,h,'#1b4d62','#10364d'):'#0b2c40'
-   box(x,y+2,w,h,12,'#031a2c')
-   box(x,y,w,h,12,bg,on?'#c2ffeb':id?'#528699':'#234757',1.1)
-   label(text,x+w/2,y+h/2+1,size,on?ink:id?white:'#789dad',true)
+   const primary=on&&w>=172&&h>=42
+   const style=on?primary?'gold':'mint':!id?'off':w>=280&&h>=39?'royal':'blue'
+   skin.key(x,y,w,h,style,Math.min(14,h*.3))
+   label(text,x+w/2,y+h/2-.5,size,on?ink:id?white:'#89acc6',true)
    if(id)register(id,x,y,w,h)
  }
- return {icon,suspension,board,plateButton}
+ return {icon,suspension,board,plateButton,skin}
 }
+
+// 邮局的实物图标和四条搪瓷面板共用一张图，按钮文字与点击区独立于贴图。
+// 两端不随文案横向拉伸，弹窗的四个黄铜护角也始终等比绘制。
+function createSkin(c,ui){
+ const {box,line,ring}=ui
+ const edge='#04132e'
+ const image=()=>ui.sheet?.()
+ function sprite(i,x,y,size){
+   const img=image()
+   if(!img||!(i>=0&&i<9))return false
+   c.drawImage(img,i%5*160,Math.floor(i/5)*160,160,160,x-size/2,y-size/2,size,size)
+   return true
+ }
+ function wash(y,h,colors){
+   const fill=c.createLinearGradient(0,y,0,y+h)
+   for(const [t,color] of colors)fill.addColorStop(t,color)
+   return fill
+ }
+ function divider(x,y,w){
+   line(x,y,x+w,y,'#031734',2)
+   line(x,y+1,x+w,y+1,'#5489ac',1)
+   for(const p of [x,x+w])ring(p,y,2.15,'#ffc960','#623e26',.85)
+ }
+ // 近方形的小键用矢量重画。保留触控尺寸，避免窄按钮的文字被铆钉挤住。
+ const enamel={
+   gold:['#ffeda2','#ffcc43','#ffa516','#ae4907','#fff7ba'],
+   mint:['#abffeb','#46f8db','#10c7b1','#006e80','#d3ffff'],
+   royal:['#63deff','#007def','#0038a1','#001b53','#92fbff'],
+   blue:['#246399','#154779','#0b325d','#061d3d','#65bad9'],
+   red:['#ff9b7d','#f4584f','#c52e3b','#751735','#ffdd94'],
+   off:['#1a3c57','#13314d','#102b46','#0a213b','#365574']
+ }
+ function key(x,y,w,h,style='blue',r=12){
+   if(style!=='off'&&ui.pressed?.(x+w/2,y+h/2)){
+     paintKey(x+1,y+2,w-2,h-2,style,r)
+     box(x+1,y+2,w-2,h-2,Math.min(h/2,style==='blue'?r:18),'#00132b22')
+   }else paintKey(x,y,w,h,style,r)
+ }
+ function paintKey(x,y,w,h,style,r){
+   const img=image()
+   if(img&&h>=38&&w>=h*3.85&&(style==='gold'||style==='mint'||style==='royal')){
+     const i=style==='gold'?0:style==='mint'?1:2
+     const sy=323+i*184,cap=i===0?168:126,d=cap*h/177
+     c.drawImage(img,3,sy,cap,177,x,y,d,h)
+     c.drawImage(img,3+cap,sy,794-2*cap,177,x+d-.3,y,w-2*d+.6,h)
+     c.drawImage(img,797-cap,sy,cap,177,x+w-d,y,d,h)
+     return
+   }
+   const [a,b,f,base,shine]=enamel[style]||enamel.blue
+   const depth=h<34?2:3
+   r=Math.min(r,h/2,w/2)
+   box(x,y+1,w,h,r,base,edge,1.8)
+   box(x+1,y,w-2,h-depth,r-1,wash(y,h,[[0,a],[.21,b],[1,f]]),shine,1.2)
+   if(style!=='off'){
+     line(x+r,y+2,x+w-r,y+2,style==='blue'?'#98eaff52':'#ffffff8f',1.25)
+     line(x+r,y+h-depth-2,x+w-r,y+h-depth-2,'#aeffff30',1)
+   }
+ }
+ function frame(x,y,w,h,r=18){
+   // 沿边一圈铸铜，玻璃里只留顶部的折射光，正文所在的深水保持安静。
+   const img=image(),size=Math.min(34,r+7,w/4,h/4)
+   box(x+1,y+5,w-2,h,r+3,'#000e2699')
+   if(img){
+     const u=[6,104,695,794],v=[876,957,971,1050]
+     const dx=[x,x+size,x+w-size,x+w],dy=[y,y+size*.83,y+h-size*.83,y+h]
+     for(let j=0;j<3;j++)for(let k=0;k<3;k++){
+       const bleed=k===1?.35:0,join=j===1?.35:0
+       c.drawImage(img,u[k],v[j],u[k+1]-u[k],v[j+1]-v[j],
+          dx[k]-bleed,dy[j]-join,dx[k+1]-dx[k]+2*bleed,dy[j+1]-dy[j]+2*join)
+     }
+   }else box(x,y,w,h,r,'#0b3056','#ffc358',2.5)
+   const d=Math.max(6,size*.205)
+   box(x+d,y+d,w-2*d,h-2*d,size*.75,wash(y,h,[[0,'#176391'],[.17,'#0d4169'],[.55,'#08294d'],[1,'#061b39']]),'#051935',1.5)
+   c.save();c.clip()
+   const shaft=wash(y,Math.min(h*.5,145),[[0,'#66efff27'],[1,'#5ccef900']])
+   c.fillStyle=shaft
+   for(const [start,width] of [[.2,.12],[.34,.026],[.83,.18]]){
+     const u=x+w*start
+     c.beginPath();c.moveTo(u,y);c.lineTo(u+w*width,y);c.lineTo(u+w*width-98,y+150);c.lineTo(u-98,y+150);c.closePath();c.fill()
+   }
+   c.restore()
+   box(x+d+1,y+d+1,w-2*d-2,h-2*d-2,size*.73,null,'#a2eeff50',.95)
+ }
+ return {sprite,key,frame,divider}
+}
+module.exports.skin=createSkin

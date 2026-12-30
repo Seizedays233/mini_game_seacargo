@@ -89,7 +89,9 @@ const notice={title:'辞退通知书',to:'蟹不让先生：',from:'青屿港港
 require('./studio-copy').bosses(files,notice,queen.file)
 // 遇见解锁小传和档案，击败解锁小传末尾的后记，拾取才解锁第三栏。
 function canRead(s){return !!s.crabMail}
-function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,collection}){
+function createFile(c,s,ui){
+ const {box,line,ring,label,gradient,register,measure,lamp,collection}=ui
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
  const drawBoss=createArt(c),trench=deepArt(c),porcelain=teaArt(c)
  const portrait={x:0,y:0,state:'fight',phase:1,progress:1,flash:0,strike:0,big:false}
  const name=i=>tea.bosses[i]?.name||bosses[i]?.name||(i===queen.level?queen.name:crab.fullName)
@@ -166,7 +168,7 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
    reset()
    bossLevels.filter(i=>s.routes[i].chapter.id===chapter+1).forEach((i,j)=>{
      const a=y+144+j*166,seen=known(i)
-     box(38,a,314,158,15,gradient(a,158,seen?'#19516a':'#113b51','#08293d'),seen?'#528a99':'#2c5469')
+     box(38,a,314,158,15,gradient(a,158,seen?'#185581':'#113756','#062143'),seen?'#55a3c2':'#305673')
      porthole(i,90,a+74)
      label((chapter+1)+'-'+s.routes[i].number+'  '+s.routes[i].name,143,a+48,14,seen?mint:'#b4d1da',true,'left')
      label(seen?name(i):'？？？',143,a+80,19,seen?gold:'#89a9bb',true,'left')
@@ -402,7 +404,7 @@ function createFile(c,s,{box,line,ring,label,gradient,register,measure,lamp,coll
    let x=38
    tabs.forEach((text,i)=>{
      const w=widths[i],active=i===page
-     box(x,y+201,w,40,11,active?gold:'#0b2539',active?'#ffe4a2':'#416b7b')
+     skin.key(x,y+201,w,40,active?'gold':'blue')
      label(text,x+w/2,y+222,14,active?ink:i===2&&opened?gold:'#deeff3',true)
      if(i===2&&opened&&unread(index,active))ring(x+w-10,y+211,3.3,gold)
      register('bossPage'+i,x,y+201,w,40)

@@ -49,7 +49,7 @@ function guides(pc){
    ['portrait','查看阿驰的属性','点首页左上角头像，看游速、防御和武器伤害。','改装在下次普通航程出发时生效。']
   ],
   [
-   ['map','继续游戏或选择关卡','点「继续游戏」进入最新普通关卡。','想重跑旧关，点首页「选择关卡」。'],
+   ['map','继续游戏或选择关卡','点「继续游戏」接着送，点「选择关卡」重玩。','在邮路海图上点地名选章，点数字定位关卡。'],
    ['clean','完成度可以分次拿满','送达占 50%，收集占 40%，无伤占 10%。','可以先找齐藏品，下次再挑战无伤送达。'],
    ['finish','查看最佳用时','每关单独记录最佳用时，可在航程记录中查看。','花多久都不影响完成度和津贴。'],
    ['last','挑战自己的最快纪录','通关后解锁同关挑战，统一基础属性，不可复活。','可携带本章与此前章节的武器，计时含首领战。']
@@ -63,7 +63,7 @@ function guides(pc){
  ]
 }
 module.exports=function createHandbook(s,ui){
- const {box,line,ring,label,measure,art,barrel,equipment,seal,collection,brand}=ui
+ const {box,line,ring,label,measure,art,barrel,equipment,seal,collection,brand,gradient,skin}=ui
  let section=0
  const pages=[guides(false),guides(true)]
  function act(id){
@@ -89,6 +89,7 @@ module.exports=function createHandbook(s,ui){
        else {line(u-2,y-6,u+3,y,col,3);line(u+3,y,u-2,y+6,col,3)}
      }
    }else if(key==='map'){
+     if(skin.sprite(5,x,y,39))return
      line(x-14,y+13,x-14,y-5,pale,4);line(x-14,y-5,x+12,y-5,pale,4)
      ring(x+10,y-5,8,ink,gold,1.4);ring(x+10,y-5,4,gold)
    }else if(key==='finish'){
@@ -104,10 +105,14 @@ module.exports=function createHandbook(s,ui){
    else label(s.keyboard?'键鼠操作':'触屏操作',349,y+34,13,mint,true,'right')
    topics.forEach((name,i)=>btn('Topic'+i,name,72+38*Math.floor(i/4),i===topic,31+83*(i%4),78,33))
    const rows=pages[+!!s.keyboard][section]
+   box(27,y+151,336,273,14,'#04182e','#3f7993',1.1)
+   box(29,y+153,332,269,12,gradient(y+153,269,'#0e3759','#071f3c'))
    rows.forEach(([key,title,first,second],i)=>{
      const v=y+152+i*69
-     box(27,v,336,65,11,i%2?'#092d40':'#07273c')
-     icon(key,54,v+33)
+     if(i)line(81,v-2,348,v-2,'#285574',1)
+     ring(55,v+34,22,'#041830')
+     ring(55,v+33,21,gradient(v+12,42,'#1f6386','#0d3557'),'#4987a5',1.1)
+     icon(key,55,v+33)
      label(title,81,v+13,14,gold,true,'left')
      for(const [j,t] of [first,second].entries()){
        const size=Math.min(13,13*274/Math.max(1,measure(t,13)))

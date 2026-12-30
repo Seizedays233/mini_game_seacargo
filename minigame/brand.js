@@ -1,7 +1,7 @@
 'use strict'
 const voice=require('./voice')
 const name='深海投递员',shortName='深海投递'
-const files={cover:'art/harbor.jpg',title:'art/title.png',avatar:'art/diver.jpg',homecoming:'art/homecoming.jpg',commission:'art/commission.jpg',receiver:'art/receiver.jpg',tea:'art/film/tea.jpg'}
+const files={cover:'art/harbor.jpg',title:'art/title.png',avatar:'art/diver.jpg',ui:'art/postal-ui.png',homecoming:'art/homecoming.jpg',commission:'art/commission.jpg',receiver:'art/receiver.jpg',tea:'art/film/tea.jpg'}
 
 // 美术异步就绪，加载过程中仍可勾选教学或直接出发。
 function createBrand(c,s,art,ui,env){
@@ -197,6 +197,6 @@ function createBrand(c,s,art,ui,env){
      register('skipIntro',75,skip-21,240,44)
    }else label('可在暂停菜单里重练教学',195,skip,14,'#badeec')
  }
- return {intro,portrait,title,loadFinale,finale,storyArt,cover:()=>images.cover}
+ return {intro,portrait,title,loadFinale,finale,storyArt,cover:()=>images.cover,sheet:()=>images.ui}
 }
 module.exports={name,shortName,files,createBrand}

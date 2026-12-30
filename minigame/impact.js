@@ -5,7 +5,8 @@ const {weapons,plugins}=require('./studio-stats')
 const shotDamage=weapons.map(w=>w.damage)
 const weaponStats=['damage','rifle','pierce','sonic','scatter','charged','disc']
 const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
-function swimSpeed(level,boss=false){return level>=3&&!boss?100:96}
+// 每 10 个逻辑单位为 1 米。保留 1-4 起长航段的少量提速，首领房回到基础档。
+function swimSpeed(level,boss=false){return level>=3&&!boss?108:104}
 // 面板和弹体共用未取整伤害。声爆炮默认显示中心值，命中时传入所在衰减环的威力。
 function weaponDamage(gear,k,crit=false,base=shotDamage[k]){
  // 暴击奖励按旧伤害档位向上取整：10→20、30→50、120→180。

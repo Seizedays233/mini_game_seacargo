@@ -1,7 +1,12 @@
 'use strict'
 // 教学的箭头和手势共用 HUD 坐标。描边在亮地板和暗水道上均保持对比。
 module.exports=function createGuide(c,ui){
- const {box,ring,line,label,measure,art}=ui,ink='#062236',sun='#ffda37',ice='#e9fffa'
+ const {box,ring,line,label,measure,art}=ui,ink='#041a33',sun='#ffda37',ice='#fffbe9'
+ function enamel(y,h,light,dark){
+   const ink=c.createLinearGradient(0,y,0,y+h)
+   ink.addColorStop(0,light);ink.addColorStop(1,dark)
+   return ink
+ }
  function arrow(x,y,angle,size,pulse){
    c.save();c.translate(x,y);c.rotate(angle);c.scale(size,size)
    c.translate(0,-pulse*6);c.lineJoin='round'
@@ -9,8 +14,9 @@ module.exports=function createGuide(c,ui){
    c.lineTo(8,47);c.lineTo(8,21);c.lineTo(19,21);c.closePath()
    c.strokeStyle=ink;c.lineWidth=8;c.stroke()
    c.strokeStyle='#fffad7';c.lineWidth=3.5;c.stroke()
-   c.fillStyle=sun;c.fill()
-   line(-4,24,-4,41,'#ffb317',3)
+   c.fillStyle=enamel(0,47,'#fff77a','#ff941e');c.fill()
+   line(-11,17,-2,7,'#fffdeb',2)
+   line(-4,24,-4,41,'#ffeb6c',2.6)
    c.restore()
  }
  function glove(x,y,q,press=false,side=1){
@@ -22,9 +28,13 @@ module.exports=function createGuide(c,ui){
    c.quadraticCurveTo(10,11,14,17);c.quadraticCurveTo(19,14,23,20)
    c.quadraticCurveTo(32,18,32,27);c.lineTo(31,38);c.lineTo(25,49);c.lineTo(1,49)
    c.lineTo(-16,30);c.bezierCurveTo(-22,23,-15,17,-10,21);c.lineTo(-5,25);c.closePath()
-   c.strokeStyle=ink;c.lineWidth=5;c.stroke();c.fillStyle='#fffdf2';c.fill()
+   c.strokeStyle=ink;c.lineWidth=5;c.stroke()
+   const fabric=enamel(0,49,'#fffefa','#80bccd')
+   fabric.addColorStop(.62,'#fffdf1');c.fillStyle=fabric;c.fill()
    for(let i=0;i<3;i++)line(5+i*9,16+i*2,5+i*9,23+i*2,'#6b94a1',2)
-   box(0,44,28,9,3,'#33d8bf',ink,2.8)
+   box(0,44,28,10,4,enamel(44,10,'#89ffed','#12a2ad'),ink,2.8)
+   line(4,46.5,16,46.5,'#d9ffef',1.5)
+   ring(22,49,2.9,sun,ink,1.4)
    c.restore()
  }
  return function teach(h,g){
@@ -36,12 +46,15 @@ module.exports=function createGuide(c,ui){
      h={...h,control:'left',text:g.keyboard?'按 W 游近宝箱':'上推左摇杆，游近宝箱'}
    }
    const card=!g.keyboard&&(h.control==='reload'||h.control==='loading'||h.control==='gun1')
-   const icon=supply?36:0
-   const w=Math.min(card?242:358,Math.max(194,measure(h.text,15)+92+icon)),x=card&&h.control!=='gun1'?12:(390-w)/2
+   const icon=supply?36:0,width=measure(h.text,15)
+   const w=Math.min(card?242:358,Math.max(194,width+92+icon)),x=card&&h.control!=='gun1'?12:(390-w)/2
    const lift=!g.keyboard&&(h.control==='gun1'||pads&&(h.control==='dash'||card))?47:0
    c.save();c.translate(0,-lift)
-   box(x,row-52,w,39,15,'rgba(3,28,44,.97)',sun,1.5)
-   box(x+7,row-45,49,25,9,sun)
+   box(x-1,row-51,w+2,41,15,'#041a33',ink,2)
+   box(x,row-52,w,39,14,enamel(row-52,39,'#174f6a','#072541'),'#ffc951',1.6)
+   line(x+17,row-49,x+w-17,row-49,'#8bffff3d',1.2)
+   box(x+7,row-45,49,25,9,enamel(row-45,25,'#fff08d','#ff9f20'),ink,1.4)
+   line(x+14,row-43,x+48,row-43,'#fffaca',1.3)
    label(h.step+' / 11',x+31,row-32,12,ink,true)
    if(supply){
      if(supply.kind==='buff')art.buffIcon(x+79,row-32,supply.key,29)
@@ -50,7 +63,8 @@ module.exports=function createGuide(c,ui){
        art.buffChest(0,0,t);c.restore()
      }
    }
-   label(h.text,x+62+(w-68+icon)/2,row-32,15,ice,true)
+   const max=w-76-icon
+   label(h.text,x+62+(w-68+icon)/2,row-32,Math.min(15,15*max/Math.max(1,width)),ice,true)
    c.restore()
    if(h.target){
      const a=h.target,u=a.x,v=a.y-cam

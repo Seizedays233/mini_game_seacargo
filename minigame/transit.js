@@ -1,13 +1,15 @@
 'use strict'
 const {colors}=require('./cabin')
-const {voyageSeconds,lockTiming}=require('./docking')
+const {voyageSeconds,lockTiming,crossesSea}=require('./docking')
 const createSubmarine=require('./submarine')
+const createAtlasTransit=require('./atlas-transit')
 const createLift=require('./diving-lift')
 
 // 用归一化航程驱动整段镜头，停帧、跳过和重新进入不会留下单独的粒子状态。
 module.exports=function createTransit(c){
  const ink='#031a30',ice='#d9fffd',mint='#7affda',gold='#ffcf49',tau=2*Math.PI
  const submarine=createSubmarine(c)
+ const atlasTransit=createAtlasTransit(c,submarine)
  const lift=createLift(c)
  const clamp=x=>Math.max(0,Math.min(1,x))
  const ease=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)}
@@ -199,11 +201,12 @@ module.exports=function createTransit(c){
    line(w/2+68,header,w/2+94,header,mint,1.7)
    c.restore()
  }
- return function transit(s,w,h,top=0,bottom=0){
+ return function transit(s,w,h,top=0,bottom=0,atlas){
    const p=clamp(s.transit)
    if(p>=1)return
    c.save();c.lineJoin='round';c.lineCap='round'
-   if(s.level>=10)require('./tea-film').ferry(c,s,w,h,top,bottom,p)
+   if(crossesSea(s.level))atlasTransit(s,w,h,top,bottom,p,atlas)
+   else if(s.level>=10)require('./tea-film').ferry(c,s,w,h,top,bottom,p)
    else if(s.level>=5)lift(s,w,h,top,bottom,p)
    else if(s.level===3)voyage(w,h,top,bottom,p)
    else lock(s,w,h,(h+top-bottom)*.5,p)

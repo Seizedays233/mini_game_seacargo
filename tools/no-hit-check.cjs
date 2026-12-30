@@ -3,13 +3,14 @@
 // 使用正式首领试玩入口、正常弹药和碰撞。控制器不调用 tick，不修改世界，不复制或回滚局面。
 const assert=require('node:assert/strict')
 const createDive=require('../minigame/core')
+const {swim}=require('./balance.cjs')
 const count=Number(process.argv[2]||50),baseSeed=Number(process.argv[3]||1),interval=Number(process.argv[4]||9)
 assert(Number.isInteger(count)&&count>0&&Number.isInteger(baseSeed)&&Number.isInteger(interval)&&interval>=8)
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const directions=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)])
 directions.push([0,0])
 function chooseMove(g,side){
- const p=g.p,b=g.boss,{duration,grace,speed}=g.dashRules,shield=g.immunity()
+ const p=g.p,b=g.boss,{duration,grace,speed}=g.dashRules,shield=g.immunity(),pace=swim(g)
  // 只按画面上已飞出的实弹、冲刺中的敌人和已标记的落点估算可通行空间。
  const threats=b.bolts.map(u=>({x:u.x,y:u.y,vx:u.vx,vy:u.vy,r:u.r}))
  for(const u of g.darts){
@@ -31,7 +32,7 @@ function chooseMove(g,side){
    for(const [dx,dy] of directions){
      if(dash&&!dx&&!dy)continue
      let score=0,safe=1e4
-     const travel=t=>dash?Math.min(t,duration)*speed+Math.max(0,t-duration)*96:t*96
+     const travel=t=>dash?Math.min(t,duration)*speed+Math.max(0,t-duration)*pace:t*pace
      const x=t=>b.cx+at(p.x-b.cx+dx*travel(t),limitX),y=t=>b.cy+at(p.y-b.cy+dy*travel(t),limitY)
      for(let i=1;i<=14;i++){
        const t=i*.05,X=x(t),Y=y(t)

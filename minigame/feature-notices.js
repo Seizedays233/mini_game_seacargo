@@ -27,43 +27,60 @@ function armor(c,ui,t,level){
  const n=Math.min(4,Math.floor(t%4.8/.8))
  c.save()
  c.translate(-82,148)
- ui.ring(0,0,35,'#29516a','#497e8e',1)
+ ui.ring(0,0,35,ui.gradient(-35,70,'#0c3657','#246788'),'#508ca0',1.2)
  c.scale(k,k)
  art.boss({x:0,y:0,big,tea:level,silhouette:true,phase:1,active:true,state:'fight',dealtCasts:n},t)
  c.restore()
+ const armorGlass=ui.gradient(132,13,'#c8ffef','#1cc79f')
  for(let j=0;j<4;j++){
    const x=-20+j*31
-   ui.box(x,133,25,10,5,j<n?'#173549':'#83ffdc','#487889',1)
+   ui.box(x-1,132,27,13,6,'#081932','#37627f',1)
+   if(j>=n){
+     ui.box(x,133,25,11,5,armorGlass)
+     ui.line(x+5,135,x+15,135,'#efffff',1.4)
+   }
  }
  ui.label(n?'剩余 '+(4-n)+' 段':'护甲完整',39,161,14,n===4?'#ffd064':'#fff7df',true)
 }
+// 两封通知都以邮局徽记压住上沿，图案与文字保持独立。
+function stamp({box,ring,line,gradient}){
+ const ink='#041a33'
+ ring(0,3,21,gradient(-18,42,'#fff4bc','#e48119'),ink,2.3)
+ ring(0,3,17.5,gradient(-15,35,'#ff674c','#b51d34'),ink,1.6)
+ box(-12,-5,24,16,3,'#fff4cf',ink,1.3)
+ line(-11,10,0,1,'#de9e59',1.2);line(11,10,0,1,'#de9e59',1.2)
+ line(-11,-3,0,5,ink,1.3);line(11,-3,0,5,ink,1.3)
+ ring(0,5,2.8,'#ee402f',ink,1.1)
+}
 function draw(c,ui,item,centerY,t,level){
  const {box,ring,line,label,gradient,register}=ui
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
  const night='#062337',cream='#fff7df',gold='#ffd064',mint='#70f5d4'
  const lines=item.lines||[],detailHeight=item.detail?33:0
  const buttonY=206+detailHeight+22*lines.length,height=buttonY+77
  const rise=Math.max(0,1-t/.28),y=centerY-height/2+24*rise*rise
  c.save()
  c.translate(195,y)
- box(-169,0,338,height,24,gradient(0,height,'#15556c','#031c32'),gold,2.5)
- box(-162,7,324,height-14,20,null,'#438698',1)
+ skin.frame(-169,0,338,height,24)
+ stamp(ui)
  for(const d of [-1,1]){
-   for(const j of [21,height-21]){
-     ring(147*d,j,4.5,'#ed9826',night,1.5);line(147*d-2,j+1,147*d+2,j-1,cream,1.3)
-   }
-   line(d*(item.scope?55:83),43,d*123,43,'#51b9bc',1.5)
+   const x=d*(item.scope?55:83)
+   line(x,43,d*123,43,'#62b9c8',1.1)
+   ring(x,43,2.4,mint)
  }
  label(item.scope||labels[item.chapter-1]+'  ·  普通航程',0,43,15,mint,true)
- label(item.title,0,80,27,cream,true)
- box(-139,108,278,78,15,'#051d34','#508392',1.5)
+ label(item.title,0,77,27,cream,true)
+ box(-140,109,280,79,15,'#4f89a2')
+ box(-139,108,278,78,15,gradient(108,78,'#041a33','#0e3651'),'#02162e',2)
  if(item.illustrate)item.illustrate(c,ui,t,level)
  else if(item.highlight)label(item.highlight,0,146,22,gold,true)
  else{
-   label(item.from+' '+item.unit,-83,146,22,'#a9c9d6',true)
-   for(const x of [-14,-4,6]){
-     line(x,137,x+8,146,mint,3);line(x+8,146,x,155,mint,3)
+   label(item.from+' '+item.unit,-83,146,22,'#b8dce7',true)
+   for(let i=0;i<3;i++){
+     const x=-14+i*10,k=['#289994','#51d8bb',mint][i]
+     line(x,137,x+8,146,k,3);line(x+8,146,x,155,k,3)
    }
-   label(item.to+' '+item.unit,79,145,34,gold,true)
+   label(item.to+' '+item.unit,79,145,34,gradient(125,36,'#fff4bf','#ffbb3c'),true)
  }
  if(item.unit)for(let i=0;i<3;i++){
    const x=(i-1)*22,a=.75+.18*Math.sin(t*4-i)
@@ -73,11 +90,12 @@ function draw(c,ui,item,centerY,t,level){
      const theta=j*Math.PI/5-Math.PI/2,r=j%2?4.8:10.7
      c.lineTo(r*Math.cos(theta),r*Math.sin(theta))
    }
-   c.closePath();c.fillStyle=gold;c.fill();c.restore()
+   c.closePath();c.lineWidth=3;c.lineJoin='round';c.strokeStyle=night;c.stroke()
+   c.fillStyle=gradient(-10,20,'#fffcc3','#ffac24');c.fill();c.restore()
  }
  if(item.detail)label(item.detail,0,212,17,gold,true)
  lines.forEach((row,i)=>label(row,0,209+detailHeight+22*i,Math.min(14.5,302/row.length),cream,i===2))
- box(-132,buttonY,264,52,15,gradient(buttonY,52,'#97ffe8','#39dcb8'),'#afffe5',1.5)
+ skin.key(-132,buttonY,264,52,'mint',15)
  label('知道了',0,buttonY+26,19,night,true)
  c.restore()
  register('featureOK',63,y+buttonY,264,52)

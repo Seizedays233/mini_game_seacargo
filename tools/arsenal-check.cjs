@@ -6,7 +6,7 @@ const shop=require('../minigame/workshop')
 const arsenal=require('../minigame/arsenal')
 const rescue=require('../minigame/rescue-snapshot')
 const lobby=require('../minigame/lobby')
-const routeCanvas={save(){},restore(){},beginPath(){},rect(){},clip(){}}
+const routeCanvas=require('@napi-rs/canvas').createCanvas(390,720).getContext('2d')
 function device(extra={},options={}){
  const state={'harbor-v1-open':9,'harbor-v1-guide':'off','harbor-v1-intros':127,...extra}
  const sounds=[]
@@ -28,9 +28,9 @@ const armed={'harbor-v1-arsenalBits':7,'harbor-v1-workshop':JSON.stringify({pick
  assert(!arsenal.claim(s))
  s.account.user='test'
  const buttons=[],words=[],noop=()=>{},register=id=>buttons.push(id)
- const page=lobby(routeCanvas,s,{board:(y,i,title,sub)=>typeof sub==='function'&&sub(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
+ const page=lobby(routeCanvas,s,{atlas:require('../minigame/atlas').create(),board:(y,i,title,sub)=>typeof sub==='function'&&sub(),plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
    gradient:()=>({addColorStop:noop}),label:t=>words.push(t)}, {})
- const draw=()=>{buttons.length=0;words.length=0;page.drawBoard(0)}
+ const draw=()=>{buttons.length=0;words.length=0;if(page.boardPage())page.drawBoard(0);else page.draw(720,0,0)}
  for(const standard of [false,true]){
    s.reset(4,false,standard)
    assert.deepEqual(s.guns,[0,1,2,3])
@@ -213,9 +213,9 @@ function travel(s,level,standard=false){
  const board=(y,i,title,sub)=>{if(typeof sub==='function')sub()}
  let detail
  const gunInfo=(y,id,challenge)=>{detail={id,challenge};register('closeGunInfo')}
- const page=lobby(routeCanvas,s,{gunInfo,board,plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
+ const page=lobby(routeCanvas,s,{atlas:require('../minigame/atlas').create(),gunInfo,board,plateButton:register,register,equipment:noop,box:noop,line:noop,ring:noop,
    measure:(t,n)=>String(t).length*n,gradient:()=>({addColorStop:noop}),label:x=>words.push(x)}, {})
- const draw=()=>{buttons.clear();words.length=0;page.drawBoard(0)}
+ const draw=()=>{buttons.clear();words.length=0;if(page.boardPage())page.drawBoard(0);else page.draw(720,0,0)}
  const click=id=>{assert(buttons.has(id),id);page.act(id);draw()}
  page.open('routes');draw();click('loadGuns')
  // 说明页可查看没带的枪，翻页和返回都不会改变当前选择。

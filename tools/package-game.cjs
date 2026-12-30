@@ -17,7 +17,7 @@ function packageGame(data,tones,previewOnly=false,use=id=>require('../minigame/'
 const musicTracks=Object.fromEntries(['harbor','tide','battle','memory','trench','predator'].map(k=>[k,fs.readFileSync(path.join(game,'audio',k+'.mp3')).toString('base64')]))
 let js='const musicTracks='+JSON.stringify(musicTracks)+',tones='+JSON.stringify(tones)+';\nconst localModules={};function requireLocal(id){return localModules[id]}\n'
 const illustrations={}
-const artFiles=[...Object.values(brand.files),...use('./coast').files,use('./deep-art').spongeFile,...Object.values(use('./cinema/files'))]
+const artFiles=[...Object.values(brand.files),...use('./coast').files,use('./deep-art').spongeFile,...Object.values(use('./cinema/files')),...Object.values(use('./atlas').files)]
 for(const file of new Set(artFiles))illustrations[file]=fs.readFileSync(path.join(game,file)).toString('base64')
 js+='const illustrations='+JSON.stringify(illustrations)+';\n'
 // JSON 只作为字符串解析，避免台词中包含脚本结束标记时打断网页。

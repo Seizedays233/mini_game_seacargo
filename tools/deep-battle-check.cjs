@@ -2,6 +2,7 @@
 // 真实输入从闸门外游到收件舱，不重写首领血量、弹药或氧气。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const {swimSpeed}=require('../minigame/impact')
 const deep=require('../minigame/deep-battle')
 const {drive,seeded}=require('./balance.cjs')
 const {capture,valid,restore}=require('../minigame/rescue-snapshot')
@@ -261,10 +262,11 @@ function newMoves(){
  }
  console.log('PASS 30/60/120 Hz 绳套锁定、穿网、断弧、连咬、双气泡、潜猎后归位与反击窗口')
 }
-// 按原速模拟离开掩体、游向声波豁口和追随移动气泡，不用冲刺。
+// 按基础游速模拟离开掩体、游向声波豁口和追随移动气泡，不用冲刺。
 function swimTo(f,dest,until,hz){
+ const stride=swimSpeed(f.b.deep,true)/hz
  while(f.a.age<until&&f.b.cast===f.a){
-   const dx=dest.x-f.p.x,dy=dest.y-f.p.y,k=Math.min(1,96/hz/Math.hypot(dx,dy))
+   const dx=dest.x-f.p.x,dy=dest.y-f.p.y,k=Math.min(1,stride/Math.hypot(dx,dy))
    f.p.x+=dx*k;f.p.y+=dy*k;f.tick()
  }
 }
@@ -284,9 +286,9 @@ function upgradedReel(){
    const dodge=move('haul')
    dodge.p.x=dodge.a.gapX
    dodge.to(2.24)
-   const dest=dodge.a.second.gapX
+   const dest=dodge.a.second.gapX,stride=swimSpeed(dodge.b.deep,true)/hz
    for(;dodge.b.cast;dodge.tick()){
-     dodge.p.x+=Math.sign(dest-dodge.p.x)*Math.min(96/hz,Math.abs(dest-dodge.p.x))
+     dodge.p.x+=Math.sign(dest-dodge.p.x)*Math.min(stride,Math.abs(dest-dodge.p.x))
    }
    assert(!dodge.hits.length)
    const stay=move('haul')

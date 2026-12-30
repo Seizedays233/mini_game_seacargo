@@ -9,6 +9,9 @@ function ease(a,b,t){
  return k*k*(3-2*k)
 }
 const voyageSeconds=2.45,arrivalSeconds=1.55
+// 在航行声两端各留一段镜头，由地方详图拉远到海域，再推近下一站。
+const atlasTravel={depart:.82,arrive:.82+voyageSeconds,duration:.82+voyageSeconds+1.03}
+const crossesSea=level=>level===5||level===10
 // 测潮桩、兜雪篮、冷凝炉、沉星吊舱、翻镜潜钟。可随时跳过，不占用航程氧气。
 const diveSeconds=[2.3,2.5,2.5,2.7,2.7]
 // 与过场绘制共用进度，跳过水闸时直接切场，不补播后续动作。
@@ -101,6 +104,12 @@ module.exports=function createDocking(s,sound){
  }
  function transit(dt){
    const prev=s.transit,sub=s.level===3
+   if(crossesSea(s.level)){
+     const {duration,depart}=atlasTravel
+     s.transit=Math.min(1,prev+dt/duration)
+     if(prev<depart/duration&&s.transit>=depart/duration)sound('subVoyage')
+     return
+   }
    const deep=s.level>=5&&s.level<10
    if(s.level>=10){
      s.transit=Math.min(1,prev+dt/2.15)
@@ -198,6 +207,8 @@ module.exports=function createDocking(s,sound){
  return {reset,finish,transit,settle,launch,pierSound,openCall,tickCall,advanceCall,showFinale,advancePier,skipFinale}
 }
 module.exports.voyageSeconds=voyageSeconds
+module.exports.atlasTravel=atlasTravel
+module.exports.crossesSea=crossesSea
 module.exports.diveSeconds=diveSeconds
 module.exports.arrivalSeconds=arrivalSeconds
 module.exports.lockTiming=lockTiming

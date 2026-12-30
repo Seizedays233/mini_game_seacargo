@@ -165,7 +165,15 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
    const age=f?f.max-f.life:0,loss=f?unit(f.life/.115):0
    const pulse=f?unit(1-age/.46):0
    const air=unit(s.air/100),bar=124*air
-   box(118,y-2,154,53,17,'#052438','#75adba',1.6)
+   // 氧气舱的金属折边与内层玻璃。血色损失段在同一根管内缩回。
+   box(117,y-2,156,55,17,'#04182f','#03132a',2)
+   box(118,y-2,154,53,16,gradient(y-2,53,'#a9eeef','#236080'))
+   box(120,y,150,49,14,gradient(y,49,'#104866','#031b35'),'#052339',1.5)
+   line(133,y-1,165,y-1,'#ebffff',1.5)
+   for(const x of [119,271]){
+     box(x-2.6,y+14,5.2,20,2,'#e89c3c','#052139',1.4)
+     line(x-.5,y+16,x-.5,y+24,'#fff2a3',1.7)
+   }
    if(f){
      c.save();c.globalAlpha*=loss
      box(118,y-2,154,53,17,'rgba(127,24,45,'+(.28+.45*pulse)+')','#ff7652',1.6+1.2*pulse)
@@ -177,7 +185,7 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
    }
    label('O₂',147-11*loss,y+19,17-3*loss,shade,true)
    label(Math.ceil(s.air)+'%',207-33*loss,y+19,25-4*loss,low?shade:'#f4ffff',true)
-   box(133,y+36,124,6,3,'#254c5d')
+   box(131,y+34,128,10,5,'#193e5b','#021628',1.3)
    // 先停留 0.18 秒，再平滑收回损失段。拾到气泡后只显示仍然缺少的部分。
    if(f&&f.before>s.air){
      const t=unit((age-.18)/.58),tail=124*Math.min(1,f.before/100)
@@ -187,7 +195,9 @@ module.exports=function createHitView(c,s,{line,ring,box,gradient,label}){
        line(132+ghost,y+36,132+ghost,y+42,'#ffecab',1.75)
      }
    }
-   if(bar>0)box(133,y+36,bar,6,3,shade)
+   if(bar>0)box(133,y+35,bar,8,4,shade)
+   if(bar>7)line(136,y+37,130+bar,y+37,'rgba(255,255,230,.68)',1.6)
+   for(let i=1;i<4;i++)line(133+31*i,y+35,133+31*i,y+38,'#0a4766',1.2)
  }
  function guard(p){
    if(!p.inv||p.shield)return

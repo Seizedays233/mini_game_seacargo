@@ -10,6 +10,7 @@ const rates=[1,.5,.25],perPage=4
 const total=data=>data.guns.reduce((n,g)=>n+g.stars,0)
 const number=n=>n>=1e6?(n/1e4).toFixed(1)+'万':String(Math.round(n||0))
 function createRangeView(c,s,art,ui,session){
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
  const {box,label,line,ring,measure,register,gradient,clear,battle}=ui
  const {bank,loadout,original}=session,room=s.chamber
  let panel='',selected=null,rows=[],page=0,busy=false,stopped=false,auto=false,photo=false,rate=0
@@ -132,11 +133,8 @@ function createRangeView(c,s,art,ui,session){
  }
  function btn(k,x,y,w,h,str,type='',size=14){
    const focus=type==='on',warm=type==='gold',warn=type==='warn'
-   const fill=focus?gradient(y,h,'#9effdf','#4be1c7'):warm?gradient(y,h,'#ffe39b','#ffb640'):
-     warn?'#572a37':gradient(y,h,'#17495f','#0b3046')
-   box(x,y+2,w,h,11,'#041b2c')
-   box(x,y,w,h,11,fill,focus?'#c1ffed':warm?'#fff3b3':warn?'#de8173':'#42788b',1.2)
-   fit(str,x+w/2,y+h/2+.5,w-9,size,focus||warm?deep:warn?'#ffb39c':ice)
+   skin.key(x,y,w,h,focus?'mint':warm?'gold':warn?'red':w>225?'royal':'blue',11)
+   fit(str,x+w/2,y+h/2-.5,w-9,size,focus||warm?deep:warn?'#fff5d5':ice)
    register('range'+k,x,y,w,h)
  }
  function floor(left,y,w,h){
@@ -176,9 +174,10 @@ function createRangeView(c,s,art,ui,session){
    battle.floor(room.room,s.clock)
  }
  function toolbar(t,row){
-   box(0,t-4,390,140,0,gradient(t,140,'#082b40','#061e30'))
+   box(0,t-4,390,140,0,gradient(t,140,'#124b78','#041a34'))
    btn('Exit',9,t+9,53,38,'‹ 退出','',13)
-   label('深海靶场',141,t+18,20,ice,true)
+   const icon=skin.sprite(2,85,t+17,28)
+   label('深海靶场',icon?150:141,t+18,20,'#fff7d5',true)
    label('无限供氧  ·  无限备弹',141,t+40,12,mint,true)
    btn('Save',221,t+9,73,38,'★ 收藏','gold')
    btn('List',300,t+9,81,38,'配装库 ›')
@@ -267,8 +266,7 @@ function createRangeView(c,s,art,ui,session){
    c.fillStyle='rgba(1,13,24,.79)';c.fillRect(0,0,390,H)
    const small=panel==='remove'||panel==='code'
    const h=small?244:Math.min(670,H-b-t-20),y=t+(H-t-b-h)/2
-   box(16,y,358,h,22,gradient(y,h,'#144860','#072638'),'#649cac',2)
-   box(21,y+5,348,h-10,18,null,'#286276')
+   skin.frame(16,y,358,h,22)
    if(panel==='list')album(y,h)
    else if(panel==='detail')details(y,h)
    else if(panel==='remove'){

@@ -139,9 +139,12 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  // 配装可翻看未携带的副枪，数值取基础弹匣，不借用暂停中的战斗状态。
  function modal(y,k,standard=false){
    const col=s.colors[k],info=details.guns[k]
-   box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
+   const skin=ui.skin||require('./harbor-ui').skin(c,ui)
+   skin.frame(27,y+21,336,364,26)
    label(details.title,195,y+56,14,col,true)
-   c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
+   ring(195,y+106,35,'#051c39',col,1.5)
+   ring(195,y+106,30,col+'25',col+'55',1)
+   c.save();c.translate(195,y+106);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
    function row(text,dy,size=14.5,color=white,bold=false){
      c.font=(bold?'bold ':'')+size+'px sans-serif'
@@ -150,7 +153,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    }
    row(info.trait+'   ·   '+weapons[k].ammo+' 发   ·   '+(standard?details.fixed:details.reload),192,15,col,true)
    row(s.keyboard?info.desktop:info.line1,229);row(info.line2,254)
-   box(53,y+278,284,54,15,col)
+   skin.key(53,y+278,284,54,'gold')
    label(details.confirm,195,y+306,17,navy,true)
    register('closeGunInfo',53,y+278,284,54)
    row(standard?details.classic:s.keyboard?details.desktop:details.touch,355,12,pale)

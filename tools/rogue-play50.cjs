@@ -85,7 +85,7 @@ function play(s,j,seed,from,policy){
    let e=first(s.enemies.concat(s.pumps.filter(o=>!o.rest)).filter(o=>d(o)<[227,205,240,204,249][j]&&s.visible(o)&&
      (o.x-p.x)*move[0]+(o.y-p.y)*move[1]>-42&&(o.type!==6||o.state==='spit'||o.state==='inhale')))
    // 搜集与随拾随用两种风格会顺手打沿路的宝箱，遇敌优先自保。
-   if(!policy&&!e&&(j===2||j===3)){
+   if((!policy||policy.openChests)&&!e&&(j===2||j===3)){
      e=first(s.items.filter(o=>isChest(s,o)&&d(o)<178&&s.visible(o)&&
        (o.x-p.x)*move[0]+(o.y-p.y)*move[1]>0))
    }

@@ -165,7 +165,9 @@ const entries=[
 const armedTip={prefix:'携带',response:'避开枪口，趁停火反击'}
 require('./studio-copy').enemies(entries,require('./voyage').units,armedTip)
 const ink='#103446',rust='#a43e29',mint='#70f5dc',gold='#ffcd71'
-function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,layer}){
+function createEnemyFile(c,s,art,ui){
+ const {box,line,ring,label,gradient,measure,register,layer}=ui
+ const skin=ui.skin||require('./harbor-ui').skin(c,ui)
  const count=i=>s.enemyCounts?.[i]||0
  const unlocked=i=>Number.isInteger(i)&&i>=0&&i<entries.length&&count(i)>=thresholds[i]
  const catalog=catalogOrder(foes,4,'enemy',i=>unlocked(i)?s.enemyUnlockedAt?.[i]||0:-1)
@@ -228,12 +230,12 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    c.save()
    c.translate(12-174*(1-arrive)**3,top+83)
    c.globalAlpha=arrive*fade
-   box(0,0,162,88,13,coveredAt===s.clock?'rgba(3,29,44,.56)':'rgba(3,29,44,.82)','rgba(116,237,222,.7)',1.2)
-   ring(24,22,16,'rgba(6,29,47,.82)','#598e9d',1)
+   box(0,0,162,88,13,coveredAt===s.clock?'#031b3a88':gradient(0,88,'#0a4060eb','#041937d9'),'#68d7efa6',1.2)
+   ring(24,22,16,'#061733c9','#ffcf6b',1.5)
    portrait(type,24,22,entry.scale*.45)
    label(s.units[type][0],45,22,16,'#f2ffff',true,'left')
-   box(116,11,36,21,7,'rgba(59,226,199,.16)')
-   label('初遇',134,21,12,mint,true)
+   box(116,11,36,21,7,'#ffe68e','#8a4719',1)
+   label('初遇',134,21,12,'#502512',true)
    line(11,43,151,43,'rgba(155,219,229,.24)')
    label('特点',11,55,12,mint,true,'left')
    fitted(trait,43,55,13.5,110,'#f1fbff',false,'left')
@@ -298,7 +300,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
  }
  function lockedRow(i,a,v){
    const need=thresholds[i],got=count(i)
-   box(32,a,326,65,13,'#0c3043','#244c60')
+   box(32,a,326,65,13,'#0a2849','#285373')
    ring(65,v,21,gradient(v-17,34,'#648798','#385d72'),'#7597a3')
    silhouette(i,65,v)
    label('累计击败同类',94,v-10,13,'#b5d0df',true,'left')
@@ -315,8 +317,9 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
      const e=entries[i],a=y+152+70*row,v=a+32
      if(!unlocked(i))return lockedRow(i,a,v)
      const rare=foes[i].rarity==='稀有'
-     box(32,a,326,65,13,rare?'#113e59':'#103b50',rare?'#5499b9':'#285668')
-     ring(63,v,23,'#072b40',rare?'#82e5ff':'#3c7582')
+     box(32,a,326,65,13,gradient(a,65,rare?'#174f89':'#11476b','#082541'),rare?'#70d0ed':'#43799a')
+     ring(63,v,24,'#081b39',rare?'#ffd371':'#4c95b2',1.5)
+     ring(63,v,21,null,'#45809a88')
      portrait(i,63,v,e.scale*.61)
      label(s.units[i][0],94,v-17,14.5,mint,true,'left')
      const date=catalog.date(s.enemyUnlockedAt?.[i])
@@ -388,7 +391,7 @@ function createEnemyFile(c,s,art,{box,line,ring,label,gradient,measure,register,
    identity(y+102,i,e)
    for(const [j,name] of ['小传','档案'].entries()){
      const x=38+j*161,active=j===page
-     box(x,y+202,153,40,11,active?gold:'#0b2539',active?'#ffe4a2':'#416b7b')
+     skin.key(x,y+202,153,40,active?'gold':'blue')
      label(name,x+76.5,y+223,15,active?ink:'#deeff3',true)
      register('enemyPage'+j,x,y+202,153,40)
    }

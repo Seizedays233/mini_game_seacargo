@@ -27,7 +27,7 @@ aside{display:none}#rotate{display:none}
  .keyboard aside b{grid-column:span 2;color:#70f3d8;font-size:17px;padding-bottom:12px;border-bottom:1px solid #326073}
  .keyboard kbd{font:600 13px system-ui,sans-serif;color:#ffdb8c}
 }
-@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){#rotate{position:absolute;inset:0;background:#062638;z-index:10;display:grid;place-content:center;text-align:center;font-size:18px}}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){body:not(.atlas-zoom) #rotate{position:absolute;inset:0;background:#062638;z-index:10;display:grid;place-content:center;text-align:center;font-size:18px}}
 </style></head>
 <body><div id="safe"></div><main><canvas aria-label="{{GAME_NAME}}。拖动左盘移动，轻推右盘瞄准，推到外圈开火。"></canvas></main>
 <aside><b>港口操作手册</b>
@@ -99,6 +99,10 @@ const port=requireLocal('./port')(surface,{
    try{field.select();return document.execCommand('copy')}catch(_){return false}finally{field.remove()}
  },
  image,
+ atlasZoom(active){
+   document.body.classList.toggle('atlas-zoom',active)
+   if(innerWidth>innerHeight)requestAnimationFrame(fit)
+ },
  layer(width,height){
    const layer=document.createElement('canvas')
    layer.width=width;layer.height=height
@@ -118,8 +122,10 @@ function fit(){
    port.resize(w,h,devicePixelRatio||1)
    return
  }
- const h=desktop?Math.min(900,innerHeight-24,Math.floor(innerWidth*720/390)):innerWidth>=930?Math.min(954,innerHeight-24):innerHeight
- const w=Math.min(innerWidth,Math.floor(h*(desktop?390/720:.642)),488)
+ // 仅在手机全屏看海图时跟随旋转，收起后恢复投递所用的竖屏坐标。
+ const album=document.body.classList.contains('atlas-zoom')&&innerWidth>innerHeight&&matchMedia('(pointer: coarse)').matches
+ const h=album?innerHeight:desktop?Math.min(900,innerHeight-24,Math.floor(innerWidth*720/390)):innerWidth>=930?Math.min(954,innerHeight-24):innerHeight
+ const w=album?innerWidth:Math.min(innerWidth,Math.floor(h*(desktop?390/720:.642)),488)
  surface.style.width=w+'px';surface.style.height=h+'px'
  port.resize(w,h,devicePixelRatio||1,parseFloat(inset.paddingTop)||0,parseFloat(inset.paddingBottom)||0)
 }

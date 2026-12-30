@@ -1,7 +1,8 @@
 'use strict'
-// node tools/desktop-dash-check.cjs。每种输入从第一关重新出发，走到拦网才松开 W。
+// node tools/desktop-dash-check.cjs。每种输入从第一关重新出发，右转上行，走到拦网才松开 W。
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url')
 const {chromium}=require('playwright')
+const {swimSpeed}=require('../minigame/impact')
 async function main(){
  const browser=await chromium.launch({channel:'chrome',headless:true})
  try{
@@ -14,6 +15,8 @@ async function main(){
    const url=pathToFileURL(require('./preview-paths.cjs').demo)
    url.searchParams.set('desktop','1')
    url.searchParams.set('preview','1')
+   // 第一关现为五段航道。固定种子的第一段向右 410，第二段向上 510，拦网在 53%。
+   url.searchParams.set('seed','123455')
    await p.goto(url.href)
    const box=await p.locator('main canvas').boundingBox()
    const scale=box.width/390,H=box.height/scale
@@ -37,7 +40,7 @@ async function main(){
      },1],
      ['底部冲刺栏',async()=>{await aim(80,H-26);await p.mouse.down();await p.mouse.up()}],
      ['空格',()=>press('Space')],
-     ['拦网闪电',async()=>{await aim(195,393);await p.mouse.down();await p.mouse.up()}]
+     ['拦网闪电',async()=>{await aim(195,366);await p.mouse.down();await p.mouse.up()}]
    ]
    for(const [name,act,shots=0] of cases){
      await press('KeyT')
@@ -51,15 +54,21 @@ async function main(){
      }
      const departure=await state()
      assert.equal(departure.mode,'play')
+     assert.equal(departure.rogue.seed,123455)
      assert.equal(departure.boost,0);assert.equal(departure.fired,0)
+     await p.keyboard.down('KeyD');await advance(Math.round(410000/swimSpeed(departure.level)));await p.keyboard.up('KeyD')
+     const corner=await state()
+     assert(Math.abs(corner.x-departure.x-410)<2&&corner.y===departure.y,'应走到第一处转角')
      await p.keyboard.down('KeyW')
-     await advance(8000)
+     await advance(3500)
      const stop=await state()
      await advance(280);await p.keyboard.up('KeyW')
      await aim(195,230)
      const before=await state()
      assert.equal(before.level,0);assert.equal(before.mode,'play')
-     assert(Math.abs(before.remaining-1510)<3,'未到网前 '+JSON.stringify(before))
+     const netDistance=410+510*.53
+     assert(Math.abs(before.remaining-(departure.remaining-netDistance+20))<3,'未到网前 '+JSON.stringify(before))
+     assert.equal(before.x,corner.x,'应沿第二段直线上行')
      assert.equal(before.y,stop.y,'按住 W 应在网前停住')
      await act()
      const trigger=await state()

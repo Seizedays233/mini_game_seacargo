@@ -1,6 +1,7 @@
 'use strict'
 // 只读本帧画出来的预警、增援和飞弹。决策间隔、抖枪、换弹和射击由航程脚本处理。
 const tea=require('../minigame/tea-battle')
+const {swim}=require('./balance.cjs')
 const directions=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)])
 directions.push([0,0])
 const {abs,hypot,min,max}=Math
@@ -41,7 +42,7 @@ module.exports=function dodge(s,step,d,style,primary){
  const target=guard&&(d(guard)<115||s.air<58||tea.room(b)===0)?guard:b
  const gun=s.guns[s.weapon]??primary
  const range=gun===4?110:gun===6?130:178
- const speed=96*(s.gear.speed??1),margin=safe?10:casual?3:7
+ const speed=swim(s),margin=safe?10:casual?3:7
  // 横向行李传送带之间留有细缝。看到灯亮时先找最近的缝，抵达后松摇杆。
  const belts=marks.filter(e=>e.kind==='belt')
  let lane=null

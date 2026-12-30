@@ -1,6 +1,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const {swimSpeed}=require('../minigame/impact')
 const {capture,restore,valid}=require('../minigame/rescue-snapshot')
 const {starScale}=require('../minigame/collection')
 function trial(n,album=0){
@@ -45,7 +46,7 @@ const scales=s=>s.items.filter(o=>o.key===starScale.key&&!o.gone)
  assert(school.length>=5&&school.length<=8)
  for(const e of school){
    assert(e.x-s.p.x>195+e.r,'雪鳞鱼进入了诱灯预览的视口')
-   assert(s.sea.locate(s.p).d-s.sea.locate(e).d>=5*96,'灯前需留足初遇提示的阅读距离')
+   assert(s.sea.locate(s.p).d-s.sea.locate(e).d>=5*swimSpeed(s.level),'灯前需留足初遇提示的阅读距离')
  }
 }
 const pass=trial(6)

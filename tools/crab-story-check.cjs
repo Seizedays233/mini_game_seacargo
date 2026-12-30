@@ -203,7 +203,7 @@ async function check(browser,fixture){
  for(const value of ['出现顺序','解锁时间','稀有度'])contains(value)
  for(const b of bosses)assert(!labels[b.stage],'收集品按单件展示，不按关卡分栏')
  await click('道具');contains('爆炸桶')
- await click('武器');contains('初始装备')
+ await click('武器');contains('开局携带四把枪，通关第一章后可更换副枪。')
  await click('敌人');assert(!labels[bosses[0].stage]&&!labels[bosses[1].stage])
  await click('首领');list(met|won)
  if(desktop){

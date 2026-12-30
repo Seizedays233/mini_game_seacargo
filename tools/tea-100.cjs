@@ -5,7 +5,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const {Worker,workerData,parentPort}=require('node:worker_threads')
 const {profile,pilot,fit}=require('./voyage100.cjs')
-const {play,stick}=require('./rogue-play50.cjs'),{seeded}=require('./balance.cjs')
+const {play,stick}=require('./rogue-play50.cjs'),{seeded,swim:pace}=require('./balance.cjs')
 const {base}=require('../minigame/channels')
 const create=require('../minigame/core'),shop=require('../minigame/workshop'),dodge=require('./tea-dodge.cjs')
 const {span}=require('../minigame/tea-story')
@@ -32,7 +32,7 @@ function steer(s,step,d,j){
      (p.x-o.x)*Math.cos(o.a)+(p.y-o.y)*Math.sin(o.a)>0)
    if(fan)return {move:stick(fan.x-p.x,fan.y-p.y,16),dash:true,e:step.e}
  }
- const [mx,my]=step.move,dir=Math.atan2(my,mx),swim=100*(s.gear.speed||1)
+ const [mx,my]=step.move,dir=Math.atan2(my,mx),swim=pace(s)
  // 喷口发亮且下一步会进入喷流时，等它喷完。处在危险带里时优先冲出。
  for(const z of s.sea.zones||[]){
    if(z.kind!=='vents'||d(z)>160||z.phase(s.elapsed)<2)continue
@@ -190,4 +190,4 @@ async function main(){
 }
 if(workerData)parentPort.on('message',n=>{if(n==null)parentPort.close();else parentPort.postMessage(run(n))})
 else if(require.main===module)main().catch(e=>{console.error(e);process.exit(1)})
-else module.exports={run}
+else module.exports={run,steer}

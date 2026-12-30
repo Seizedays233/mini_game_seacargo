@@ -1,6 +1,11 @@
 'use strict'
 const assert=require('node:assert/strict'),create=require('../minigame/core')
 const {base}=require('../minigame/channels')
+const {swimSpeed}=require('../minigame/impact'),{buffs}=require('../minigame/arsenal')
+// 按实际航段、脚蹼和临时增益预估常规游动，冲刺另算。
+function swim(g){
+ return swimSpeed(g.level,g.boss?.active)*(g.gear.speed??1)*(g.buffs.speed?buffs.speed.factor:1)
+}
 // 仅用于回放测试。正常游戏由引擎在每次起手时独立抽取技能。
 function seeded(seed){
  return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -114,9 +119,10 @@ function drive(g,target,dodge=true){
  if(b&&!p.boost&&(b.x-p.x)*g.mx+(b.y-p.y)*g.my>0)g.dash()
  // 只根据已经飞出的子弹侧移，让出弹道后沿原路前进。可关闭闪避，对照直游受击。
  if(dodge&&!b&&!g.immunity()&&len>10){
+   const speed=swim(g)
    for(const a of g.darts){
      const x=p.x-a.x,y=p.y-a.y,v=a.v||(a.burst?200:178)
-     const vx=Math.cos(a.a)*v-96*g.mx,vy=Math.sin(a.a)*v-96*g.my
+     const vx=Math.cos(a.a)*v-speed*g.mx,vy=Math.sin(a.a)*v-speed*g.my
      const t=(x*vx+y*vy)/(vx*vx+vy*vy)
      if(t<=0||t>.42||Math.hypot(x-vx*t,y-vy*t)>p.r+a.r+4)continue
      const sign=x*vy-y*vx>0?1:-1
@@ -197,4 +203,4 @@ if(require.main===module){
    }
  }
 }
-module.exports={drive,path,battleFrames,startDive,seeded}
+module.exports={drive,path,battleFrames,startDive,seeded,swim}
