@@ -65,7 +65,8 @@ for(const phase of [1,2,3]){
    assert.equal(s.boss.phase,phase);assert.equal(s.boss.hp,Math.round(s.boss.max*[1,.65,.30][phase-1]))
    assert.equal(s.rogue.level,24);assert.equal(s.rogue.free,0)
    assert.equal(saves.encode(saves.capture(s)),loadout)
-   assert(s.owned.every((v,k)=>v&&s.ammo[k]===s.capacity[k]&&s.reserveAmmo[k]===(k?3*s.capacity[k]:0)))
+   assert(s.owned.every((v,k)=>v&&s.ammo[k]===s.capacity[k]))
+   assert.equal(s.reload,0);assert(s.stowedReload.every(t=>!t))
    const x=s.p.x,hp=s.boss.hp
    s.move(1,0)
    let bloom=false

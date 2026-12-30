@@ -1,7 +1,7 @@
 'use strict'
 // 教学的箭头和手势共用 HUD 坐标。描边在亮地板和暗水道上均保持对比。
 module.exports=function createGuide(c,ui){
- const {box,ring,line,label,measure}=ui,ink='#062236',sun='#ffda37',ice='#e9fffa'
+ const {box,ring,line,label,measure,art}=ui,ink='#062236',sun='#ffda37',ice='#e9fffa'
  function arrow(x,y,angle,size,pulse){
    c.save();c.translate(x,y);c.rotate(angle);c.scale(size,size)
    c.translate(0,-pulse*6);c.lineJoin='round'
@@ -30,14 +30,27 @@ module.exports=function createGuide(c,ui){
  return function teach(h,g){
    const {pads,row,cy,R,slotX,slotW,cam,top,clock,left,right,player}=g
    const t=clock,beat=.5+.5*Math.sin(t*5.4),q=(t%1.25)/1.25
+   const supply=h.key==='cache'&&h.target
+   // 矮屏破网后宝箱可能仍在氧气栏上方。等目标可见再指引瞄准。
+   if(supply?.kind==='gun'&&!player.dash&&supply.y-cam<top+105){
+     h={...h,control:'left',text:g.keyboard?'按 W 游近宝箱':'上推左摇杆，游近宝箱'}
+   }
    const card=!g.keyboard&&(h.control==='reload'||h.control==='loading'||h.control==='gun1')
-   const w=Math.min(card?242:358,Math.max(194,measure(h.text,15)+92)),x=card&&h.control!=='gun1'?12:(390-w)/2
+   const icon=supply?36:0
+   const w=Math.min(card?242:358,Math.max(194,measure(h.text,15)+92+icon)),x=card&&h.control!=='gun1'?12:(390-w)/2
    const lift=!g.keyboard&&(h.control==='gun1'||pads&&(h.control==='dash'||card))?47:0
    c.save();c.translate(0,-lift)
    box(x,row-52,w,39,15,'rgba(3,28,44,.97)',sun,1.5)
    box(x+7,row-45,49,25,9,sun)
    label(h.step+' / 11',x+31,row-32,12,ink,true)
-   label(h.text,x+62+(w-68)/2,row-32,15,ice,true)
+   if(supply){
+     if(supply.kind==='buff')art.buffIcon(x+79,row-32,supply.key,29)
+     else{
+       c.save();c.translate(x+79,row-32);c.scale(.66,.66)
+       art.buffChest(0,0,t);c.restore()
+     }
+   }
+   label(h.text,x+62+(w-68+icon)/2,row-32,15,ice,true)
    c.restore()
    if(h.target){
      const a=h.target,u=a.x,v=a.y-cam
@@ -60,7 +73,7 @@ module.exports=function createGuide(c,ui){
      const target=h.target,canPoint=target&&Math.hypot(player.x-target.x,player.y-target.y)>23
      const angle=canPoint?Math.atan2(target.x-player.x,player.y-target.y):0
      ring(x,y,R+2,null,sun,3)
-     if(active&&Math.hypot(active.dx,active.dy)>12&&h.key!=='aim'&&h.key!=='fire')return
+     if(active&&Math.hypot(active.dx,active.dy)>12&&h.key!=='aim'&&h.key!=='fire'&&!(supply&&isRight))return
      ring(x,y,R+6+beat*3,null,'rgba(255,226,79,.6)',2)
      const v=h.key==='aim'?17:R-7
      const d=v*Math.min(1,q*1.7),a=Math.sin(angle),b=-Math.cos(angle)

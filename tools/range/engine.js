@@ -66,7 +66,6 @@ module.exports=function createEngine(sound){
  // 独立靶场每把枪固定一个枪位，可以连续跨章换枪。每次试射都不触发选卡。
  arsenal.assign(s,slots.slice())
  s.owned=slots.map(()=>true)
- s.reserveAmmo=slots.map(()=>Infinity)
  const run=s.rogue
  run.cap=0
  let mortal=false,serial=0,hits=0,targets=0,frame=0,lastSecond=0
@@ -165,23 +164,24 @@ module.exports=function createEngine(sound){
        s.shotCounts[k]=s.cd[k]=0
        if(run.nextShot)run.nextShot[k]=undefined
        if(k===previous)s.reload=s.reloadSpan=0
+       s.stowedReload[k]=s.stowedSpan[k]=0
        if(k===1)run.rifleAt=run.rifleStreak=undefined
        if(k===5)s.charge=arsenal.chargeTime
      }
    }
    if(previous!==id){
-     s.weapon=id
-     s.reload=s.reloadSpan=0
+     arsenal.swapSlot(s,id)
      if(!s.ammo[id])s.reloadGun()
    }
  }
  function reset(){
    s.controlsOff()
    Object.assign(s,{air:100,damageDealt:0,fired:0,kills:0,criticals:0,flash:0,reload:0,reloadSpan:0,
+     stowedReload:slots.map(()=>0),stowedSpan:slots.map(()=>0),
      ammo:s.capacity.slice(),cd:slots.map(()=>0),shotCounts:slots.map(()=>0),charge:arsenal.chargeTime,
      effects:[],items:[],hitNumbers:[],shots:[],hitSound:0,critSound:0})
    Object.assign(s.p,{dash:0,boost:0,shield:0,deflect:0})
-   Object.assign(run,{lastFired:null,dashReady:false,rifleAt:null,rifleStreak:0,nextShot:[],recovery:0,combat:0})
+   Object.assign(run,{lastFired:null,dashReady:false,rifleAt:null,rifleStreak:0,nextShot:[],combat:0})
    history.fill(0)
    hits=targets=frame=lastSecond=0
    for(const e of s.enemies){e.totalDamage=0;e.spawn()}
@@ -192,8 +192,6 @@ module.exports=function createEngine(sound){
    reset()
  }
  function step(){
-   // 游戏内核只递减前四个槽位的冷却，补齐其余三个，按相同的固定帧长计时。
-   for(let k=4;k<slots.length;k++)s.cd[k]=Math.max(0,s.cd[k]-dt-1e-10)
    const field=s.enemies
    for(let i=0;i<field.length;i++){
      const e=field[i]

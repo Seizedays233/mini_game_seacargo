@@ -2,8 +2,6 @@
 const {ranks,counts,perks,discRank,discRange,gated}=require('./rogue-catalog')
 const linked=require('./rogue-links')
 const {weapons:wp}=require('./studio-stats')
-// 只有玩家子弹进入这里。每次扣弹只创建一个共享签收记录，主弹、穿透和副弹共用。
-const {recycleHits,topUp}=require('./arsenal')
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const gold='#ffd263',fire='#ff8455',ice='#7afff4'
 function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidden}){
@@ -39,11 +37,12 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
      b.tint=gold
      effect('strike',b.x,b.y,gold,.13,12,{a:b.a,crit:true})
    }
-   if(!id)b.receipt={recovered:false,chains:0}
+   // 同一发铆钉的主弹与副弹共用连锁次数上限。
+   if(!id)b.receipt={chains:0}
    s.shots.push(b)
    const index=s.shotCounts[k],sign=index%2===0?1:-1
    if(id===5&&tech)b.charge=Math.max(b.charge,tech*.2*wp[5].chargeTime)
-   if(id===6)b.outbound=b.len=discRange(discRank(gun))
+   if(id===6)b.outbound=b.len=discRange(discRank(gun))*(b.rangeScale||1)
    if(!fan&&!burst&&!tech)return pairs.launch(b,index,gun,run)
    b.tint=burst?'#ff9674':tech?ice:gold
    b.pierce=0
@@ -103,23 +102,6 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    // 齐射等专属副弹已复制完成，只给本次扣弹的主弹授权。
    pairs.launch(b,index,gun,run)
  }
- // 武器进阶不能靠朝墙射击、打合壳蚌、重复命中或爆炸连锁多次计数。
- function recycle(b){
-   const run=s.rogue
-   if(!run||!b.receipt||b.receipt.recovered)return
-   b.receipt.recovered=true
-   run.recovery=(run.recovery||0)+1
-   if(run.recovery<recycleHits)return
-   run.recovery=0
-   let restored=false
-   for(let k=1;k<s.guns.length;k++){
-     if(topUp(s,k))restored=true
-   }
-   if(restored){
-     effect('reclaimed',s.p.x,s.p.y,ice,.58,30)
-     sound('pickup')
-   }
- }
  function canReach(a,b){
    const steps=Math.ceil(distance(a,b)/5)
    for(let i=1;i<steps;i++)
@@ -146,9 +128,7 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    const before=e.hp
    if(e===s.boss)hitBoss(n,b,zone,primary)
    else damage(e,n,b)
-   if(e.hp>=before)return false
-   recycle(b)
-   return true
+   return e.hp<before
  }
  function area(b,source,radius,power,chainLimit=0){
    if(!canFight())return
@@ -226,7 +206,7 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
      const r=18+18*burst,limit=[0,0,1,3][burst]
      area(b,e,r,force*(.2+.25*burst),limit)
      if(b.mods[gated]&&canFight()){
-       for(let i=0;i<6;i++)add(b,b.a+i*Math.PI/3,.4,{x:e.x,y:e.y,r:2,len:105,
+       for(let i=0;i<6;i++)add(b,b.a+i*Math.PI/3,.4,{x:e.x,y:e.y,r:2,len:105*(b.rangeScale||1),
          hit:[e===s.boss?'boss':e.id],distance:0,banks:0,pierce:0,mods:[],tint:gold})
      }
    }
@@ -239,7 +219,7 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
      if(fan&&!b.split){
        b.split=true
        for(let i=1;i<=fan;i++)for(const dir of [-1,1])
-         add(b,b.a+dir*i*.24,.36,{hit:[e===s.boss?'boss':e.id],r:3,distance:0,len:175,banks:0,pierce:fan===3?1:0})
+         add(b,b.a+dir*i*.24,.36,{hit:[e===s.boss?'boss':e.id],r:3,distance:0,len:175*(b.rangeScale||1),banks:0,pierce:fan===3?1:0})
      }
      if(burst)arc(b,e,burst,force*(burst===3?.5:.35),130)
    }
@@ -278,7 +258,8 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    const tech=b.mods?.[2]
    if(!tech)return
    for(const item of s.items){
-     if(item.gone||item.hidden||item.kind!=='bubble'&&!(tech>=2&&item.dropped&&item.kind==='gun'))continue
+     if(item.gone||item.hidden)continue
+     if(item.kind!=='bubble'&&!(tech>=2&&item.kind==='buff'))continue
      const d=distance(item,b)
      if(d>tech*17+15||!canReach(b,item))continue
      // 不提前将掉落物标记为已拾取。若途中撞墙，补给留在最后能到达的位置。
@@ -289,18 +270,18 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
  function caught(b){
    if(b.carrying&&b.mods[2]===3)area(b,s.p,72,wp[6].back*b.scale)
    if(!b.extra&&b.mods?.[gated]&&canFight()){
-     const p=s.p,target=nearest(p,150)
+     const p=s.p,len=150*(b.rangeScale||1),target=nearest(p,len)
      if(target){
        add(b,Math.atan2(target.y-p.y,target.x-p.x),.55,{x:p.x,y:p.y,r:5,back:false,
-         distance:0,len:150,trips:0,carrying:false,mods:[],tint:ice})
+         distance:0,len,trips:0,carrying:false,mods:[],tint:ice})
        effect('wave',p.x,p.y,ice,.21,22)
      }
    }
    if(!b.trips||!canFight()){b.done=true;return}
-   const p=s.p,e=b.mods[1]>=2&&nearest(p,330)
+   const p=s.p,e=b.mods[1]>=2&&nearest(p,330*(b.rangeScale||1))
    b.a=e?Math.atan2(e.y-p.y,e.x-p.x):b.homeAngle
    if(b.volts)b.discharged=false
-   Object.assign(b,{x:p.x,y:p.y,back:false,hit:[],distance:0,len:b.outbound||wp[6].range,trips:b.trips-1,carrying:false})
+   Object.assign(b,{x:p.x,y:p.y,back:false,hit:[],distance:0,len:b.outbound||wp[6].range*(b.rangeScale||1),trips:b.trips-1,carrying:false})
    effect('wave',p.x,p.y,gold,.23,26)
  }
  function echoes(b){
@@ -342,7 +323,7 @@ function trail(c,b){
 }
 function drawEffect(c,f,q){
  if(linked.draw(c,f,q))return true
- if(f.type!=='rogueArc'&&f.type!=='rogueBlast'&&f.type!=='reclaimed')return false
+ if(f.type!=='rogueArc'&&f.type!=='rogueBlast')return false
  const tau=Math.PI*2,t=1-(1-q)**3
  c.save();c.translate(f.x,f.y);c.lineCap='round';c.lineJoin='round'
  function circle(r,color,width,a=0,b=tau){
@@ -357,15 +338,6 @@ function drawEffect(c,f,q){
    c.lineTo(f.size,0)
    for(const [color,width] of [['rgba(65,157,255,.52)',7],[ice,3],['#fff',1.25]]){
      c.strokeStyle=color;c.lineWidth=width;c.stroke()
-   }
- }else if(f.type==='reclaimed'){
-   circle(17+14*t,ice,2.2)
-   for(let i=0;i<3;i++){
-     c.rotate(tau/3)
-     c.save();c.translate(0,-28-14*t)
-     c.fillStyle='#063958';c.fillRect(-5,-5,10,10)
-     c.fillStyle=ice;c.fillRect(-1.5,-5,3,10);c.fillRect(-5,-1.5,10,3)
-     c.restore()
    }
  }else{
    const radius=f.size*(.25+.75*t)

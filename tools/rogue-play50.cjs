@@ -6,6 +6,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict')
 const {Worker,workerData,parentPort}=require('node:worker_threads')
 const create=require('../minigame/core'),{path,seeded}=require('./balance.cjs')
 const {chapterOf,localIndex}=require('../minigame/chapters')
+const {isChest}=require('../minigame/arsenal')
 const styles=['铆钉主路','捷径速递','支线搜集','随拾随用','稳扎稳打']
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const round=x=>Math.round(100*x)/100
@@ -18,22 +19,27 @@ function play(s,j,seed,from,policy){
  const rng=seeded(413+seed),p=s.p,l=s.level,b=s.boss,r=s.rogue
  const route=s.atBossGate?[s.goal]:path(s,j===1||j===3&&l%2===1,j===2)
  const d=o=>dist(p,o),first=list=>list.sort((a,b)=>d(a)-d(b))[0]
- const log={map:r.seed,stage:(chapterOf(l)+1)+'-'+(localIndex(l)+1),profile:styles[j],seed,from,events:[],lateHits:0,pauses:0,recovered:0,swaps:0,empty:0,shiftDamage:0,totalDamage:0,switchedByPickup:0,firstBoss:null,finishBoss:null,shots:[],missed:0}
+ const log={map:r.seed,stage:(chapterOf(l)+1)+'-'+(localIndex(l)+1),profile:styles[j],seed,from,events:[],lateHits:0,pauses:0,reloads:0,swaps:0,empty:0,shiftDamage:0,totalDamage:0,switchedByPickup:0,firstBoss:null,finishBoss:null,shots:[],missed:0}
  const focus=policy?.order||[[0,1,3,2],[1,0,3,2],[2,1,0,3],[3,2,0,1],[0,3,2,1]][j]
  policy?.init(log)
  let still=0,longest=0,ref={x:p.x,y:p.y}
  let t=0,next=0,k=0,side=1,choice=0,lastDash=-20,lastCard=-10,latest=-1,ready=0,patience=0
+ const reloading=s.guns.map(()=>false)
  const tick=(n=1)=>{for(let a=0;a<n;a++){
-   const hits=s.hits,recovery=r.recovery,ammo=s.reserveAmmo.slice(),shifting=b?.state==='shift',hp=b?.hp,gun=s.weapon
+   const hits=s.hits,shifting=b?.state==='shift',hp=b?.hp,gun=s.weapon
    s.tick(1/60);t++
    policy?.frame(log,hits,hp)
-   if(s.weapon!==gun&&s.pickupTime>3.2)log.switchedByPickup++
+   if(s.weapon!==gun)log.switchedByPickup++
    if(b&&hp>b.hp){
      log.totalDamage+=hp-b.hp
      if(shifting)log.shiftDamage+=hp-b.hp
    }
    if(hits<s.hits&&s.elapsed-lastCard<.45)log.lateHits++
-   if(r.recovery<recovery&&s.reserveAmmo.some((v,i)=>i&&v>ammo[i]))log.recovered++
+   for(let i=0;i<reloading.length;i++){
+     const busy=!!(i===s.weapon?s.reload:s.stowedReload[i])
+     if(!reloading[i]&&busy)log.reloads++
+     reloading[i]=busy
+   }
    if(!Number.isFinite(p.x+p.y+s.air+s.elapsed+r.level+r.xp))throw Error('invalid state '+seed)
  }}
  function select(){
@@ -76,8 +82,13 @@ function play(s,j,seed,from,policy){
    else patience=0
    latest=s.nav().d
    if(patience>7&&!net)move=stick(dx,dy,32)
-   const e=first(s.enemies.concat(s.pumps.filter(o=>!o.rest)).filter(o=>d(o)<[227,205,240,204,249][j]&&s.visible(o)&&
+   let e=first(s.enemies.concat(s.pumps.filter(o=>!o.rest)).filter(o=>d(o)<[227,205,240,204,249][j]&&s.visible(o)&&
      (o.x-p.x)*move[0]+(o.y-p.y)*move[1]>-42&&(o.type!==6||o.state==='spit'||o.state==='inhale')))
+   // 搜集与随拾随用两种风格会顺手打沿路的宝箱，遇敌优先自保。
+   if(!policy&&!e&&(j===2||j===3)){
+     e=first(s.items.filter(o=>isChest(s,o)&&d(o)<178&&s.visible(o)&&
+       (o.x-p.x)*move[0]+(o.y-p.y)*move[1]>0))
+   }
    const danger=s.darts.some(o=>d(o)<57&&(p.x-o.x)*Math.cos(o.a)+(p.y-o.y)*Math.sin(o.a)>0)
    const dash=!s.dock.aboard&&!p.boost&&s.air>8&&(net||len>133&&
       (j===1&&s.elapsed-lastDash>3.9||j===4&&danger||patience>10))
@@ -112,7 +123,7 @@ function play(s,j,seed,from,policy){
      if(s.ammo[s.weapon]<s.capacity[s.weapon]*.4&&!p.dash&&j!==1&&s.canReload())s.reloadGun()
      return
    }
-   const ready=k=>s.owned[k]&&(s.ammo[k]||s.reserveAmmo[k]||!k)
+   const ready=k=>s.owned[k]
    let gun=focus.find(ready)??0
    if(policy)gun=policy.selectGun(e,d(e),ready,gun)
    else{
@@ -132,7 +143,6 @@ function play(s,j,seed,from,policy){
      continue
    }
    if(s.mode==='rogue'){select();continue}
-   if(s.mode==='weapon'){tick(40);s.understood();continue}
    if(s.mode==='transit'){tick(40);s.skipTransit();continue}
    if(s.awaitingRadio()){
      if(t>=ready){
@@ -156,7 +166,7 @@ function play(s,j,seed,from,policy){
      else if(s.canFight())control(fight())
      next=t+[10,9,12,14,8][j]+Math.floor(rng()*5)
    }
-   if(!s.ammo.slice(1).some(Boolean)&&!s.reserveAmmo.some(Boolean)&&s.owned.slice(1).some(Boolean))log.empty++
+   if(!s.ammo[s.weapon])log.empty++
    tick()
  }
  return Object.assign(log,{outcome:s.mode,frames:t,seconds:round(s.elapsed),encounter:round(b?.time||0),level:r.level,cap:r.cap,combat:round(r.combat),travel:round(r.travel),kills:s.kills,hits:s.hits,

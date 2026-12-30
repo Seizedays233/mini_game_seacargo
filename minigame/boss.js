@@ -106,7 +106,8 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    b.route={items:s.items,enemies:preview?[]:s.enemies}
    s.enemies=[];s.items=[]
    const p=s.p
-   s.protected=false;s.ammo=s.capacity.slice();s.owned.fill(true)
+   s.protected=false;s.ammo=s.capacity.slice()
+   s.stowedReload.fill(0);s.stowedSpan.fill(0);s.reloadSpan=0
    s.reload=s.findLeft=s.pickupTime=0;s.lastGun=-1
    if(preview){
      Object.assign(p,{x:b.cx,y:b.cy-b.dir*150,face:b.dir*Math.PI/2,angle:b.dir*Math.PI/2,boost:0,inv:0})
@@ -128,7 +129,7 @@ function createEncounter(s,{sound,music,notice,hurt,controlsOff,effect,recordBos
    const b=s.boss
    s.account.meetBoss(s.level)
    s.bossMet[s.level]=true
-   if(b.state==='ambush'){s.air=100;s.shots=[];s.ammo=s.capacity.slice();s.reload=0}
+   if(b.state==='ambush'){s.air=100;s.shots=[];s.ammo=s.capacity.slice();s.reload=s.reloadSpan=0;s.stowedReload.fill(0);s.stowedSpan.fill(0)}
    b.state='fight';b.progress=1;b.cooldown=b.big?.72:.28
    if(!preview){sound('bossCall');music()}
  }

@@ -1,8 +1,9 @@
 'use strict'
-// 两份本机存储和一个内存云档。只替换玩家脚下的掉落物，拾取和存档都走游戏逻辑。
+// 两份本机存储和一个内存云档。开局就能切换整套配装，接近任何宝箱均不弹武器介绍。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const shop=require('../minigame/workshop')
+const {isChest}=require('../minigame/arsenal')
 const {merge}=require('../minigame/archive')
 
 const archives=new Map()
@@ -31,60 +32,56 @@ function start(s,level,picks){
  s.begin()
  assert(s.rogue)
  assert.deepEqual(s.guns,[0,...picks])
+ assert(s.owned.every(Boolean));assert.deepEqual(s.ammo,s.capacity)
+ for(const slot of [1,2,3,0]){s.choose(slot);assert.equal(s.weapon,slot)}
 }
-function pick(s,id,dropped,first){
+function visit(s,id,dropped){
  const gun=s.guns.indexOf(id)
  assert(gun>0)
  const item={kind:'gun',gun,x:s.p.x,y:s.p.y,dropped,age:1,amount:6}
- const owned=s.owned[gun],ammo=s.ammo[gun],reserve=s.reserveAmmo[gun]
+ const ammo=--s.ammo[gun],selected=s.weapon
  s.items=[item]
  s.tick(1/60)
- const desc=s.weapons[id]+' / '+(dropped?'敌人掉落':'地图武器箱')
- assert(item.gone&&s.owned[gun],desc+' 未拾取')
- assert.equal(s.mode,first?'weapon':'play',desc+' 初次拾取提示错误')
- if(owned){
-   assert.equal(s.ammo[gun],ammo,desc+' 不应直接补入弹匣')
-   assert.equal(s.reserveAmmo[gun],reserve+(dropped?item.amount:s.capacity[gun]),desc+' 备弹不符')
- }
- if(first){
-   assert.equal(s.guns[s.lastGun],id)
-   s.understood()
- }
+ const desc=s.weapons[id]+' / '+(dropped?'敌人掉落':'地图宝箱')
+ assert(isChest(s,item)&&!item.gone,desc+' 不应自动拾取')
+ assert.equal(s.mode,'play',desc+' 不应弹出初见说明')
+ assert.equal(s.ammo[gun],ammo,desc+' 不应补入弹匣')
+ assert.equal(s.weapon,selected,desc+' 不应切换当前枪')
 }
 async function check(){
  const phone=device(),tablet=device()
  const a=await phone('Alice')
  start(a,5,[4,5,6])
- pick(a,5,false,true)
- pick(a,5,true,false)
- pick(a,5,false,false)
- // 重开第一章并换槽。原槽位换成另一把从未捡过的武器，仍要说明。
+ visit(a,5,false)
+ visit(a,5,true)
+ visit(a,5,false)
+ // 重开第一章并换槽，所有已配装武器都能使用。
  start(a,0,[5,4,6])
- pick(a,5,true,false)
- pick(a,4,true,true)
- pick(a,4,false,false)
+ visit(a,5,true)
+ visit(a,4,true)
+ visit(a,4,false)
  assert(await a.account.flush())
  a.account.logout()
  const b=await phone('Alice')
  start(b,10,[6,4,5])
- pick(b,5,false,false)
- pick(b,4,true,false)
+ visit(b,5,false)
+ visit(b,4,true)
  assert(await b.account.flush())
  const c=await tablet('Alice')
  start(c,10,[4,5,6])
- pick(c,5,true,false)
- pick(c,4,false,false)
- pick(c,6,false,true)
+ visit(c,5,true)
+ visit(c,4,false)
+ visit(c,6,false)
  assert(await c.account.flush())
- // 平板新认识的枪合入手机正在进行的航程，不能被旧设备的上报覆盖。
+ // 平板同步后，手机正在进行的航程同样不能被弹框打断。
  assert(await b.account.flush(true))
- pick(b,6,true,false)
+ visit(b,6,true)
  b.account.logout()
  const other=await phone('Bob')
  start(other,10,[4,5,6])
- pick(other,5,true,true)
- pick(other,5,false,false)
+ visit(other,5,true)
+ visit(other,5,false)
  assert(await other.account.flush())
- console.log('PASS 武器说明按账号和枪型只弹一次，覆盖掉枪、武器箱、补备弹、重开、换槽、换章、重登、换设备和换号')
+ console.log('PASS 全配装开局可用，地图与敌人宝箱在重开、换槽、换章、重登、换设备和换号后均不弹武器介绍')
 }
 check().catch(e=>{console.error(e);process.exitCode=1})

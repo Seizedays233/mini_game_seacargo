@@ -76,6 +76,7 @@ function project(data={}){
    return s
  }
  function inspect(level,seed){
+   if(level==='world')return require('./ocean-atlas.cjs').world({use,spawn,stages,units},data)
    const s=spawn(level,seed,true)
    const model=geo.describe(s,{generated:!!s.rogue?.seed})
    if(s.rogue?.seed)model.seed=s.rogue.seed

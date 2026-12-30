@@ -1,5 +1,5 @@
 'use strict'
-// 通过正式触摸和鼠标入口走到第二关武器箱。只替换绘图和音效输出，不改动战斗状态。
+// 通过正式触摸和键鼠入口切换开局配装。只替换绘图和音效输出，不改动战斗状态。
 const assert=require('node:assert/strict')
 const createPort=require('../minigame/port')
 const state={'harbor-v1-open':1,'harbor-v1-last':1,'harbor-v1-guide':'off'}
@@ -32,15 +32,8 @@ for(let i=0;i<2;i++){
   port.down(9,195,120);port.up(9,195,120);tick()
 }
 shots(0)
-port.down(1,79,765)
-port.motion(1,79,720)
-for(let i=0;i<180&&!sounds.includes('pickup');i++)tick()
-port.up(1,79,720)
-assert(labels.includes('首次拾取')&&labels.includes('穿甲枪'))
-assert(labels.some(t=>t.includes('推到外圈持续连射')))
-port.down(2,195,525)
-port.up(2,195,525)
-tick()
+const gun2=require('../minigame/controls').geometry(844,0,0,57).base.gun2
+port.down(1,gun2.x,gun2.y);port.up(1,gun2.x,gun2.y);tick()
 assert(!labels.includes('首次拾取'))
 const press=id=>port.down(id,311,765)
 const push=id=>port.motion(id,311,720)
@@ -80,18 +73,16 @@ tick(40);shots(7)
 assert(!labels.some(t=>t.includes('推到外圈持续连射')))
 release(7)
 tick(30);shots(7)
-// 桌面端把声爆炮放到同一个箱子，验证按住鼠标、频繁点击、切枪与松开。
+// 桌面端把声爆炮换到同一个槽位，验证按住鼠标、频繁点击、切枪与松开。
 state['harbor-v1-arsenalBits']=7 // 进入第二章后才允许第一章自选配装。
 state['harbor-v1-workshop']=JSON.stringify({picks:[[1,3,2],null]})
 port=start(true)
 frame=0;port.resize(390,844,1);port.frame(10)
 for(let i=0;i<2;i++){port.down(9,195,120);port.up(9,195,120);tick()}
-port.key('KeyW',true)
-for(let i=0;i<180&&port.inspect().mode==='play';i++)tick()
-port.key('KeyW',false)
-assert.equal(port.inspect().mode,'weapon')
-assert(labels.includes('声爆炮')&&labels.some(t=>t.includes('按住左键连射')))
-port.key('Space',true);port.key('Space',false);tick()
+port.key('Digit3',true);port.key('Digit3',false);tick()
+assert.equal(port.inspect().weapon,2)
+assert.equal(port.inspect().mode,'play')
+assert(!labels.includes('首次拾取'))
 const mouse=op=>port.point(op,1,100,120,0)
 mouse('move');tick();assert.equal(port.inspect().fired,0)
 mouse('down');tick(39);assert.equal(port.inspect().fired,1)
@@ -104,4 +95,4 @@ mouse('down');port.key('Digit1',true);port.key('Digit1',false);tick(60)
 assert.equal(port.inspect().weapon,0)
 assert.equal(port.inspect().fired,4)
 assert.equal(sounds.filter(k=>k==='wave').length,4)
-console.log('PASS 穿甲枪、声爆炮拾取，触摸和鼠标连射、点射冷却、回中、取消、松开和切枪')
+console.log('PASS 穿甲枪、声爆炮开局切换，触摸和鼠标连射、点射冷却、回中、取消、松开和切枪')

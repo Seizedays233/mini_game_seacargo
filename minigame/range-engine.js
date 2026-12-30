@@ -51,7 +51,6 @@ function createRange(env,snapshot,mode=0){
    chamber.stats()
    s.owned.fill(true)
    s.ammo=s.capacity.slice()
-   s.reserveAmmo.fill(Infinity)
    setLow(chamber.low)
    carry=guns[6].evos.includes(2)
    damage.length=0

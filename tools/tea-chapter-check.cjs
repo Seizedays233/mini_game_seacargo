@@ -57,7 +57,7 @@ async function check(){
  const {s}=g.focus()
  output.length=0;g.paint();ctx.fillText=draw
  assert.deepEqual(output.slice(output.lastIndexOf('从第三章起')),['从第三章起','等级上限提升','21 级','24 级','知道了'])
- assert.equal(s.intros&126,126,'第三章独立试玩默认看过前两章的六把副枪')
+ assert(s.owned.every(Boolean));assert.deepEqual(s.ammo,s.capacity,'第三章独立试玩开局全部满匣')
  assert.equal(s.level,10);assert.equal(s.rogue.cap,2)
  assert.equal(g.port.inspect().feature,first.title)
  const status=()=>[s.clock,s.air,s.elapsed,s.mode,s.p.x,s.p.y]

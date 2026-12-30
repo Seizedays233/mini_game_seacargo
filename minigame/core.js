@@ -32,11 +32,12 @@ const bulletRadius=9
 // 与章节提示同样按账号合并。中途退出只记出发，播完或主动跳过才记已读。
 const openingBit=4
 // 无敌从按下的那一帧开始，位移结束后保留短暂保护，避开弹幕边缘。
-const fanStop=6,fanHintBit=64 // 老存档的 4 只代表见过旧水流短提示。
+const fanStop=6,fanHintBit=64,chestHintBit=128 // 老存档的 4 只代表见过旧水流短提示。
 const dashRules={cost:3,duration:.22,grace:.12,cooldown:3,speed:500}
 function createDive(env){
   const W=390,endY=112,clamp=(v,a,b)=>Math.min(b,Math.max(a,v)),hypot=Math.hypot
-  const {weapons,colors,salvage,sounds}=arsenal
+  const {weapons,colors,sounds}=arsenal
+  const boost=key=>s.buffs[key]?arsenal.buffs[key].factor:1
   const extraTips=['靠近再开火，'+(wp[4].pellets===9?'九':wp[4].pellets)+'弹齐发','停火蓄力，满蓄 '+wp[5].chargeTime+' 秒','横移引导环刃回击']
   const keyTips=['按 R 换弹，打空自动装填','按住左键连射，每秒 '+wp[1].rate+' 发','按住左键连射，贯穿重甲','按住左键连射，爆心伤害最高',...extraTips]
   const tips=['点换弹补满，打空自动装填','推住连射，每秒 '+wp[1].rate+' 发','推住连射，贯穿重甲和多个目标','推住连射，爆心伤害最高',...extraTips]
@@ -196,7 +197,7 @@ function createDive(env){
     const route=routes[level],startY=endY+route.length
     Object.assign(s,{gameVersion:version,runId:'',retries:0,dashes:0,criticals:0,damageDealt:0,bossDamage:0,shotCounts:[0,0,0,0],
       retriedBoss:false,breakTime:0,hitSound:0,critSound:0,hitNumbers:[],findLeft:0,findName:'',lesson:'',replay,catchup:level===0&&!replay&&s.guide&&s.taught<11,tipKey:'',tipLeft:0,mode:'ready',level,route,startY,best:s.bests[level],elapsed:0,approachTime:null,approachRevives:0,atBossGate:false,air:100,revives:0,protected:true,adBusy:false,adStatus:'',rewardType:env.reward?env.reward.type:'demo',darts:[],screenStart:s.clock,hits:0,kills:0,bonus:0,arrivalAir:0,
-      weapon:0,salvaged:0,ammo:[wp[0].ammo,0,0,0],reserveAmmo:[0,0,0,0],owned:[true,false,false,false],reload:0,reloadSpan:0,cd:[0,0,0,0],nextShot:[],nets:0,bubbles:0,tanks:0,fired:0,
+      weapon:0,salvaged:0,buffs:{},stowedReload:[0,0,0,0],stowedSpan:[0,0,0,0],reload:0,reloadSpan:0,cd:[0,0,0,0],nextShot:[],nets:0,bubbles:0,tanks:0,fired:0,
       p:{x:195,y:startY,r:13,angle:-Math.PI/2,face:-Math.PI/2,inv:0,dash:0,boost:0,shield:0,deflect:0},goal:{x:195,y:endY},
       shots:[],effects:[],enemies:[],items:[],walls:[],pumps:[],notice:'',noticeTime:0,noticeAction:'',seen:{},medals:[],record:false,
       lowAlarm:0,lowPulse:0,flash:0,aimLock:false,knock:0,hint:null,lastGun:-1,pickupTime:0,attackDelay:0})
@@ -243,7 +244,7 @@ function createDive(env){
       // 电脑审关从瓶前起步，便于验证正常入场和补氧，使用临时进度。
       s.p.x=s.boss.cx;s.p.y=s.boss.cy-s.boss.dir*334;s.lookX=0;s.lookY=s.boss.dir
       s.p.angle=s.p.face=s.boss.dir*Math.PI/2
-      s.air=60;s.protected=false;s.owned[1]=true;s.ammo[1]=s.capacity[1];s.weapon=1
+      s.air=60;s.protected=false;s.weapon=1
     }else if(s.previewBoss){
       encounter.enter(true)
       s.previewPhase=!!env.phasePreview?.(s,encounter.awaken)
@@ -276,8 +277,8 @@ function createDive(env){
     s.p={x:b.cx,y:b.cy-b.dir*235,r:s.p.r,angle,face:angle,inv:0,boost:0,dash:0,shield:0,deflect:0}
     Object.assign(s,{mode:'ready',retriedBoss:true,breakTime:0,hitNumbers:[],atBossGate:true,screenStart:s.clock,air:100,lowAlarm:0,lowPulse:0,protected:false,fatalHit:null,resultDelay:0,
       lookX:0,lookY:b.dir,knock:0,flash:0,noticeTime:0,findLeft:0,tipLeft:0,adStatus:'',
-      ammo:s.capacity.slice(),weapon:1,charge:0,shots:[],effects:[],darts:[],attackDelay:0,reload:0,pickupTime:0,lastGun:-1})
-    s.owned.fill(true);s.cd.fill(0);rogue.retryGate()
+      ammo:s.capacity.slice(),weapon:1,charge:0,shots:[],effects:[],darts:[],attackDelay:0,reload:0,reloadSpan:0,stowedReload:[0,0,0,0],stowedSpan:[0,0,0,0],buffs:{},pickupTime:0,lastGun:-1})
+    s.cd.fill(0);rogue.retryGate()
     controlsOff();music();sound('oxygen')
     return true
   }
@@ -305,10 +306,9 @@ function createDive(env){
     if(afterOpening)begin()
   }
   function understood(){
-    if(s.mode==='fan'){
-      if(s.pluginToast?.until>s.fanFocus.start)s.pluginToast.until+=s.clock-s.fanFocus.start
-      s.fanFocus.until=s.clock+5
-    }else if(s.mode!=='weapon')return
+    if(s.mode!=='fan')return
+    if(s.pluginToast?.until>s.fanFocus.start)s.pluginToast.until+=s.clock-s.fanFocus.start
+    s.fanFocus.until=s.clock+5
     controlsOff();s.mode='play';music();sound('click')
   }
   function off(){s.shooting=false;s.aiming=false;s.aimLock=false}
@@ -371,6 +371,7 @@ function createDive(env){
     const n=lessonHint().step
     if(!s.replay&&s.taught<n){s.taught=n;save('taught',n)}
     if(!s.replay&&n===6&&step==='dash'){s.hints|=1;save('hints',s.hints)}
+    if(!s.replay&&step==='equip'){s.hints|=chestHintBit;save('hints',s.hints)}
     if(!s.replay&&n===11){s.hints|=2;save('hints',s.hints)}
     s.noticeTime=0;s.notice=''
     if(['aim','reload','equip','dash'].includes(step)){off();sound('click')}
@@ -382,7 +383,7 @@ function createDive(env){
     return wp[s.guns[s.weapon]].reload*s.gear.reload/(s.rogue?.reloadSpeed?.[s.weapon]||1)
   }
   function canLoad(k){
-    return (k===0||!!s.rogue&&s.reserveAmmo[k]>0)&&s.ammo[k]<s.capacity[k]&&!s.reload
+    return s.owned[k]&&s.ammo[k]<s.capacity[k]&&!s.reload
   }
   function canReload(){
     return canLoad(s.weapon)&&(!s.lesson||['reload','fight','tank','exit'].includes(s.lesson))
@@ -394,23 +395,23 @@ function createDive(env){
     return true
   }
   function switchGun(k){
-    // 备弹只在装填完成时扣除。途中换枪取消装填，换回空匣时重新计时。
-    if(s.rogue&&s.weapon!==k)s.reload=0
-    s.weapon=k
-    if(s.rogue&&!s.ammo[k])reloadGun(true)
+    arsenal.swapSlot(s,k)
+    if(!s.ammo[k]&&!s.reload)reloadGun(true)
   }
   function tickReload(dt){
+    for(let i=0;i<s.stowedReload.length;i++){
+      if(!s.stowedReload[i])continue
+      s.stowedReload[i]=Math.max(0,s.stowedReload[i]-dt-1e-10)
+      if(!s.stowedReload[i]){s.ammo[i]=s.capacity[i];s.stowedSpan[i]=0}
+    }
     if(!s.reload){
-      if(s.rogue&&!s.ammo[s.weapon])reloadGun(true)
+      if(!s.ammo[s.weapon])reloadGun(true)
       return
     }
     s.reload=Math.max(0,s.reload-dt-1e-10)
     if(s.reload)return
-    const k=s.rogue?s.weapon:0
-    if(k){
-      const n=Math.min(s.reserveAmmo[k],s.capacity[k]-s.ammo[k])
-      s.ammo[k]+=n;s.reserveAmmo[k]-=n
-    }else s.ammo[0]=s.capacity[0]
+    s.reloadSpan=0
+    s.ammo[s.weapon]=s.capacity[s.weapon]
     sound('ready')
     if(s.lesson==='loading')lesson('drop')
   }
@@ -426,12 +427,12 @@ function createDive(env){
   }
   function aim(x,y,d){
     if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'&&s.mode!=='ready')return
-    if(s.lesson&&!['aim','fire','practice','burst','fight','tank','exit'].includes(s.lesson))return
+    if(s.lesson&&!['aim','fire','practice','cache','burst','fight','tank','exit'].includes(s.lesson))return
     if(d<=18){s.shooting=false;s.aimLock=false}
     s.aiming=d>=8
     if(s.aiming)s.p.angle=Math.atan2(y,x)
-    if(s.aiming&&(s.lesson==='aim'||s.lesson==='fire')){
-      const target=s.enemies.find(e=>e.training)
+    if(s.aiming&&(s.lesson==='aim'||s.lesson==='fire'||s.lesson==='cache')){
+      const target=s.lesson==='cache'?lessonSupply():s.enemies.find(e=>e.training)
       if(target){
         const a=Math.atan2(target.y-s.p.y,target.x-s.p.x)
         if(Math.cos(s.p.angle-a)>.93){s.p.angle=a;if(s.lesson==='aim')lesson('fire')}
@@ -442,14 +443,11 @@ function createDive(env){
   function choose(k){
     if(s.dock.call||lure.busy(s.lure))return
     if(s.lesson&&!['fight','tank','exit'].includes(s.lesson)){
-      if(s.lesson==='equip'&&k===1&&s.ammo[1]){off();switchGun(1);lesson('burst');sound('click')}
+      if(s.lesson==='equip'&&k===1){off();switchGun(1);lesson('burst');sound('click')}
       return
     }
     if(s.right||s.shooting||!Number.isInteger(k)||k<0||k>3||!['ready','play'].includes(s.mode))return
     const id=s.guns[k]
-    if(k&&!s.ammo[k]&&!s.reserveAmmo[k]){
-      sound('empty');notice(weapons[id]+(s.owned[k]?'弹药已耗尽':'需要在途中拾取'),1.55);return
-    }
     off();switchGun(k);sound('click');notice(weapons[id]+' · '+(s.keyboard?keyTips:tips)[id],1.6)
   }
   function nearNet(){
@@ -557,7 +555,7 @@ function createDive(env){
       return
     }
     const crit=shot&&impact.combo(e)
-    if(shot)n=impact.power(e,n,crit,shot.k)
+    if(shot)n=impact.power(e,n*boost('damage'),crit,shot.k)
     if(e.type>=10)n=heavyFoes.impact(e,n,shot)
     else if(e.type>=5)n=deepBattle.impact(e,n,shot)
     // 飘字表示这一击的威力。残血只限制实际扣血，不把暴击缩成最后 1 点。
@@ -584,19 +582,24 @@ function createDive(env){
         if(s.enemyCounts[e.type]===enemyThresholds[e.type])s.enemyUnlockedAt=account.enemyTimes()
       }
       for(const item of s.items)if(item.hidden&&item.trigger&&item.guardId===e.id){
-        item.hidden=false;notice(item.kind==='gun'?'武器箱已出现':'满氧瓶已出现',1.6)
+        item.hidden=false;notice(item.kind==='gun'?'增益宝箱已出现':'满氧瓶已出现',1.6)
       }
       if(e.group>=0&&!s.enemies.some(a=>a.hp>0&&a.group===e.group)){
         for(const item of s.items)if(item.hidden&&item.group===e.group){item.hidden=false;notice('前方发现满氧瓶',1.6)}
       }
       sound('pop')
-      if(e.powderMate?e.powderBubble:!e.schoolMate||e.schoolBubble)
-        s.items.push({kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement})
       const gun=e.gun==null?-1:s.guns.indexOf(e.gun)
-      if(arsenal.canSupply(s,gun)){
-        s.items.push({kind:'gun',gun,x:e.x,y:e.y,amount:salvage[e.gun],age:0,dropped:true,
-          inCut:e.inCut,reinforcement:e.reinforcement})
+      const supplied=arsenal.canSupply(s,gun)
+      if(e.powderMate?e.powderBubble:!e.schoolMate||e.schoolBubble){
+        const bubble={kind:'bubble',x:e.x,y:e.y,age:0,amount:oxygen.reward(e),inCut:e.inCut,reinforcement:e.reinforcement}
+        // 宝箱的外形与命中点重合，气泡挪到旁边的水域，避免两份奖励叠在一起。
+        if(supplied)for(const [dx,dy] of [[37,0],[-37,0],[0,33],[0,-33]]){
+          if(!bulletWall({x:e.x+dx,y:e.y+dy,r:11})){bubble.x+=dx;bubble.y+=dy;break}
+        }
+        s.items.push(bubble)
       }
+      if(supplied)s.items.push({kind:'gun',gun,x:e.x,y:e.y,age:0,dropped:true,
+        inCut:e.inCut,reinforcement:e.reinforcement})
       for(let i=0;i<10;i++)effect('spark',e.x,e.y,i%2?'#ffca62':'#aaffef',.37+(i%4)*.06,2+i%3,{a:i*2.4,v:60+i*6})
     }
   }
@@ -618,7 +621,7 @@ function createDive(env){
     // 副弹和联动弹仍走原规则，防止散射或持续伤害多次吃到单发奖励。
     const main=s.rogue&&primary
     const crit=impact.combo(b)||!!(main&&shot.k===5&&shot.charge>=arsenal.chargeTime)
-    n=impact.power(b,n,crit,shot.k)
+    n=impact.power(b,n*boost('damage'),crit,shot.k)
     if(main&&crit&&shot.k===0)n*=2
     const dealt=encounter.hit(n,shot,zone)
     if(dealt){
@@ -637,6 +640,7 @@ function createDive(env){
     const reaches=target=>!shot.mods||upgrades.canReach(shot,target)
     const wave=d=>d>=radius?0:Math.max(blastDamage(d/rad),shot.extra?0:sonic.peak*[0,.25,.35,.5][tech])
     powder.wave({x,y},radius,'player')
+    if(chests.length)openHitBoxes(shot,radius)
     effect('wave',x,y,shot.echo?'#94ffff':colors[3],.4,radius)
     effect('wave',x,y,'#f6d9ff',.27,radius*.64)
     for(const e of s.enemies){
@@ -655,17 +659,17 @@ function createDive(env){
     if(s.dock.aboard){s.dock.queuedShot=true;return}
     const {p,weapon:k}=s
     if(!encounter.canFight())return
-    if(p.dash||s.aimLock||!s.ammo[k]||((!k||s.rogue)&&s.reload>0)||s.cd[k]>0)return
+    if(p.dash||s.aimLock||!s.ammo[k]||s.reload>0||s.cd[k]>0)return
     const a=p.angle,id=s.guns[k]
     s.ammo[k]--;s.flash=id===4?0:.068;s.fired++;s.shotCounts[k]++;sound(sounds[id])
     if(s.boss?.deep)deepBattle.onShot(s.boss,p,sound)
-    s.cd[k]=s.cadence[k]
+    s.cd[k]=s.cadence[k]/boost('rate')
     if(!s.ammo[k])reloadGun(true)
     if(s.lesson==='practice'&&s.ammo[0])lesson('reload')
     if(s.lesson==='burst'&&k===1)lesson('fight')
-    const origin=id===4||id===6?0:10
+    const origin=id===4||id===6?0:10,rangeScale=boost('range')
     const b={x:p.x+Math.cos(a)*origin,y:p.y+Math.sin(a)*origin,r:[4,4,6,8,1,5,7][id],k:id,a,v:wp[id].v,
-      distance:0,len:wp[id].range,hit:[]}
+      distance:0,len:wp[id].range*rangeScale,rangeScale,hit:[]}
     if(id===5){b.charge=s.charge;s.charge=0}
     if(id===6)b.back=false
     // 按实际弹种拦截这次扣弹生成的主弹和副弹，步枪联动射出的穿甲弹也能贯穿。
@@ -679,11 +683,6 @@ function createDive(env){
       teaBattle.shootCup(s.boss,a,s.cadence[k],sound,end>first)
     }
     upgrades.pace(k)
-    // 点射和连射共用武器冷却。只在耗尽切枪时要求松开，避免误射铆钉。
-    if(k&&!s.ammo[k]&&!s.reserveAmmo[k]){
-      s.aimLock=true;s.shooting=false;switchGun(0)
-      notice(weapons[id]+'耗尽，已切回铆钉枪',1.7)
-    }
   }
   function bulletWall(b){
     return !base(s,b.x,b.y,b.r)||s.walls.some(w=>!w.gone&&w.k!=='net'&&collide(b,w))
@@ -691,6 +690,27 @@ function createDive(env){
   function bulletPump(b){
     for(const m of s.pumps)if(!m.rest&&hypot(m.x-b.x,m.y-b.y)<m.r+b.r){stopPump(m);return true}
     return false
+  }
+  // 每帧首次检测时只筛一次可击破的箱子。不会挡弹，也不会被同一轮散射反复打开。
+  const chests=[]
+  function openHitBoxes(b,blastRadius=0){
+    for(const a of chests){
+      if(a.gone)continue
+      const dx=Math.abs(b.x-a.x),dy=Math.abs(b.y-a.y)
+      if(blastRadius){
+        if(dx*dx+dy*dy>blastRadius**2||!upgrades.canReach(b,a))continue
+      }else if(dx>22+b.r||dy>17+b.r)continue
+      const training=(s.lesson||s.catchup)&&a===lessonSupply()
+      const token=arsenal.openChest(s,a,env.random)
+      if(!token)continue
+      if(training){
+        token.training=true
+        if(s.lesson==='cache')off()
+      }
+      effect('pop',a.x,a.y,'#ffc44d',.29,42)
+      for(let i=0;i<8;i++)effect('spark',a.x,a.y,i%2?'#ff844d':'#ffdf69',.36,3,{a:i*Math.PI/4,v:66+i*7})
+      sound('pop')
+    }
   }
   // 各弹道分别检验遮挡；以目标为单位结算一次连击、暴击和受击反馈。
   function scatter(b){
@@ -705,6 +725,7 @@ function createDive(env){
       for(let d=5;d<=b.len;d+=5){
         pellet.x=b.x+ux*d;pellet.y=b.y+uy*d
         if(bulletWall(pellet)||bulletPump(pellet)||powder.strike(pellet,'player')){stop='wall';break}
+        if(chests.length)openHitBoxes(pellet)
         pellet.distance=d
         const target=targets.find(e=>e===s.boss?bossZone(e,pellet):(e.x-pellet.x)**2+(e.y-pellet.y)**2<=(e.r+pellet.r)**2)
         if(!target)continue
@@ -728,6 +749,9 @@ function createDive(env){
     b.back=true;b.hit=[];b.distance=0;b.len=500
   }
   function bulletStep(dt){
+    if(!s.shots.length)return
+    chests.length=0
+    for(const a of s.items)if(arsenal.isChest(s,a)&&visible(a))chests.push(a)
     for(const b of s.shots){
       if(b.delay>0&&(b.delay-=dt)>1e-9)continue
       if(b.echo){
@@ -736,6 +760,8 @@ function createDive(env){
         b.done=true;if(!encounter.canFight())return
         continue
       }
+      // 玩家正好贴在箱子上时，高速子弹首帧就可能越过箱沿，先检测一次枪口。
+      if(chests.length&&!b.distance&&!b.extra&&!bulletWall(b))openHitBoxes(b)
       if(b.k===4){scatter(b);if(!encounter.canFight())return;continue}
       if(b.track!=null||b.seek)upgrades.pairs.track(b)
       const disc=b.k===6,pierces=disc||b.k===2&&(!b.extra||b.linkFrom!=null)
@@ -752,6 +778,7 @@ function createDive(env){
       b.done=wall||b.distance>b.len||bulletPump(b)
       if(disc&&!b.back&&b.done){b.x=x;b.y=y;b.done=false;reverseDisc(b);continue}
       if(!b.done&&powder.strike(b,'player')&&!pierces)b.done=true
+      if(!b.done&&chests.length)openHitBoxes(b)
       if(!b.done&&b.volts){
         upgrades.pairs.discharge(b)
         if(!encounter.canFight())return
@@ -798,6 +825,14 @@ function createDive(env){
     }
     // 靶场受击不扣氧、不晃屏，仍让冲撞的陪练正常折返。
     if(s.chamber)return true
+    if(s.buffs.shield&&amount>0){
+      delete s.buffs.shield
+      p.inv=.6
+      effect('pop',p.x,p.y,'#70c8ff',.36,54)
+      effect('text',p.x,p.y-24,'#abe7ff',.86,14,{text:'护盾抵挡'})
+      sound('impact')
+      return false
+    }
     if(cleanRun()){s.breakTime=.6;sound('badgeBreak')}
     const before=s.air
     amount*=s.gear.armor??1
@@ -970,25 +1005,6 @@ function createDive(env){
     else {try{env.reward.play(done)}catch(_){done(false,true)}}
   }
   function closeDemo(){if(s.adBusy&&s.demoDone){const grant=s.demoTime<=0;s.demoDone(grant,false);s.demoDone=null}}
-  function pickAmmo(k,amount){
-    const gain=arsenal.grantAmmo(s,k,amount)
-    const aid=arsenal.emergencyAmmo(s,k)
-    if(aid){
-      const id=s.guns[aid.k]
-      effect('text',s.p.x,s.p.y-29,colors[id],1.35,12,{text:weapons[id]+' 备弹+'+aid.n})
-    }
-    return gain
-  }
-  function firstGunPickup(k,quiet=false){
-    // 配装可以换槽，记录跟着枪型走。先存后弹，即使在说明页关闭游戏也算捡过。
-    const bit=1<<s.guns[k]
-    if(!k||s.intros&bit)return
-    s.intros|=bit
-    save('intros',s.intros)
-    if(account.user)account.flush()
-    if(s.challenge||quiet)return
-    s.lastGun=k;s.mode='weapon';controlsOff();s.noticeTime=0;music()
-  }
   function cacheRelic(item){
     if(!((s.album[s.level]|s.cacheMask)&item.bit)){
       const row=s.relicUnlockedAt[s.level]??={}
@@ -1005,7 +1021,7 @@ function createDive(env){
   function collect(item,dt){
     if(s.chamber)return
     if(item.gone||item.hidden||item.inCut&&!visible(item))return
-    // 兼容旧救援快照和旧布点，基础枪备弹无限，不再掉落或拾取。
+    // 旧救援现场可能留有已废弃的基础枪掉落。
     if(item.kind==='gun'&&!arsenal.canSupply(s,item.gun)){item.gone=true;return}
     const p=s.p,dist=hypot(p.x-item.x,p.y-item.y)/s.gear.magnet
     // 标准航程的补给固定，未入柜的藏品仍可在同一位置取得。
@@ -1030,39 +1046,32 @@ function createDive(env){
       }
       return
     }
-    if(item.dropped){
+    if(item.kind==='buff'){
       item.age+=dt
-      const k=item.gun,id=s.guns[k]
-      if(item.age<.24||(!s.rogue||!k)&&s.ammo[k]>=s.capacity[k])return
+      if(item.age<.23)return
       if(dist>28){
-        if(dist<(item.reinforcement?110:66)){
-          item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7
-        }
+        if(dist<76){item.x+=(p.x-item.x)*dt*8;item.y+=(p.y-item.y)*dt*8}
         return
       }
-      const stored=s.rogue&&k&&s.owned[k]
-      const gain=pickAmmo(k,item.amount)
-      item.gone=true;s.salvaged++
-      firstGunPickup(k,item.reinforcement)
-      sound('pickup');effect('pop',p.x,p.y,colors[id],.3,37)
-      notice(weapons[id]+(stored?'  备弹 +':'  +')+gain+' 发',1.25)
+      const key=item.key,buff=arsenal.buffs[key]
+      let text=arsenal.buffLabel(key)
+      if(key==='oxygen'){
+        if(s.air>=99.95&&!(item.training&&s.lesson==='cache'))return
+        const gain=Math.min(100-s.air,buff.amount)
+        s.air+=gain;s.bonus+=gain
+        text=s.air>=99.95?'满氧':text
+      }else s.buffs[key]=buff.duration
+      item.gone=true
+      if(item.fromGuard)s.salvaged++
+      if(s.lesson==='cache'&&item.training)lesson('equip')
+      sound(key==='oxygen'?'oxygen':'pickup')
+      effect('pop',p.x,p.y,'#fff0a4',.4,45)
+      effect('text',p.x,p.y-28,'#fff3ae',1.1,15,{text})
       return
     }
     if(item.kind==='gun'){
-      if(dist>44)return
-      const k=item.gun
-      const id=s.guns[k],known=s.owned[k]
-      const gain=pickAmmo(k,s.capacity[k])
-      item.gone=true;s.lastGun=k;s.pickupTime=3.3
-      if(s.rogue&&known&&k)notice(weapons[id]+'  备弹 +'+gain+' 发',1.25)
-      // 连射时只入袋，避免已按下的扳机误耗刚捡的弹药。
-      const keep=s.rogue&&(known||s.rogue.guns[s.guns[s.weapon]].stars>0)
-      const equip=!keep&&!s.right&&!s.shooting&&(!s.aiming||s.keyboard)&&!s.aimLock
-      if((s.lesson==='cache'||s.catchup&&s.taught<8)&&k===1)lesson('equip')
-      else if(equip)switchGun(k)
-      if(s.catchup&&s.taught===8&&k===1&&s.weapon===1)lesson('burst')
-      firstGunPickup(k)
-      sound('pickup');effect('pop',p.x,p.y,colors[id],.43,53);return
+      if(item.dropped)item.age+=dt
+      return
     }
     // 拾取门前的满氧瓶也能领取插件。已满氧时照样能取，其他满氧瓶仍可留着回头用。
     const gate=item.gateSupply&&s.gatePlugin&&dist<=32
@@ -1071,7 +1080,7 @@ function createDive(env){
     if(bubble){
       item.age+=dt
       if(item.age<.23)return
-      // 第二、三章首领房需要主动靠近增援气泡，弹药仍按原范围回收。
+      // 第二、三章首领房需要主动靠近增援气泡。
       const reach=item.reinforcement?(s.rogue&&(s.boss?.deep||s.boss?.tea)?82:110):66
       if(dist>27&&dist<reach){item.x+=(p.x-item.x)*dt*7;item.y+=(p.y-item.y)*dt*7}
     }
@@ -1130,13 +1139,20 @@ function createDive(env){
   }
   // 训练按动作推进。等待时仍推进弹道与装填，避免整局暂停卡住下一步。
   function waiting(){return ['aim','fire','practice','reload','loading','dash','equip','burst'].includes(s.lesson)}
+  // 宝箱可能在冲刺前就被远射击破。跟随本次开箱掉出的增益，已拾取时直接教切枪。
+  function lessonSupply(){
+    // 只认教学直道上、第一波敌人之前的宝箱。回放时后方可能另有已收集藏品替换出的箱子。
+    const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&a.y>s.startY-1190&&arsenal.canSupply(s,a.gun))
+    if(box&&!box.gone)return box
+    return s.items.find(a=>a.kind==='buff'&&a.training&&!a.gone)
+  }
   function lessonStep(){
     const p=s.p,run=s.startY-p.y
     if(s.catchup&&!s.lesson){
       if(run>=240&&s.taught<3&&s.enemies.some(e=>e.training))lesson(s.taught<2?'aim':'fire')
       else if(run>=487&&s.taught<6)lesson('approach')
-      else if(run>=760&&s.taught<7)lesson('cache')
-      else if(run>=1040&&s.taught<9&&s.weapon===1)lesson('burst')
+      else if(run>=760&&s.taught<=7)lesson('cache')
+      else if(run>=970&&s.taught===8)lesson('equip')
       else if(run>=1680&&s.taught<10&&!s.tanks)lesson('tank')
       else if(run>=1915&&s.taught<11)lesson('exit')
     }
@@ -1144,7 +1160,11 @@ function createDive(env){
     if(s.lesson==='move'&&run>=240)lesson('aim')
     if(s.lesson==='drop'&&run>=407)p.y=s.startY-407
     if(s.lesson==='approach'&&run>=654)lesson('dash')
-    if(s.lesson==='cache')p.y=Math.max(p.y,s.items.find(t=>t.kind==='gun')?.y??s.startY-1008)
+    if(s.lesson==='cache'){
+      const a=lessonSupply()
+      if(!a)lesson('equip')
+      else p.y=Math.max(p.y,a.y+(a.kind==='gun'?60:0))
+    }
     if(s.lesson==='fight'&&run>=1680)lesson(s.tanks?'exit':'tank')
     if(s.lesson==='tank')p.y=Math.max(p.y,s.items.find(t=>t.kind==='tank')?.y??s.startY-1900)
   }
@@ -1153,7 +1173,7 @@ function createDive(env){
     move:'按 W 向上游，WASD 移动',aim:'移动鼠标，瞄准机械蟹',fire:'按住鼠标左键开火',
     practice:'单击左键，试射一发',reload:'按 R 补满弹匣',drop:'按 W 靠近氧气泡',
     approach:'按 W 游到橙色拦网',dash:'按空格冲刺破网，冲刺期间无敌',
-    cache:'靠近武器箱，拾取步枪',equip:'按 2 切换潮汐步枪',burst:'按住左键，用步枪连射',
+    equip:'按 2 切换自带的潮汐步枪',burst:'按住左键，用步枪连射',
     fight:'按 A、D 躲避冲撞，左键反击'
   }
   function lessonHint(){
@@ -1172,8 +1192,13 @@ function createDive(env){
       case 'drop':return hint(5,'drop','拖动左摇杆，靠近氧气泡','left',item('bubble'))
       case 'approach':return hint(6,'approach','向前游到橙色拦网','left',{x:195,y:s.startY-731})
       case 'dash':return hint(6,'dash',dashHint(),'dash',{x:195,y:s.startY-731})
-      case 'cache':return hint(7,'cache','游近武器箱，拾取步枪','left',item('gun'))
-      case 'equip':return hint(8,'equip','点亮起的枪格，切换步枪','gun1')
+      case 'cache':{
+        const a=lessonSupply()
+        if(a?.kind==='buff')return hint(7,'cache','游近拾取随机补给','left',a)
+        if(a&&hypot(a.x-s.p.x,a.y-s.p.y)>wp[s.guns[s.weapon]].range)return hint(7,'cache','游近宝箱','left',a)
+        return hint(7,'cache',s.keyboard?'左键射击，打开宝箱':'推右摇杆，射击宝箱','right',a)
+      }
+      case 'equip':return hint(8,'equip','点枪格，切换自带的步枪','gun1')
       case 'burst':return hint(9,'fire','推住右摇杆，步枪连射','right',s.enemies.find(e=>e.hp>0))
       case 'fight':return hint(9,'fight','边游边射，向两侧躲开冲撞','both')
       case 'tank':return hint(10,'tank','靠近蓝色氧气瓶，回满氧气','left',item('tank'))
@@ -1206,17 +1231,12 @@ function createDive(env){
   }
   function optionalTip(cacheInView){
     if(s.lesson||s.optedOut)return null
-    const {d,remain}=nav()
+    const {remain}=nav()
     if(nearNet()&&!s.p.dash)return {bit:1,key:'dash',text:dashHint()}
     if(remain<228)return {bit:2,key:'exit',text:'游进绿色舱门，补满氧气并存档'}
     if((!(s.hints&32)||s.tipLeft>0&&s.tipKey==='barrel')&&s.barrels.some(b=>!b.gone&&hypot(b.x-s.p.x,b.y-s.p.y)<208&&Math.abs(b.x-s.p.x)<162&&visible(b)))return {bit:32,key:'barrel',text:'敌我攻击都能引爆红桶，远离红圈'}
-    if(!(s.hints&16)||s.tipLeft>0&&s.tipKey==='loot'){
-      if(s.items.some(a=>a.dropped&&!a.gone&&arsenal.canSupply(s,a.gun)&&hypot(a.x-s.p.x,a.y-s.p.y)<166&&visible(a)))return {bit:16,key:'loot',text:s.rogue?'同款枪存为备弹，打空自动换弹':'靠近掉落的枪，补充同款弹药'}
-    }
-    if(s.level===1&&d>96&&d<240){
-      const box=s.items.find(a=>a.kind==='gun'&&!a.dropped&&!a.hidden&&!a.gone&&arsenal.canSupply(s,a.gun)&&
-        !s.owned[a.gun]&&hypot(a.x-s.p.x,a.y-s.p.y)<210&&visible(a)&&(!cacheInView||cacheInView(a)))
-      if(box)return {bit:8,key:'cache',text:'游近武器箱，拾取'+weapons[s.guns[box.gun]]}
+    if(!(s.hints&chestHintBit)||s.tipLeft>0&&s.tipKey==='loot'){
+      if(s.items.some(a=>arsenal.isChest(s,a)&&hypot(a.x-s.p.x,a.y-s.p.y)<180&&visible(a)&&(!cacheInView||cacheInView(a))))return {bit:chestHintBit,key:'loot',text:'射击宝箱，游近拾取随机补给'}
     }
     return null
   }
@@ -1310,10 +1330,13 @@ function createDive(env){
     else if(!free&&!((s.level===9||s.level===17)&&boss?.state==='dead'))spendAir(dt*s.route.drain*s.gear.drain*(boss?.active&&boss.tea ? .52 : 1))
     if(!s.air){finish(false);return}
     p.inv=Math.max(0,p.inv-dt);p.boost=Math.max(0,p.boost-dt)
-    for(let k=0;k<4;k++)s.cd[k]=Math.max(0,s.cd[k]-dt-1e-10)
+    for(let k=0;k<s.cd.length;k++)s.cd[k]=Math.max(0,s.cd[k]-dt-1e-10)
     if(!shifting&&!s.dock.aboard&&!s.shooting&&s.guns[s.weapon]===5){
       s.charge+=dt
       if(s.charge>=arsenal.chargeTime-1e-9)s.charge=arsenal.chargeTime
+    }
+    if(!shifting&&!hold)for(const key in s.buffs){
+      if((s.buffs[key]-=dt)<=1e-9)delete s.buffs[key]
     }
     tickReload(dt)
     for(const m of s.pumps){
@@ -1329,7 +1352,7 @@ function createDive(env){
       const d=dashRules.speed*Math.min(dt,p.dash)
       slide(p,Math.cos(p.dir)*d,Math.sin(p.dir)*d,true);p.dash=Math.max(0,p.dash-dt)
     }else{
-      const v=swimSpeed(s.level,boss?.active)*(s.gear.speed??1)*dt
+      const v=swimSpeed(s.level,boss?.active)*(s.gear.speed??1)*boost('speed')*dt
       if(!hold){
         slide(p,s.mx*v,s.my*v)
         if(boss?.cast?.move==='gaiwan')teaBattle.confine(boss,p)
@@ -1394,7 +1417,7 @@ function createDive(env){
     powder.step(dt)
     if(s.air<=0){finish(false);return}
     lessonStep()
-    for(const item of s.items){collect(item,dt);if(s.mode==='weapon')return}
+    for(const item of s.items)collect(item,dt)
     if(boss&&boss.active)s.items=s.items.filter(a=>!a.gone&&a.age<15)
     bulletStep(dt)
     if(!encounter.canFight())return

@@ -42,7 +42,7 @@ const box=w=>s=>{
 }
 assert.equal(inspect(1,box(32)).errors.length,0)
 assert.match(inspect(1,box(340)).errors.join(),/未找到通路/)
-assert.match(inspect(1,s=>{s.items.push({kind:'gun',gun:0,x:200000,y:200000})}).errors.join(),/无法靠近拾取.*槽位无效/)
+assert.match(inspect(1,s=>{s.items.push({kind:'gun',gun:0,x:200000,y:200000})}).errors.join(),/增益宝箱无法靠近拾取.*增益宝箱的旧版编号无效/)
 assert.match(inspect(3,s=>{s.items=s.items.filter(o=>o.kind!=='tank')}).warnings.join(),/氧气/)
 assert.match(inspect(0,s=>{s.items.push({...s.items[0]})}).warnings.join(),/重叠/)
 assert.match(inspect(1,s=>{s.items.push({...s.items[0],hidden:true,trigger:'lost',guardId:-999})}).errors.join(),/守卫/)

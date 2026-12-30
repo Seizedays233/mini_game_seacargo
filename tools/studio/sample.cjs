@@ -37,7 +37,7 @@ function sample(use,{id,perks,ranks,values,condition='normal',distance=60}={}){
    const slots=id>3?[4,5,6]:[1,2,3]
    arsenal.assign(s,id?[0,id,...slots.filter(i=>i!==id)]:[0,...slots])
    s.capacity[slot]=magazine;s.cadence[slot]=1/rate;s.ammo[slot]=magazine
-   s.owned[slot]=true;s.reserveAmmo[slot]=id?magazine:0
+   s.owned[slot]=true
    s.rogue.reloadSpeed[slot]=base[id].reload/reload
    s.rogue.guns[id]={stars:perks.reduce((a,b)=>a+b,0),perks:expand(perks),evos:expand(ranks)}
    if(condition==='swap'||condition==='both')s.rogue.lastFired=id?0:1

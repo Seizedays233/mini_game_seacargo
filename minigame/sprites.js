@@ -32,7 +32,7 @@ function createSprites(c,layer){
    c.font='bold 14px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText('O₂',0,1)
    dot(13,-12+Math.sin(t*3),2.2,'#6cbeca','#d8ffff',1);dot(8,-18+Math.cos(t*3),1.3,'#d8ffff');c.restore()
  }
- // 武器栏和场景弹药箱使用同一组静态小图。手持枪、蓄力及开火仍逐帧绘制。
+ // 武器栏和武器箱使用同一组静态小图。手持枪、蓄力及开火仍逐帧绘制。
  const drawGun=createWeaponArt(c)
  let sheet=null,canCache=!!layer&&!!c.drawImage
  function gun(x,y,id){
@@ -63,6 +63,76 @@ function createSprites(c,layer){
    for(const j of [-1,1]){line(j*25,-8,j*25,8,'#71939d',3);line(j*25,-6,j*25,4,k,2.1);line(j*19,-15,j*22,-12,'#e1ffff',1.6);dot(j*17,12,1,k)}
    rect(-6,15,12,3,k);gun(0,0,i);const v=-23-4*shine
    for(const j of [-1,1])line(6*j,v-4,0,v,k,3)
+   c.restore()
+ }
+ // 宝箱和武器箱用不同轮廓。锁眼固定在正面，箱体只做轻微上下浮动。
+ function buffChest(x,y,t=0){
+   const phase=t*3+x*.017
+   shadow(x,y+10,23,6)
+   c.save();c.translate(x,y+1.7*Math.sin(phase));c.lineJoin=c.lineCap='round'
+   const edge='#29172b',brass=enamel(-16,31,'#fff6a0','#ffc337','#c9641d')
+   halo(37,'rgba(255,176,39,.61)')
+   // 箱身、铜底脚和弧形箱盖
+   contour(-21,-2,[[21,-2],[21,12],[21,16,17,16],[-17,16],[-21,16,-21,12]],enamel(0,15,'#ae233e','#fe5536','#9c1c34'),ink,2.6)
+   line(-19,9,19,9,'#af1b34',1.5)
+   contour(-22,-1,[[-22,-14,-16,-16],[-14,-17,14,-17],[22,-17,22,-6],[22,-1]],enamel(-17,17,'#ffb456','#ff4d30','#bd1d41'),ink,2.6)
+   line(-13,-13,13,-13,'#ff9672',1.7);line(-10,-13,-4,-13,'#fff6c0',1.7)
+   for(const j of [-1,1]){
+     c.save();c.scale(j,1)
+     contour(10,-17,[[15,-17],[19,-14,19,-2],[19,13],[12,13],[12,-3],[12,-14,10,-17]],brass,edge,1.35)
+     line(14,-14,15,-9,'#fffeae',1.7)
+     plate([11,12,21,12,21,15,19,17,11,17],brass,ink,1.45)
+     dot(15.5,7.2,1.1,'#8b381b');dot(15.2,6.7,.6,hot)
+     c.restore()
+   }
+   plate([-22,-4,22,-4,22,1,-22,1],brass,edge,1.65)
+   line(-20,-2.7,20,-2.7,'#fff5a8',1.1)
+   // 锁舌和钥匙孔
+   plate([-7,-6,7,-6,7,4,3,8,-3,8,-7,4],enamel(-6,14,'#fff9a3','#ffcf30','#ed7926'),edge,2)
+   line(-4.7,-4.3,4,-4.3,hot,1.2)
+   dot(0,-.6,2.45,ink);plate([0,-1,-1.98,4.4,1.98,4.4],ink)
+   for(const j of [-1,1]){
+     const s=2.4+2*Math.sin(phase*1.7+j)
+     c.save();c.translate(j*20,j<0?-14:7)
+     plate([-s,0,-.75,-.75,0,-s*1.36,.75,-.75,s,0,.75,.75,0,s*1.36,-.75,.75],hot)
+     c.restore()
+   }
+   c.restore()
+ }
+ const buffColors={speed:'#ffcf4b',rate:'#ff9952',damage:'#ff6572',range:'#bc9aff',oxygen:'#46f7e1',shield:'#70c8ff'}
+ // 掉落物和状态栏共用一套图标。小尺寸只保留外圈和高对比的主图案。
+ function buffIcon(x,y,key,size=36){
+   const color=buffColors[key]
+   if(!color)return
+   c.save();c.translate(x,y);c.scale(size/40,size/40);c.lineJoin=c.lineCap='round'
+   dot(0,0,20,ink);dot(0,0,17.1,'#092638',color,2.7)
+   if(size>=24){arc(0,0,17.2,3.65,4.56,'#fff9de',1.7);arc(0,0,14,.24,1.39,'#325269',1.55)}
+   if(key==='speed'){
+     line(-12,-2,-6,-2,hot,2.2);line(-9,-7,-4,-7,hot,2.2)
+     fin(c,4,-3,.68,.64)
+   }else if(key==='rate'){
+     c.rotate(-.64)
+     for(const j of [-1,0,1]){
+       const dx=j===0?3:-1,dy=j*7.2
+       line(dx-9,dy,dx-5,dy,color,2.2)
+       contour(dx-3,dy-2.6,[[dx+3,dy-2.6],[dx+6,dy-2.6,dx+8,dy],[dx+6,dy+2.6,dx+3,dy+2.6],[dx-3,dy+2.6]],j?color:hot)
+     }
+   }else if(key==='damage'){
+     plate([-13,-9,-4,-6,0,-14,4,-6,13,-9,9,0,14,6,5,6,4,14,-3,8,-11,10,-9,2,-14,0,-8,-3],color)
+     plate([-7,-4,0,-2,6,-7,4,0,8,3,1,4,-3,8,-3,2],hot)
+   }else if(key==='range'){
+     dot(0,0,9.8,null,color,3.3);dot(0,0,2.65,hot)
+     for(let i=0;i<4;i++){line(7.1,0,13,0,hot,2.45);c.rotate(tau/4)}
+   }else if(key==='oxygen'){
+     c.rotate(.27)
+     line(-3.7,-11.8,3.7,-11.8,'#ffcc4c',3)
+     line(0,-2.6,0,5.5,color,15.2);line(0,-2.6,0,5.5,'#0089ac',11.5)
+     line(0,-2.5,0,5.8,hot,2.8);line(-4.2,1.6,4.2,1.6,hot,2.8)
+   }else if(key==='shield'){
+     contour(0,-12,[[11,-8.5],[10,1],[9,7,0,13],[-9,7,-10,1],[-11,-8.5]],color,hot,1.4)
+     contour(0,-8.7,[[7.5,-6.1],[7,1],[6,5,0,9.4]],'#2572d5')
+     line(-7,-5.8,-5.9,.4,hot,2)
+   }
    c.restore()
  }
  function portrait(x,y,r,who){
@@ -935,6 +1005,6 @@ function createSprites(c,layer){
    }
    c.restore()
  }
- return {diver,suspendedDiver,recoverySub,crab,bottle,bubble,gun,cache,portrait,enemy,venom,venomHit,enemyRound,enemyImpact,heavyRound:heavy.round}
+ return {diver,suspendedDiver,recoverySub,crab,bottle,bubble,gun,cache,buffChest,buffIcon,buffColors,portrait,enemy,venom,venomHit,enemyRound,enemyImpact,heavyRound:heavy.round}
 }
 module.exports=createSprites

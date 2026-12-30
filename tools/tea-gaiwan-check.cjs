@@ -109,12 +109,15 @@ for(const fps of [15,30,60])for(let id=0;id<7;id++){
  assert(currentCup(b).damage===1&&!trapped(b))
  until(end);assert.equal(s.hits,2)
 }
-// 无弹药时不能靠空按开火挣脱，刚用过冲刺也能等冷却结束后破盏。
+// 空匣换弹期间点按开火不能挣脱，松开后也不应补射。冲刺冷却结束仍可破盏。
 {
  const {s,b,p,until}=setup()
  p.boost=3
  until(start+.15)
- s.ammo[s.weapon]=0;s.reserveAmmo[s.weapon]=0;s.aim(1,0,42);until(3.55)
+ const fired=s.fired
+ s.ammo[s.weapon]=0;assert(s.reloadGun())
+ s.aim(1,0,42);s.off();until(3.55)
+ assert.equal(s.fired,fired);assert.equal(s.ammo[s.weapon],s.capacity[s.weapon])
  assert(trapped(b)&&currentCup(b).damage===0)
  s.move(1,0);s.dash()
  assert(!trapped(b));until(end);assert.equal(s.hits,1)

@@ -88,7 +88,7 @@ function checkSupplies(){
  Object.assign(s.p,{x:item.x,y:item.y+40});tick(s)
  assert.equal(s.ammo[1],150)
  s.p.y=item.y;tick(s)
- assert.equal(s.cacheMask,1,'从武器的拾取边缘游近，未入柜的藏品不能消失')
+ assert.equal(s.cacheMask,1,'从宝箱边缘游近，未入柜的藏品不能消失')
 }
 function checkLimits(){
  const s=createDevice({'harbor-v1-open':3,'harbor-v1-stamps0':1,'harbor-v1-stamps1':1,'harbor-v1-stamps2':1},false)

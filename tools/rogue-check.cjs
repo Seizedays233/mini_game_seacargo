@@ -42,18 +42,20 @@ function stepToCap(s){
  assert.equal(r.guns.reduce((sum,g)=>sum+g.stars,0),r.level)
 }
 function gate(s){
- const before=JSON.stringify(s.rogue.guns),reserve=s.reserveAmmo.slice()
+ const before=JSON.stringify(s.rogue.guns)
  Object.assign(s.p,s.sea.at(s.route.length-480))
  s.tick(.02)
  assert(s.boss.active,'gate '+s.level+' '+s.nav().remain)
- s.reserveAmmo[1]++ // 门内获得的备弹不能通过战败重试反复带回。
+ s.ammo[1]=0;s.stowedReload[1]=.3;s.stowedSpan[1]=1
  s.boss.state='fight';s.air=0;s.p.inv=0;s.tick(.02)
  assert(s.canRetryBoss(),'boss retry '+s.mode)
  s.retryBoss()
  assert.equal(JSON.stringify(s.rogue.guns),before)
  assert.equal(s.rogue.level,caps[s.level%5])
  assert.deepEqual(s.capacity,s.ammo)
- assert.deepEqual(s.reserveAmmo,reserve)
+ assert(s.owned.every(Boolean))
+ assert.equal(s.reload,0)
+ assert(s.stowedReload.every(n=>n===0)&&s.stowedSpan.every(n=>n===0))
 }
 function finish(s){
  s.boss=null;s.lure=null;s.dock.call=null;s.dock.aboard=false;s.mode='play';s.p.dash=0
@@ -64,6 +66,7 @@ const marks={},s=spawn(0,'fresh',marks)
 for(let i=0;i<10;i++){
  assert.equal(s.level,i)
  assert.equal(s.rogue.level,caps[i%5-1]||0)
+ assert(s.owned.every(Boolean));assert.deepEqual(s.ammo,s.capacity)
  const entry=build(s)
  start(s)
  if(i===0){
@@ -87,6 +90,12 @@ for(let i=0;i<10;i++){
    const saved=spawn(i+1,'continue',marks)
    assert.equal(build(saved),prev)
    const k='rogue-checkpoint-'+(1+Math.floor(i/5)),old=marks[k]
+   const cp=JSON.parse(old)
+   assert(!('reserveAmmo' in cp||'recovery' in cp))
+   const legacy={...cp,owned:[true,true,false,false],recovery:7,reserveAmmo:[0,5,0,0]}
+   const resumed=spawn(i+1,'continue',{...marks,[k]:JSON.stringify(legacy)})
+   assert.equal(build(resumed),prev);assert.deepEqual(resumed.ammo,resumed.capacity)
+   assert(!('recovery' in resumed.rogue))
    const skip=spawn(i+1,'stage',marks)
    start(skip);assert.equal(skip.rogue.free,caps[i%5])
    choose(skip,-2);assert.equal(skip.rogue.level,caps[i%5]);assert.equal(skip.mode,'play')

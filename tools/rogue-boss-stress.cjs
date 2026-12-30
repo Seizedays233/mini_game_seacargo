@@ -1,6 +1,6 @@
 'use strict'
 // 首领房独立对照，非整章胜率。node tools/rogue-boss-stress.cjs [每枪种子数] [结果.json]
-// 每种搭配复用同一发牌和技能种子。先尝试主枪，备弹耗尽切换，不改战斗中的弹药、伤害或氧气。
+// 每种搭配复用同一发牌和技能种子。按配装优先级选已领到的枪，打空后等自动换弹，不改战斗中的弹药、伤害或氧气。
 // 站桩组也会瞄准、换枪，但不主动移动。走位组会找气泡、读预警和冲刺，均在 60 Hz 下每 10 帧操作一次。
 const assert=require('node:assert/strict'),fs=require('node:fs')
 const create=require('../minigame/core'),shop=require('../minigame/workshop')
@@ -27,7 +27,7 @@ function setup(level,id,seed){
  s.gear=shop.gear({mods:later?['reserve','last']:['reserve'],levels})
  r.weaponLevels=shop.groups[0].slots.map(slot=>levels[slot])
  assign(s,slots)
- // 前置按游戏内的随机池和合法选择生成。入场给整匣和一匣备弹，独立对照中不带跑图压力。
+ // 前置按游戏内的随机池和合法选择生成。入场为每把枪装满弹匣，独立对照中不带跑图压力。
  r.free=r.cap-1
  s.begin();s.tick(1/60)
  while(s.mode==='rogue'){
@@ -50,7 +50,7 @@ function setup(level,id,seed){
    assert(validRoutes(j,g.evos,slots,stars,g.perks)&&validPerks(g,j))
  })
  s.ammo=s.capacity.slice()
- s.reserveAmmo=s.capacity.map((n,k)=>k?n:0)
+ s.owned.fill(true)
  s.weapon=slots.indexOf(id)
  return {s,b,order:order.map(j=>slots.indexOf(j))}
 }
@@ -63,9 +63,9 @@ function createPilot(s,order,seed,walk){
    const c=b.cast,dx=p.x-b.cx,low=s.air<55
    const bubble=low&&closest(s.items.filter(o=>o.kind==='bubble'&&!o.gone&&range(o)<220))
    const guard=closest(s.enemies.filter(e=>e.hp>0&&range(e)<(low?140:70)))
-   const active=order.find(k=>!k||s.ammo[k]||s.reserveAmmo[k])
+   const active=order.find(k=>s.owned[k])
    const gun=s.guns[active]
-   if(active!==order[0]&&firstEmpty==null)firstEmpty=b.time
+   if(active===order[0]&&!s.ammo[active]&&firstEmpty==null)firstEmpty=b.time
    let target=guard||(visible()?b:null)
    const own=walk&&c?.move==='trio'&&c.broken==null&&c.age>=1.3
    if(own)target=c.lamp
@@ -156,7 +156,6 @@ function fight(level,id,seed,walk){
    prior=s.air;s.tick(1/60)
    air=Math.min(air,s.air)
    if(b.deep?cast&&cast.age>=cast.span:prep>0&&b.prep===0&&b.strike>0)casts[phase-1]++
-   if(s.mode==='weapon')s.understood()
  }
  assert(Number.isFinite(b.hp+s.air+b.time+p.x+p.y))
  assert(!s.dashes||walk)

@@ -14,7 +14,7 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
   await p.goto('http://route.test/')
   const snap=async(name)=>{await p.evaluate(()=>window.preview());await p.screenshot({path:'测试/'+name+'.png'})}
   const view=()=>p.evaluate(()=>{const s=checkDive;return {mode:s.mode,level:s.level,hint:s.getHint()?.key,
-    ammo:s.ammo,gun:s.weapon,bubbles:s.bubbles,tanks:s.tanks,kills:s.kills,nets:s.nets,guide:s.guide,music:s.music,sound:s.sound,
+    ammo:s.ammo,capacity:s.capacity,gun:s.weapon,bubbles:s.bubbles,tanks:s.tanks,kills:s.kills,nets:s.nets,guide:s.guide,music:s.music,sound:s.sound,
     time:s.elapsed,d:s.startY-s.p.y,air:s.air}})
   const tap=async(x,y)=>{await p.touchscreen.tap(x,y);await p.evaluate(()=>window.settleBoard())}
   const visibleText=()=>p.evaluate(()=>{
@@ -75,7 +75,7 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
     const state=await view()
     assert.equal(state.mode,'ready');assert.equal(state.level,level)
     assert.equal(state.time,0);assert.equal(state.air,100)
-    assert.deepEqual(state.ammo,[12,0,0,0])
+    assert.deepEqual(state.ammo,state.capacity)
   }
   await waitFrames(220);let held=await view();assert.equal(held.hint,'aim')
   await p.evaluate(()=>pad.up(101,79,683))
@@ -100,15 +100,20 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
   assert.match(await p.evaluate(()=>checkDive.getHint().text),/冲刺破网.*无敌.*不会受伤/)
   await snap('教学-冲刺')
   await tap(195,731);await go(862);assert.equal((await view()).nets,1)
-  await snap('教学-武器箱')
-  await waitFrames(100);assert.equal((await view()).mode,'weapon');await snap('首次拾取步枪')
-  const intro=await view();await waitFrames(120);assert.deepEqual(await view(),intro)
-   await tap(195,549);assert.equal((await view()).gun,0);assert.equal((await view()).ammo[1],150)
+  await p.evaluate(()=>pad.up(101,79,683))
+  await snap('教学-宝箱')
+  assert.equal(await p.evaluate(()=>checkDive.getHint().control),'right')
+  await aim();await waitFrames(40);await release()
+  assert.equal(await p.evaluate(()=>checkDive.getHint().control),'left')
+  await snap('教学-增益')
+  await p.evaluate(()=>{pad.down(101,79,731);pad.motion(101,79,683)})
+  await waitFrames(110);await p.evaluate(()=>pad.up(101,79,683))
+  assert.equal((await view()).mode,'play');assert.equal((await view()).gun,0);assert.equal((await view()).ammo[1],150)
   assert.equal((await view()).hint,'equip');await snap('教学-切枪')
   await tap(184,632);assert.equal((await view()).gun,1)
   await p.evaluate(()=>{pad.down(101,79,731);pad.motion(101,79,683)})
   await aim();await go(1150);await snap('教学-连射');await go(1615);await release()
-  const rifle=(await view()).ammo[1];assert(rifle<40&&rifle>0, 'rifle remaining '+rifle)
+  const rifle=(await view()).ammo[1];assert(rifle<150&&rifle>0, 'rifle remaining '+rifle)
   await tap(340,635);assert.equal((await view()).ammo[1],rifle)
   await go(1722);await snap('教学-氧气瓶')
   await go(1812);await snap('首件藏品');await go(1872);assert.equal((await view()).tanks,1)
@@ -133,7 +138,7 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
        const done=()=>!g.boss?.active&&Math.hypot(pt.x-g.p.x,pt.y-g.p.y)<=2
        for(let j=0;j<60&&!done()&&['play','ready'].includes(g.mode);j++)window.drive(g,g.boss?.state==='dead'&&(g.boss.mailDrop||g.boss.lampDrop)||pt)
        window.preview()
-       return {done:done(),mode:g.mode,d:g.nav().d,k:g.lastGun,call:g.dock.call?.key,phase:g.boss?.state==='fight'?g.boss.phase:null}
+       return {done:done(),mode:g.mode,d:g.nav().d,call:g.dock.call?.key,phase:g.boss?.state==='fight'?g.boss.phase:null}
      },pt)
      if(a.call==='gate'){
        assert(!called);called=true
@@ -152,8 +157,6 @@ const {drive,path,battleFrames,seeded}=require('./balance.cjs')
        assert.match(await visibleText(),/射击风扇中央的橙色阀门.*停转 6 秒.*右摇杆/)
        const card=await view();await waitFrames(180);assert.deepEqual(await view(),card)
        await tap(193,549);assert.equal((await view()).mode,'play')
-     }else if(a.mode==='weapon'){
-       await snap('首次拾取-'+a.k);await tap(193,549)
      }else if(a.mode!=='play')break
      if(a.phase!=null&&!phases.has(a.phase)){
        phases.add(a.phase);await snap('第'+(i+1)+'关-首领阶段'+a.phase)

@@ -185,8 +185,8 @@ function clear(s,p,r){
  }
  return true
 }
-// 武器箱写槽位，守卫写枪械 ID。枪种与摆放分开抽取，重试换不了武器，
-// 已领藏品转成的补给也不会影响其余武器箱或守卫。教学直道与挑战不经过这里。
+// 旧补给点保留槽位编号以兼容地图草稿与存档，奖励在射开时独立抽取。
+// 守卫的武器仍随配装变化。教学直道与挑战不经过这里。
 function arm(s,guns){
  const rng=stream(s.rogue.seed+733,s.level),slots=[1,2,3]
  const draw=list=>Math.floor(rng()*list.length)
@@ -194,7 +194,7 @@ function arm(s,guns){
    const {edge,d}=s.sea.locate(o)
    return edge.kind==='main'?d:s.sea.length+d
  }
- // 主路按投递顺序每三箱洗一次牌，第二章开场的三个箱子仍可试全当前配装。
+ // 沿用原来的抽取顺序，避免相同种子下守卫持枪变化。
  const deck=[]
  for(const o of guns.sort((a,b)=>distance(a)-distance(b))){
    if(!deck.length)deck.push(...slots)
@@ -212,10 +212,10 @@ function arm(s,guns){
 // 每项补给在原来所属水道内找落点。氧气只小幅前后移动。
 function supply(s,rng){
  const sea=s.sea,placed=[]
- // 藏品在重跑时会变成补给，不能让这件替代物洗掉同航线其余武器箱。
+ // 藏品在重跑时会变成补给，避免改变同航线其余宝箱的编号。
  const protects=o=>o.hidden||o.gateSupply||o.kind==='relic'||o.extra||s.relics.some(q=>q.gone&&dist(q,o)<.05)
  arm(s,s.items.filter(o=>o.kind==='gun'&&!protects(o)))
- // 保留隐藏箱和已收集藏品替代品的落点，独立抽枪，避免改变正常箱子与持枪守卫。
+ // 保留隐藏箱和已收集藏品替代品的落点，单独分配兼容编号。
  const bonus=stream(s.rogue.seed+1193,s.level)
  for(const o of s.items)if(o.kind==='gun'&&protects(o)&&!o.fixedGun)o.gun=1+Math.floor(bonus()*3)
  for(const o of s.items.filter(o=>protects(o)||o.spread===0))placed.push(o)

@@ -1,6 +1,7 @@
 'use strict'
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const {isChest,openChest}=require('../minigame/arsenal')
 const {startDive}=require('./balance.cjs')
 const {albums,loadAlbum,crabMailBit,starScale,bossDrops}=require('../minigame/collection')
 const {capture,restore}=require('../minigame/rescue-snapshot')
@@ -127,7 +128,7 @@ console.log('PASS 第二章首领稀有掉落、游近入柜、漏拾重战、�
  later.elapsed=200;later.hits=2;at(later,later.goal)
  assert.equal(later.progress().score,100)
 }
-let gates=0,weapons=0,bottles=0
+let gates=0,chests=0,bottles=0
 for(let i=0;i<5;i++){
  const state=fresh(),g=dive(state,i)
  if(i){
@@ -191,14 +192,17 @@ for(let i=0;i<5;i++){
    assert(!reward.hidden&&!reward.gone&&!reward.dropped)
    replay.air=50
    at(replay,reward)
-   assert(reward.gone)
    if(reward.kind==='gun'){
-     weapons++
+     chests++
+     assert(isChest(replay,reward));assert(!reward.gone)
+     const token=openChest(replay,reward,()=>0)
+     assert.equal(token.kind,'buff');assert(reward.gone)
+     token.age=.3;at(replay,token);assert(token.gone);assert(replay.buffs.speed)
      assert(reward.gun>0&&replay.owned[reward.gun])
      assert.equal(replay.ammo[reward.gun],replay.capacity[reward.gun])
    }else{
      bottles++
-     assert.equal(reward.kind,'tank')
+     assert.equal(reward.kind,'tank');assert(reward.gone)
      assert.equal(replay.air,100)
      assert(original.items.every(a=>a.kind!=='tank'||Math.hypot(a.x-reward.x,a.y-reward.y)>250))
    }
@@ -231,5 +235,5 @@ assert.equal(run.progress().found,1)
 assert.equal(run.progress().added,0)
 assert.equal(run.progress().score,10)
 assert.equal(gates,7)
-assert.deepEqual([weapons,bottles],[8,4])
-console.log('PASS 7 shortcut gates, 12 map relics, 1 rare letter, 8 replay weapons, 4 replay tanks, revive, migration, score accumulation across saves')
+assert.deepEqual([chests,bottles],[8,4])
+console.log('PASS 7 shortcut gates, 12 map relics, 1 rare letter, 8 replay chests, 4 replay tanks, revive, migration, score accumulation across saves')

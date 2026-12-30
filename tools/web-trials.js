@@ -75,5 +75,4 @@ function prepareTeaKit(s,teaPierce){
  Object.assign(s.rogue,{guns:kit.guns,weaponLevels:parts.map(i=>kit.levels[i]),level,base:level,free:0})
  requireLocal('./rogue').createRogue(s,playerOptions,{}).stats()
  s.ammo=s.capacity.slice()
- s.reserveAmmo=s.capacity.map((n,i)=>i?n*3:0)
 }

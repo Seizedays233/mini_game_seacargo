@@ -2,7 +2,7 @@
 // 选择与配装总览共用同一张邮局工单。面板缩放后回写屏幕命中框，避免小屏点偏。
 const {evolutions,counts,perks,farPerk,discRank,gated,unlocked}=require('./rogue-catalog')
 const {chapterLimit}=require('./rogue')
-const {capacity,recycleHits}=require('./arsenal')
+const {capacity}=require('./arsenal')
 const ink='#041e31',mint='#74f5d5',paper='#f4feff',gold='#ffd173',muted='#b0d3dd'
 const branch=['#ffb365','#ff99d1','#7aeaf7','#ffc955','#94f4ad','#bcabff']
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
@@ -222,7 +222,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
      const prev=weapon.evos.lastIndexOf(item.branch)
      const prior=prev>=0?evolutions(id,weapon.evos.slice(0,prev),weapon.perks)[item.branch]:null
      let hint=prior?'强化「'+prior.name+'」至 '+item.rank+' 级':'解锁新分支'
-     if(linked)hint='联动不消耗'+s.weapons[item.partner]+'弹药'
+     if(linked)hint='与'+s.weapons[item.partner]+'联动'
      else if(derived)hint='源自'+item.condition
      else if(weapon.stars<9){
        const next=evolutions(id,[...weapon.evos,item.branch],weapon.perks)[gated]
@@ -248,8 +248,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    if(n===9)label('已满阶',73,y+71,12,gold,true)
    else stars(73,y+71,6.7,n%3)
    textFit(s.weapons[id]+(r.evos.length?'  ·  '+r.evos.length+' 阶':''),116,y+20,16.5,157,k)
-   const equipped=!!s.owned[slot]
-   textFit(equipped?s.ammo[slot]+' / '+(slot?s.reserveAmmo[slot]:'∞'):'待拾取',344,y+20,12.5,78,muted,true,'right')
+   textFit(s.ammo[slot]+' / ∞',344,y+20,12.5,78,muted,true,'right')
    const names=['伤害','射速','弹匣','换弹','首发','尾段','换枪','冲刺','远投']
    const levels=counts(r)
    if(id===6)levels[farPerk]=discRank(r)
@@ -330,8 +329,8 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
     }
    const title=summary?'本章配装':evo?s.weapons[p.id??p.options[0].id]+'进阶':free?'出发前整备':'武器升星'
    textFit(title,195,62,24,292,paper,true,'center')
-   const hint=summary?'本关上限 Lv.'+r.cap+'      副枪补弹 '+r.recovery+' / '+recycleHits
-      :evo?(p.id?'选择一项新能力，另得一匣备弹':'选择一项新能力，铆钉备弹无限')
+   const hint=summary?'本关上限 Lv.'+r.cap
+      :evo?'选择一项新能力'
       :free?'补选前几关的强化，还剩 '+free+' 次':'同一把武器集齐 3 颗星即可进阶'
    textFit(hint,195,94,13.2,313,muted,true,'center')
    for(let i=0;i<count;i++){
@@ -344,8 +343,7 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    }
    const y=content+34
    if(summary){
-     textFit('铆钉命中 '+recycleHits+' 次，副枪补 1/3 匣，余弹最多补到半匣',195,content+3,12,322,muted,true,'center')
-     textFit('常用枪只剩 1/4 匣或更少时，捡别的枪也能补弹',195,content+20,12,322,muted,true,'center')
+     textFit('备弹无限，打空自动换弹。切枪后仍会继续装填。',195,content+11,12.5,322,muted,true,'center')
      box(43,y,304,41,14,mint,'#b5ffff',1)
      label('返回',195,y+21,15,ink,true)
      hit(43,y-1,304,44,-1)
@@ -367,16 +365,14 @@ module.exports=function createRogueView(c,s,art,{box,ring,line,label,gradient,me
    const full=r.level>=r.cap,xp=full?1:clamp(r.xp,0,1)
    box(10,y,370,28,10,'rgba(3,30,47,.94)','#4c8d9d')
    label('Lv.'+r.level,20,mid,13,gold,true,'left')
-   box(60,y+10,81,8,4,'#25536b')
-   if(xp>0)box(60,y+10,81*xp,8,4,full?gold:mint)
-   for(let i=1;i<4;i++)line(60+81*i/4,y+11,60+81*i/4,y+17,'#092c44',1.2)
-   if(g.stars===9)label('满阶',174,mid,12,gold,true)
+   box(60,y+10,144,8,4,'#25536b')
+   if(xp>0)box(60,y+10,144*xp,8,4,full?gold:mint)
+   for(let i=1;i<4;i++)line(60+144*i/4,y+11,60+144*i/4,y+17,'#092c44',1.2)
+   if(g.stars===9)label('满阶',249,mid,12,gold,true)
    else if(g.evos.length){
-     label(g.evos.length+'阶',155,mid,10.5,gold,true)
-     stars(184,mid,5,g.stars%3)
-   }else stars(174,mid,6.4,g.stars%3)
-   line(204,y+7,204,y+21,'#397488',1)
-   label('回收 '+r.recovery+'/'+recycleHits,249,mid,12,muted,true)
+     label(g.evos.length+'阶',226,mid,10.5,gold,true)
+     stars(259,mid,5,g.stars%3)
+   }else stars(249,mid,6.4,g.stars%3)
    box(294,y+3,82,22,8,'#124a5d')
    label(keyboard?'配装  B':'本章配装',331,mid,12,mint,true)
    chev(365,mid,3.8,mint)

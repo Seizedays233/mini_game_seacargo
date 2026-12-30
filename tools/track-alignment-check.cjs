@@ -10,7 +10,7 @@ const ctx=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient
 },{get:(o,k)=>k in o?o[k]:noop})
 const art=require('../minigame/deep-art')(ctx)
 function stage(level,seed){return {desktop:true,read:noop,write:noop,rogueStart:{mode:'stage',level,seed}}}
-// 用实际画布入口检查左右离屏、边缘、近身和拾取后的标签。只拦截本测试进程中创建的关卡。
+// 用实际画布入口检查左右离屏、边缘、近身和击破后的开箱提示。只拦截本测试进程中创建的关卡。
 let s,port
 const moduleId=require.resolve('../minigame/core')
 try{
@@ -27,15 +27,16 @@ const frame=dx=>{
  a.x=s.p.x+dx
  labels.length=0
  port.frame(1)
- return labels.filter(t=>t.startsWith('潮汐步枪 ×')).length
+ return labels.filter(t=>t.includes('射击宝箱')).length
 }
 for(const dx of [-360,360,-205,205,180,-180])assert.equal(frame(dx),0,'屏外箱子 '+dx)
-assert.equal(s.hints&8,0)
+assert.equal(s.hints&128,0)
 for(const dx of [-136,136,46])assert.equal(frame(dx),1,'入镜的箱子 '+dx)
-assert.equal(s.hints&8,8)
+assert.equal(s.hints&128,128)
 a.x=s.p.x+20
 s.tick(1/60)
-assert(a.gone&&s.owned[1])
+assert(!a.gone);assert.equal(frame(20),1)
+s.aim(1,0,45);s.off();s.tick(1/60);assert(a.gone)
 assert.equal(frame(20),0)
 
 // 将实际画布的二次曲线求值，与每帧蠕虫碰撞中心比对。
@@ -94,4 +95,4 @@ for(let level=7;level<=9;level++)for(let i=0;i<8;i++){
  }
 }
 assert(checked>100)
-console.log('PASS 武器箱离屏、入屏、拾取，剪线蠕虫松绳、拉索、折返、窄道及随机航线',checked,'只')
+console.log('PASS 宝箱离屏、入屏、靠近与击破，剪线蠕虫松绳、拉索、折返、窄道及随机航线',checked,'只')

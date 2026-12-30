@@ -31,7 +31,7 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
   }
   await p.goto(url+'?weapon=4')
   assert.equal(await p.locator('#guns button').count(),7)
-  assert.equal(await p.locator('#types button').count(),11)
+  assert.equal(await p.locator('#types button').count(),1+require('../minigame/studio-stats').enemies.length)
   await press('#pause')
   const actual=await p.evaluate(()=>lab.wp.map(w=>[w.damage,w.ammo,w.interval,w.range,w.reload]))
   assert.deepEqual(actual,[[10,12,1/3,340,1.2],[10,150,1/8,500,.9],[120,10,1/1.5,495,1.05],

@@ -29,7 +29,8 @@ if(secondSave){
  const prior=thirdSave?0b1111110:0b1110
  if((seen&prior)!==prior)deviceWrite(key,seen|prior)
 }
-const trialPersistent=k=>!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
+const buffTrial=previewLevel===2&&!bossPreview&&params.get('buff')==='1'
+const trialPersistent=k=>!buffTrial&&!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
 if(trial&&previewLevel>=11)trial['harbor-v1-intros']=0b1111110
 const finalePreview=[5,18].includes(previewLevel)&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
 if(finalePreview)unlock(false)
@@ -70,7 +71,21 @@ const playerOptions={
  },
  write(k,v){if(trial){if(trialPersistent(k))return deviceWrite(k,v);trial[k]=v;return true}if(secondSave||firstRun)return deviceWrite(k,v);try{localStorage.setItem(k,v);return true}catch(e){return false}},
 }
-if(phaseTrial||defeatTrial||rangeTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}
+// 从过场起点审看，使用通关后同一套航行、跳过和靠泊逻辑。
+if(localReview&&previewLevel===4&&!bossPreview&&params.get('transit')==='1')
+ playerOptions.studioStart=s=>s.reset(3,false,false,'transit')
+// 离线试玩的第一段直道放五个箱子，内容由正式战斗随机抽取。
+if(buffTrial)playerOptions.studioStart=s=>{
+ const {x,y}=s.sea.at(148)
+ Object.assign(s.p,{x,y,face:-Math.PI/2,angle:-Math.PI/2})
+ Object.assign(s.dock,{open:1,aboard:false,diver:1})
+ s.protected=false;s.air=74;s.owned.fill(true);s.ammo=s.capacity.slice();s.weapon=1
+ s.items=s.items.filter(o=>o.kind!=='gun'||Math.hypot(o.x-x,o.y-y)>250)
+ for(const [dx,dy] of [[-85,-95],[0,-108],[85,-95],[-45,-196],[45,-196]])
+   s.items.push({kind:'gun',gun:1,x:x+dx,y:y+dy})
+ s.begin()
+}
+if(phaseTrial||defeatTrial||rangeTrial||buffTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}
 // ?boss=18&kit=tea 直接进入普通航程的终战。只在本机内存预置装备，T 重试和战败重试均重新装填。
 if(phaseTrial&&teaKit)playerOptions.rogueStart={level:17,mode:'stage'}
 // 联动与衍生试射只在本机开放。刷新后恢复示例，收藏和装备不写入真实账号。

@@ -129,7 +129,10 @@ console.log('PASS 七枪实弹首发、升星参数与实战对照、跨匣连�
  assert.equal(e.totalDamage,10+17+20) // 交接班引爆恰好是第三次命中，触发实战暴击。
  assert.equal(e.parcel,null)
  t.equip(0,plan);assert.equal(s.ammo[0],ammo)
- assert(t.reload());tick(t,65)
+ assert(t.reload())
+ t.equip(6,plan);assert(s.stowedReload[0]>0)
+ tick(t,65);assert.equal(s.stowedReload[0],0)
+ t.equip(0,plan)
  assert.equal(s.ammo[0],s.capacity[0])
  t.reset()
  assert.equal(e.totalDamage,0)

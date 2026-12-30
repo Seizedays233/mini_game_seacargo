@@ -33,8 +33,9 @@ function valid(cp,l){
    cp?.v!==1||cp.level!==l||!Array.isArray(cp.guns)||cp.guns.length!==7||
    !Array.isArray(cp.slots)||cp.slots.length!==4||cp.slots[0]!==0||new Set(cp.slots).size!==4||
    !cp.slots.every(id=>Number.isInteger(id)&&id>=0&&id<7)||!Array.isArray(cp.owned)||cp.owned.length!==4||
-   !cp.owned.every(k=>typeof k==='boolean')||!cp.owned[0]||!Number.isInteger(cp.recovery)||cp.recovery<0||cp.recovery>11)return false
- // 旧补给站无备弹字段，按零库存接续。槽位 0 的无限备弹不序列化为 Infinity。
+   !cp.owned.every(k=>typeof k==='boolean')||!cp.owned[0])return false
+ // 兼容旧补给站的回收计数和备弹，只校验旧值，不再写入或应用。
+ if(cp.recovery!==undefined&&(!Number.isInteger(cp.recovery)||cp.recovery<0||cp.recovery>11))return false
  if(cp.reserveAmmo!==undefined&&(!Array.isArray(cp.reserveAmmo)||cp.reserveAmmo.length!==4||
    !cp.reserveAmmo.every((n,k)=>Number.isSafeInteger(n)&&n>=0&&(n===0||k>0&&cp.owned[k]))))return false
  const stars=cp.guns.map(g=>g?.stars)
@@ -147,7 +148,7 @@ function createRogue(s,env,{sound,music,controlsOff}){
  }
  function snapshot(level){
    const r=s.rogue
-   return {v:1,level,seed:r.seed,...(!level&&r.trainingPath?{trainingPath:true}:{}),focus:r.focus,slots:s.guns.slice(),guns:copy(r.guns),owned:s.owned.slice(),reserveAmmo:s.reserveAmmo.slice(),recovery:r.recovery,xp:r.xp}
+   return {v:1,level,seed:r.seed,...(!level&&r.trainingPath?{trainingPath:true}:{}),focus:r.focus,slots:s.guns.slice(),guns:copy(r.guns),owned:s.owned.slice(),xp:r.xp}
  }
  // 在重置地图、清空武器和更换章节之前决定这一次的起点。
  function source(level,mode){
@@ -211,16 +212,13 @@ function createRogue(s,env,{sound,music,controlsOff}){
      mode==='retry'&&s.rogue?s.rogue.seed:cp?(cp.seed||0):env.rogueStart?.seed
    const seed=Number.isInteger(salt)&&salt>=100000&&salt<=999999?salt:0
    const r=s.rogue={seed,isTrial:!saveable(),guns,weaponLevels,level,cap:limitAt(s.level),xp:cp?.xp||0,free,base:level+(cp?.xp||0)+free,
-     // 旧档按 12 次回收，已累积 8 至 11 次的下一次有效命中直接发放。
-     recovery:Math.min(cp?.recovery||0,arsenal.recycleHits-1),focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
+     focus:cp?.slots.includes(cp.focus)?cp.focus:0,travel:0,combat:0,buttons:[],cards:null,delay:0,earned:0}
    // 教学坐标使用原有直道，跳过教学后新开的关卡走随机图；重试和续玩仍保留出发时的地形。
    r.trainingPath=!s.level&&(!!cp?.trainingPath||!!s.catchup)
-   if(cp){
-     arsenal.assign(s,cp.slots.slice());s.owned=cp.owned.slice()
-     if(cp.reserveAmmo)s.reserveAmmo=cp.reserveAmmo.slice()
-   }
+   // 旧补给站的 owned 只参与格式校验。续航沿用已配装的武器，不沿用旧拾取限制。
+   if(cp)arsenal.assign(s,cp.slots.slice())
    stats()
-   for(let k=0;k<4;k++)s.ammo[k]=s.owned[k]?s.capacity[k]:0
+   s.ammo=s.capacity.slice()
    // 直接选关的补选结束之后才创建正式重试快照。预览和单关试配绝不覆盖章节存档。
    if(!free){
      lastEntry=snapshot(s.level)
@@ -244,12 +242,11 @@ function createRogue(s,env,{sound,music,controlsOff}){
  function gate(){
    const r=s.rogue
    if(!r)return
-   gateEntry={run:copy(r),reserveAmmo:s.reserveAmmo.slice()}
+   gateEntry=copy(r)
  }
  function retryGate(){
    if(!gateEntry||!s.rogue)return
-   s.rogue=copy(gateEntry.run);s.rogue.buttons=[]
-   s.reserveAmmo=gateEntry.reserveAmmo.slice()
+   s.rogue=copy(gateEntry);s.rogue.buttons=[]
    stats()
    s.ammo=s.capacity.slice()
  }
@@ -281,8 +278,7 @@ function createRogue(s,env,{sound,music,controlsOff}){
    })
    const hint=rare?'':hints[values[0]]
    const desc=rows.map(a=>a.label+' '+a.before+' → '+a.after).concat(hint||[]).join('\n')
-   const grant=!s.owned[k]?'领枪并装满 '+cap+' 发':k&&!s.rogue.free&&g.stars%3!==2?'备弹 +'+arsenal.partialAmmo(cap)+' 发':''
-   return {id,perks:values,name:rare?'烫金双效':perks[values[0]][0],desc,rare,rows,hint,grant}
+   return {id,perks:values,name:rare?'烫金双效':perks[values[0]][0],desc,rare,rows,hint}
  }
  function show(kind,id,old=null){
    const r=s.rogue,excluded=old?.options||[]
@@ -350,18 +346,12 @@ function createRogue(s,env,{sound,music,controlsOff}){
  function applied(index,auto){
    const r=s.rogue,c=r.cards,o=c.options[index]
    if(!o)return false
-   const id=o.id,g=r.guns[id],k=s.guns.indexOf(id)
+   const id=o.id,g=r.guns[id]
    if(c.kind==='star'){
      if(g.stars>=9||r.level>=r.cap)return false
      applyStar(r.guns,o)
      r.level++;r.focus=id;stats()
      celebrate(r,id,false)
-     if(!s.owned[k]){
-       arsenal.grantAmmo(s,k,s.capacity[k])
-     }else if(k&&!r.free&&g.stars%3!==0){
-       // 每第三星由紧随其后的进阶发一整匣。出发前的补选不重复送散弹。
-       arsenal.grantAmmo(s,k,arsenal.partialAmmo(s.capacity[k]))
-     }
      if(!auto)sound('click')
      if(g.stars%3===0){
        show('evo',id)
@@ -370,15 +360,13 @@ function createRogue(s,env,{sound,music,controlsOff}){
    }else if(c.kind==='evo'){
      g.evos.push(o.branch)
      celebrate(r,id,true,o.partner!=null)
-     // 进阶送的也是备用弹，无论当前有没有在换弹，都不改弹匣或中断计时。
-     if(k)arsenal.grantAmmo(s,k,s.capacity[k])
      if(!auto)sound('oxygen')
    }else return false
    if(r.free){
      r.free--
      if(r.free){show('star');return true}
      r.xp=0
-     for(let slot=0;slot<4;slot++)if(s.owned[slot])s.ammo[slot]=s.capacity[slot]
+     s.ammo=s.capacity.slice()
      remember()
    }else r.xp=clamp(r.earned-r.level)
    close()

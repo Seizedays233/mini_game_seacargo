@@ -31,7 +31,7 @@ export function createEncounters({$,esc,icon,btn,art,img,getState,fieldValue,set
    const set=category==='guns'
    $('rail').innerHTML='<div class="heading">'+icon('cards')+'初遇文案</div><div class="encSection">'+
     navChoice('group:all','小怪初遇','enemy',rows.length-Number(!!armed),!set)+
-    navChoice('group:guns','武器首次拾取','gun',guns.length,set)+'</div>'+
+    navChoice('group:guns','武器配装说明','gun',guns.length,set)+'</div>'+
     (set?'<div class="encSection"><h4>副武器</h4>'+guns.map(g=>action('gun:'+g.id,g.name,img(art(g.pic))+'<span>'+esc(g.name)+'</span><i class="dot push" hidden></i>','encNav '+(weapon===g.id?'on':''))).join('')+'</div>':
      '<div class="encSection"><h4>按章节查看</h4>'+
       navChoice('group:all','全部小怪','layer',rows.length-Number(!!armed),category==='all')+
@@ -127,13 +127,13 @@ export function createEncounters({$,esc,icon,btn,art,img,getState,fieldValue,set
    const group=(title,list)=>'<section class="encGunFields"><h3>'+title+'</h3>'+list.map(f=>
     '<div class="encGunLine"><label><span>'+esc(f.label)+'</span>'+textInput(f,f.entity+f.label,fieldValue(f))+
      '</label>'+action('reset:'+f.key,'还原'+f.label,icon('restore',15),'quiet i')+'</div>').join('')+'</section>'
-   $('bar').innerHTML='<b class="stageTitle">武器首次拾取</b><span class="chip">'+esc(active.name)+'</span>'+undoTools()
+   $('bar').innerHTML='<b class="stageTitle">武器配装说明</b><span class="chip">'+esc(active.name)+'</span>'+undoTools()
    $('form').innerHTML='<div class="encGunForm">'+group('弹框文案',active.fields)+
     '<div class="encValues"><small>数值随武器参数更新</small>'+Object.entries(values()).map(([k,v])=>
       '<code>'+esc(k)+' '+esc(v)+'</code>').join('')+'</div>'+group('所有武器通用',common())+'</div>'
    $('inspector').innerHTML='<div class="heading">'+icon('cards')+'弹框预览</div><div class="pad">'+
      '<div class="encModes">'+[['touch','触控'],['desktop','键鼠'],['classic','固定关卡']].map(([k,l])=>action('mode:'+k,l,l)).join('')+
-     '</div><div id="encWeapon"></div><p class="fine">弹量按基础弹匣展示。实战显示拾取时的弹量。</p></div>'
+     '</div><div id="encWeapon"></div><p class="fine">玩家可在出发前的配装页主动查看。弹量按基础弹匣展示。</p></div>'
    drawWeapon();marks()
  }
  function drawWeapon(){

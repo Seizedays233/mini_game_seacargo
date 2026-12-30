@@ -26,7 +26,7 @@ function validate(map,check){
    check([z.x,z.y].every(n=>Number.isFinite(n)&&Math.abs(n)<=20000)&&[z.w,z.h].every(n=>whole(n,80,5000)),'布防区宽高应为 80–5000')
    check(probability(z.chance)&&Array.isArray(z.entries)&&z.entries.length>=1&&z.entries.length<=12,'每个区域应有 1–12 条生成规则，概率 0–100%')
    for(const p of z.entries){
-     check(p&&['enemy','tank','gun','barrel'].includes(p.kind)&&Object.keys(p).every(k=>['kind','type','min','max','armed','gun','schoolSize'].includes(k)),'布防区仅支持敌人、氧气瓶、武器箱和炸药桶')
+     check(p&&['enemy','tank','gun','barrel'].includes(p.kind)&&Object.keys(p).every(k=>['kind','type','min','max','armed','gun','schoolSize'].includes(k)),'布防区仅支持敌人、氧气瓶、增益宝箱和炸药桶')
      const enemy=p.kind==='enemy',fish=enemy&&p.type===5
      check(enemy?whole(p.type,0,enemies.length-1):p.type===undefined,'区域敌人类型无效')
      check(whole(p.max,1,fish?4:20)&&whole(p.min,0,p.max),'生成数量下限不能超过上限，鱼群最多 4 群，其他物件最多 20 个')

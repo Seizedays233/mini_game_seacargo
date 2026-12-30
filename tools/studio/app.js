@@ -1,6 +1,6 @@
 import {createLab} from './lab.js'
 import {icon} from './icons.js'
-import {createMapTools} from './map-tools.js'
+import {createMapTools,createWorld} from './map-tools.js'
 import {chart} from './chart.js'
 const $=id=>document.getElementById(id), $all=sel=>[...document.querySelectorAll(sel)]
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -27,8 +27,8 @@ function completeStageMeta({stages,fields}){
  }
 }
 const specialFoe=type=>type===6||type>=10
-const kindName={zone:'布防区',enemy:'敌人',wall:'墙体',tank:'氧气瓶',gun:'武器箱',relic:'藏品',net:'拦网',pump:'风扇',barrel:'炸药桶',main:'主路节点',spur:'支路节点',cut:'捷径节点',vents:'热泉',currents:'横流',cables:'绷索'}
-const tabs={'地图':'map','台词':'chat','图鉴':'book','初遇':'cards','武器':'gun','敌人':'enemy','装备':'armor'}
+const kindName={zone:'布防区',enemy:'敌人',wall:'墙体',tank:'氧气瓶',gun:'增益宝箱',relic:'藏品',net:'拦网',pump:'风扇',barrel:'炸药桶',main:'主路节点',spur:'支路节点',cut:'捷径节点',vents:'热泉',currents:'横流',cables:'绷索'}
+const tabs={'地图':'map','世界地图':'globe','台词':'chat','图鉴':'book','初遇':'cards','武器':'gun','敌人':'enemy','装备':'armor'}
 const ui={tab:'地图',level:1,id:'e14',tool:'select',snap:false,palette:'敌人',entity:{台词:'万响',图鉴:'万响'},filter:'',collapsed:new Set()}
 const undo=[],redo=[]
 let pendingMap=Promise.resolve()
@@ -38,7 +38,7 @@ const currentObject=()=>layout?.objects.concat(layout.nodes,layout.areas||[]).fi
 const inputs=()=>state.fields.filter(f=>f.group===ui.tab&&f.entity===ui.entity[ui.tab])
 // 游戏里的藏品编号每关从 0 重新计算。地图和图鉴都按同一枚 badge 取图。
 const relicField=o=>state.fields.find(f=>f.icon==='relic'&&f.level===layout.level&&f.entity===o.name)
-const mapImage=o=>o.kind==='relic'?avatar(relicField(o)):art(o.kind==='enemy'?'enemy'+o.type:o.kind==='gun'?'weapon'+(layout.guns[o.gun]??1):o.kind)
+const mapImage=o=>o.kind==='relic'?avatar(relicField(o)):art(o.kind==='enemy'?'enemy'+o.type:o.kind==='gun'?'chest':o.kind)
 function avatar(f){
  if(!f)return '/diver.jpg'
  const n=f.typeId
@@ -80,10 +80,10 @@ function changes(a,b){
    }
    for(const kind of ['nodes','objects','zones'])for(const key of diff(a.maps?.[i]?.[kind],b.maps?.[i]?.[kind])){
      const val=a.maps?.[i]?.[kind]?.[key],old=b.maps?.[i]?.[kind]?.[key]
-     const show=v=>v===null?'已删除':v===undefined?'原始布置':Object.entries(v).map(([k,n])=>
+     const show=v=>v===null?'已删除':v===undefined?'原始布置':Object.entries(v).filter(([k])=>v.kind!=='gun'||!['gun','fixedGun'].includes(k)).map(([k,n])=>
        ({chance:'出现 '+n+'%',spread:'沿路浮动 ±'+n,fixedGun:n?'固定枪位':'随机枪位',schoolSize:'每群 '+n+' 条',
          entries:k==='entries'?n.map(r=>(r.kind==='enemy'?state.units[r.type][0]:kindName[r.kind])+' × '+r.min+'–'+r.max+
-          (r.type===5?' 群（每群 '+(r.schoolSize||'5–8')+' 条）':'')+(r.armed?' 持枪 '+r.armed+'%':'')+(r.gun?' 枪位 '+r.gun:'')).join('、'):'',
+          (r.type===5?' 群（每群 '+(r.schoolSize||'5–8')+' 条）':'')+(r.armed?' 持枪 '+r.armed+'%':'')).join('、'):'',
          kind:kindName[n],trigger:'击败 '+n+' 后出现',type:state.units[n]?.[0],gun:n<0?'不持枪':state.weapons[(+i<5?[0,1,2,3]:[0,4,5,6])[n]],x:'X '+n,y:'Y '+n,r:'半宽 '+n,w:'宽 '+n,h:'高 '+n})[k]||n).join(' · ')
      list.push([stageName(+i)+' '+state.stages[i].name+' · '+(kind==='nodes'?'节点 ':kind==='zones'?'布防区 ':'物件 ')+key,show(old),show(val)])
    }
@@ -101,7 +101,7 @@ function status(){
  $('snapshot').innerHTML=icon('save')+'保存版本'
  $('saved').classList.toggle('bad',!!saveError)
  $('foot').innerHTML='<span class="flex"><i class="dot"></i>本机草稿</span><span class="'+(n?'amber':'')+'">'+(saveError?esc(saveError):n?n+' 项本机差异':'与游戏版本一致')+'</span><span class="push"></span>'+
-  (ui.tab==='地图'?ui.generated?'<span>种子预览只读　滚轮缩放　空格平移</span>':'<span>N 编辑水道　V 选择物件　滚轮缩放　空格平移</span>':'<span>Ctrl + Z 撤销　Ctrl + S 保存草稿</span>')+btn('help','help','操作指南')
+  (ui.tab==='世界地图'?'<span>点海域看剖面　点地点看详图　点关卡进入编辑</span>':ui.tab==='地图'?ui.generated?'<span>种子预览只读　滚轮缩放　空格平移</span>':'<span>N 编辑水道　V 选择物件　滚轮缩放　空格平移</span>':'<span>Ctrl + Z 撤销　Ctrl + S 保存草稿</span>')+btn('help','help','操作指南')
  for(const [k,x] of [['undo',undo],['redo',redo]]){const b=document.querySelector('[data-act="'+k+'"]');if(b)b.disabled=!x.length||ui.tab==='地图'&&ui.generated}
 }
 function flush(){
@@ -229,7 +229,7 @@ function remove(){
 }
 function palette(){
  if(ui.palette==='敌人')return state.units.map(([label],type)=>({key:'e'+type,label,type,kind:'enemy',gun:-1}))
- if(ui.palette==='道具')return [{key:'t',kind:'tank',label:'氧气瓶'},...layout.guns.slice(1).map((g,i)=>({key:'g'+i,kind:'gun',gun:i+1,label:state.weapons[g]}))]
+ if(ui.palette==='道具')return [{key:'t',kind:'tank',label:'氧气瓶'},{key:'g0',kind:'gun',gun:1,label:'增益宝箱'}]
  return [{key:'b',kind:'barrel',label:'炸药桶'},{key:'w',kind:'wall',label:'货箱',w:50,h:56}]
 }
 function cancelPlace(){if(ui.tool==='zone')ui.tool='select';put=null;$('placement').hidden=true;$all('.asset.on').forEach(e=>e.classList.remove('on'));map.draw()}
@@ -299,16 +299,16 @@ function inspector(){
     (!ui.level&&p.kind==='wall'&&!p.id.startsWith('new-')?'<p class="fine">这面墙只在教学直道使用。重玩会生成新的墙体，手动新增的货箱随航线保留。</p>':'')+
     (locks?'<p class="fine">此处关联教学或剧情，位置已锁定。</p>':node?'<p class="fine">拖动方形节点调整水道，原始物件随水道移动。灰色坐标需与舱门对齐。</p>':'')+'</div>'
    if(!locks&&(enemy||supply)){
-     const kinds=enemy?state.units.map(([n],i)=>opt(i,n,p.type)).join(''):opt('tank','满氧瓶',p.kind)+opt('gun','武器箱',p.kind)
+     const kinds=enemy?state.units.map(([n],i)=>opt(i,n,p.type)).join(''):opt('tank','满氧瓶',p.kind)+opt('gun','增益宝箱',p.kind)
      const sel=(key,values,off=false)=>'<select data-point="'+key+'" '+(off?'disabled':'')+'>'+values+'</select>'
      const guns=(enemy?opt(-1,'不持枪',p.gun):'')+layout.guns.map((id,i)=>i||enemy?opt(i,state.weapons[id],p.gun):'').join('')
      const enemies=layout.objects.filter(t=>t.kind==='enemy'&&!t.locked)
      const distance=t=>Math.round(Math.hypot(t.x-p.x,t.y-p.y))
-     const trigger=supply&&p.canDelete?field('出现条件',sel('trigger',opt('','开局可拾取',p.trigger||'')+enemies.sort((a,b)=>distance(a)-distance(b)).map(t=>opt(t.id,'击败 '+t.name+' · '+t.id+' 后',p.trigger)).join('')))+
+     const trigger=supply&&p.canDelete?field('出现条件',sel('trigger',opt('','开局出现',p.trigger||'')+enemies.sort((a,b)=>distance(a)-distance(b)).map(t=>opt(t.id,'击败 '+t.name+' · '+t.id+' 后',p.trigger)).join('')))+
        '<p class="fine">'+(p.trigger?'黄色虚线指向守卫。击败它后，补给会出现在选定位置。删除守卫会解除绑定。':'可绑定指定守卫，按与补给点的距离由近到远排列。')+'</p>':p.hidden?'<p class="fine">消灭对应区域的敌人后出现。</p>':''
      body+='<div class="section">'+field(enemy?'敌人类型':'物件类型',sel(enemy?'type':'kind',kinds,p.fixedKind||(!enemy&&!p.canDelete)))+
-      (enemy||p.kind==='gun'?field(enemy?'携带武器':'补给武器',sel('gun',guns,specialFoe(p.type)||p.fixedKind)):'')+
-      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.type>=10?'大型敌人使用专属招式，建议放在宽阔水域。':p.gun===0?'铆钉枪备弹无限，击败后只掉落氧气泡。':p.gun>0?'击败后掉落同款武器和氧气泡。敌枪固定使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
+      (enemy?field('携带武器',sel('gun',guns,specialFoe(p.type)||p.fixedKind)):p.kind==='gun'?'<p class="fine">射击开箱，游近拾取移速、射速、伤害、射程、护盾或氧气补给。</p>':'')+
+      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.type>=10?'大型敌人使用专属招式，建议放在宽阔水域。':p.gun===0?'击败后只掉落氧气泡。':p.gun>0?'击败后掉落增益宝箱和氧气泡。敌枪使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
    }
    body+=routes.rules(p)
    if(!locks)body+='<div class="section"><div class="bottomActions">'+(p.canDelete?btn('copy','copy','复制','','')+btn('delete','trash','删除','','danger'):btn('resetPoint','restore','还原此处','',''))+'</div></div>'
@@ -513,9 +513,16 @@ function objects(){
  $('objSearch').focus()
 }
 function help(){
- showDialog('操作指南','<div class="guide"><h3>随机航线</h3><p>编辑模板时，框选布防可在水域内随机放敌人和补给。雪鳞鱼按群设置，未指定条数的相邻鱼点会合群。生成设置中可单独关闭补氧调节与侧翼增援。普通模式采用规则，首次教学沿用直道。</p><p>输入六位种子并回车查看生成结果。四图对比和批量体检可直接打开对应种子，同图试跑能在这一张图上实测。要修改布局，先回到模板。模板下的试跑用于检查固定布点。</p><h3>编辑地图</h3><p>点物件改属性或直接拖动。按 N 只选择水道节点，按 V 恢复选择，按 H 平移。空格拖拽可以临时平移，滚轮围绕指针缩放。画布会自动横放，坐标始终相对关卡起点，X 向右，Y 向下。开启网格吸附后每步 10 单位。</p><p>从素材库拖入敌人、道具或机关。设置氧气瓶和武器箱的出现条件，可以指定击败哪个守卫后才显示。方向键微调，Shift 加速，Delete 删除，Ctrl + D 复制。左下角物件清单可以定位重叠的目标。</p><h3>草稿与试跑</h3><p>改动自动保存在本机草稿中，Ctrl + Z 撤销，Ctrl + Y 重做。试跑可以从选中点附近开始，也能查看关卡开场、首领各阶段和全图鉴。</p><p>「武器」页可编辑基础参数，试算升星和进阶组合。强化方案只在单靶试算中使用。关卡试跑使用地图、文案和基础参数草稿。</p><h3>备份</h3><p>通过「保存版本」保留当前方案，在版本记录中载入或导入导出草稿。创作台只写入本机草稿目录。</p></div>')
+ showDialog('操作指南','<div class="guide"><h3>随机航线</h3><p>编辑模板时，框选布防可在水域内随机放敌人和补给。雪鳞鱼按群设置，未指定条数的相邻鱼点会合群。生成设置中可单独关闭补氧调节与侧翼增援。普通模式采用规则，首次教学沿用直道。</p><p>输入六位种子并回车查看生成结果。四图对比和批量体检可直接打开对应种子，同图试跑能在这一张图上实测。要修改布局，先回到模板。模板下的试跑用于检查固定布点。</p><h3>编辑地图</h3><p>点物件改属性或直接拖动。按 N 只选择水道节点，按 V 恢复选择，按 H 平移。空格拖拽可以临时平移，滚轮围绕指针缩放。画布会自动横放，坐标始终相对关卡起点，X 向右，Y 向下。开启网格吸附后每步 10 单位。</p><p>从素材库拖入敌人、道具或机关。设置氧气瓶和增益宝箱的出现条件，可以指定击败哪个守卫后才显示。方向键微调，Shift 加速，Delete 删除，Ctrl + D 复制。左下角物件清单可以定位重叠的目标。</p><h3>草稿与试跑</h3><p>改动自动保存在本机草稿中，Ctrl + Z 撤销，Ctrl + Y 重做。试跑可以从选中点附近开始，也能查看关卡开场、首领各阶段和全图鉴。</p><p>「武器」页可编辑基础参数，试算升星和进阶组合。强化方案只在单靶试算中使用。关卡试跑使用地图、文案和基础参数草稿。</p><h3>备份</h3><p>通过「保存版本」保留当前方案，在版本记录中载入或导入导出草稿。创作台只写入本机草稿目录。</p></div>')
 }
 const weaponLinks=['#perks','#routes','#weapons']
+let atlas
+const worldLink=/^#world(?:\/([a-z]+))?$/
+function toStage(level){
+ ui.level=level;ui.id=null;ui.tool='select';ui.shelfChapter=null;ui.generated=false
+ ui.collapsed.delete(chapters().findIndex(ch=>ch.chapterId===state.stages[level].chapterId))
+ act('tab:地图').catch(fail)
+}
 const encounterLinks=['#encounters','#pickups']
 let encounters
 function openEncounter(page,name){
@@ -525,12 +532,23 @@ function openEncounter(page,name){
 }
 async function render(reset=true){
  const isMap=ui.tab==='地图'
- const hash=ui.tab==='初遇'?'#'+(ui.introPage||'encounters'):ui.tab==='武器'?'#'+(ui.weaponPage||'weapons'):''
- if(hash!==location.hash&&(hash||weaponLinks.includes(location.hash)||encounterLinks.includes(location.hash)))
+ const isWorld=ui.tab==='世界地图'
+ const sea=worldLink.exec(location.hash)
+ const hash=isWorld?(sea?.[0]||'#world'):ui.tab==='初遇'?'#'+(ui.introPage||'encounters'):ui.tab==='武器'?'#'+(ui.weaponPage||'weapons'):''
+ if(hash!==location.hash&&(hash||sea||weaponLinks.includes(location.hash)||encounterLinks.includes(location.hash)))
    window.history.replaceState(null,'',location.pathname+location.search+hash)
  document.body.classList.toggle('lab-active',lab.active())
+ document.body.classList.toggle('atlas-active',isWorld)
+ $('atlas').hidden=!isWorld
  $('work').hidden=!isMap;$('form').hidden=isMap
  $('nav').innerHTML=Object.entries(tabs).map(([t,i])=>btn('tab:'+t,i,t,'',ui.tab===t?'active':'')).join('')
+ if(isWorld){
+   const id=++request
+   const model=await api('map',{level:'world',data:draft})
+   if(id!==request||ui.tab!=='世界地图')return
+   atlas??=createWorld($('atlas'),esc,toStage)
+   atlas.show(model,sea?.[1]);status();return
+ }
  if(ui.tab==='初遇'){
    if(!encounters){
      const {createEncounters}=await import('./encounters.js')
@@ -561,6 +579,7 @@ async function act(value){
  switch(a){
    case 'route':return routes.action(v)
    case 'tab':
+     if(v==='世界地图'&&ui.tab===v&&location.hash!=='#world'){location.hash='world';return}
      if(v===ui.tab)return
      cancelPlace();request++;ui.tab=v;ui.filter='';$('rail').scrollTop=0;return render()
    case 'chapter':
@@ -730,7 +749,8 @@ async function init(){
    ui.level=stage.level
    ui.seed=+query.get('seed');ui.generated=true;ui.id=null
  }
- if(encounterLinks.includes(location.hash)){
+ if(worldLink.test(location.hash))ui.tab='世界地图'
+ else if(encounterLinks.includes(location.hash)){
    ui.tab='初遇';ui.introPage=location.hash.slice(1)
  }else if(weaponLinks.includes(location.hash)){
    ui.tab='武器';ui.weaponPage=location.hash.slice(1)
@@ -742,6 +762,7 @@ async function init(){
  $('coords').textContent='X 0  ·  Y 0'
  await render()
  window.addEventListener('hashchange',()=>{
+   if(worldLink.test(location.hash))return (ui.tab==='世界地图'?render():act('tab:世界地图')).catch(fail)
    if(encounterLinks.includes(location.hash))return openEncounter(location.hash.slice(1))
    if(!weaponLinks.includes(location.hash))return
    ui.weaponPage=location.hash.slice(1)

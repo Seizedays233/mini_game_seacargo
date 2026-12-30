@@ -37,7 +37,7 @@ module.exports=function dodge(s,step,d,style,primary){
    return {x:o.x,y:o.y,vx:v*Math.cos(o.a),vy:v*Math.sin(o.a),r:o.r+9}
  })
  const loot=s.items.filter(o=>!o.gone&&(o.kind==='bubble'&&s.air<76||
-   o.dropped&&s.ammo[o.gun]<s.capacity[o.gun]))
+   o.kind==='buff'))
  const target=guard&&(d(guard)<115||s.air<58||tea.room(b)===0)?guard:b
  const gun=s.guns[s.weapon]??primary
  const range=gun===4?110:gun===6?130:178

@@ -80,7 +80,7 @@ function check(s,row,{base,pos},speed){
  const points=s.items.filter(o=>!o.gone)
  if(s.pluginPickup)points.push({...s.pluginPickup,kind:'plugin'})
  const stops=[0,sea.length]
- const names={tank:'氧气瓶',gun:'武器箱',relic:'藏品',plugin:'插件'}
+ const names={tank:'氧气瓶',gun:'增益宝箱',relic:'藏品',plugin:'插件'}
  for(const [i,item] of points.entries()){
    const name=names[item.kind]||'补给'
    if(!finite(item)){error(name+'坐标无效');continue}
@@ -101,7 +101,7 @@ function check(s,row,{base,pos},speed){
      if(!item.hidden&&near.edge.kind==='main')stops.push(near.d)
    }
    if(item.gateSupply&&boss&&near.remain<=535)error('门前氧气瓶落在首领触发线内')
-   if(item.kind==='gun'&&![1,2,3].includes(item.gun))error('武器箱槽位无效'+at)
+   if(item.kind==='gun'&&![1,2,3].includes(item.gun))error('增益宝箱的旧版编号无效'+at)
    if(item.hidden&&item.trigger&&!s.enemies.some(e=>e.id===item.guardId))error(name+'未找到绑定的守卫'+at)
    for(let j=0;j<i;j++)if(distance(points[j],item)<25){warn(name+'与另一件补给重叠'+at);break}
    if(s.barrels.some(b=>distance(b,item)<b.r+10))warn('爆炸桶压住'+name+at)

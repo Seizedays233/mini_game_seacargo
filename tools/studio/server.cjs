@@ -5,7 +5,7 @@ const base=path.resolve(__dirname,'../..')
 // 前端每次刷新都读磁盘。后端也跟随工程更新，避免新页面拿到旧版关卡结构。
 // history 会捕获 project，lab-data 会捕获 sample，因此只在改动时整组重载。
 function backend(root){
- const files=['./project.cjs','./history.cjs','./lab-data.cjs','./sample.cjs','./route-audit.cjs',
+ const files=['./ocean-atlas.cjs','./world-data.cjs','./project.cjs','./history.cjs','./lab-data.cjs','./sample.cjs','./route-audit.cjs',
    '../package-game.cjs','../preview-paths.cjs','../upgrade-lab.cjs'].map(f=>require.resolve(f))
  let stamp,active
  return ()=>{

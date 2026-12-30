@@ -45,10 +45,10 @@ for(const type of [0,1,2,3]){
 }
 console.log('PASS instant crab, armored crab and ray rush, jellyfish first shot, recoil, sidestep and cooldown')
 
-// 拾取真实的声爆炮后，在第二关首段直道布置静止目标，等弹丸命中再检查伤害。
-const g=dive(1),crate=g.items.find(a=>a.gun===3)
+// 切到开局自带的声爆炮后，在第二关首段直道布置静止目标，等弹丸命中再检查伤害。
+const g=dive(1)
 const heavy=g.enemies.find(e=>e.elite),normal=g.enemies.find(e=>e.type===0)
-g.enemies=[];g.p.x=crate.x;g.p.y=crate.y;g.begin();tick(g,1)
+g.enemies=[];g.begin();g.choose(3)
 assert.equal(g.weapon,3)
 g.p.x=g.home.x;g.p.y=g.home.y-280
 function target(source,dx,dy){

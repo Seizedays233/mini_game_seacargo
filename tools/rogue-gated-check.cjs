@@ -73,16 +73,16 @@ function target(s,dx,dy=0){
  return e
 }
 function tap(s){s.aim(1,0,40);s.off()}
-// 铆钉六向碎片不能重复命中爆心，也不能重复计算弹药回收。
+// 铆钉六向碎片不能重复命中爆心，也不能多扣子弹。
 {
- const s=arena(0),e=target(s,70),other=target(s,145)
+ const s=arena(0),e=target(s,70),other=target(s,145),ammo=s.ammo.slice()
  tap(s);step(s,6)
  assert.equal(s.shots.filter(b=>b.extra&&b.hit.includes(e.id)).length,6)
  const hp=e.hp
  step(s,24)
  assert.equal(e.hp,hp)
  assert(other.hp<other.max)
- assert.equal(s.rogue.recovery,1)
+ assert.deepEqual(s.ammo,ammo.map((n,k)=>n-(k===s.weapon?1:0)))
  assert.equal(s.shots.length,0)
 }
 // 步枪前七发不炸。第八发穿过第一人，旁人受伤，第二个直击点不能再炸。

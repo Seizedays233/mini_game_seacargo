@@ -3,6 +3,8 @@
 // 不读写玩家账号，不加载正式项目。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const fire=require('../minigame/rogue-fire')
+const {buffs}=require('../minigame/arsenal')
 const {weapons:spec}=require('../minigame/studio-stats')
 const seed=Number(process.argv[2]||0)
 assert(seed===0||Number.isInteger(seed)&&seed>=100000&&seed<=999999)
@@ -78,7 +80,7 @@ for(const mods of [[1],[1,1,1]]){
  }
 }
 // 三个分支允许重复投入。每种武器的 1+3+9+27 种有序进阶组合都要打出有效伤害。
-// 检查最后一发切枪时，副弹和多段伤害仍属于发射时的武器。
+// 打完最后一发会自动换弹，副弹和多段伤害仍属于原来的武器。
 let count=0
 function branch(id,mods){
  const s=arena(id,mods.length*3,mods),k=s.weapon
@@ -87,7 +89,8 @@ function branch(id,mods){
  if(id===5)tick(s,92)
  // 184 像素的环刃最多往返四趟，等最后一次回收完成。
  tap(s,id===6?240:215)
- assert.equal(s.fired,1);assert.equal(s.weapon,0)
+ assert.equal(s.fired,1);assert.equal(s.weapon,k)
+ if(id){assert.equal(s.ammo[k],s.capacity[k]);assert.equal(s.reload,0)}
  assert(e.hp<e.max&&Number.isFinite(s.damageDealt),spec[id].name+' '+mods)
  assert.equal(s.shots.length,0)
  count++
@@ -95,38 +98,59 @@ function branch(id,mods){
 }
 for(let id=0;id<7;id++)branch(id,[])
 assert.equal(count,280)
-// 同一枪的侧弹、穿透与爆炸均不能重复累计弹药回收。打闭壳也不能回收。
+// 铆钉命中不会改动其他武器的弹匣，也不会再触发旧的弹药回收。
 {
  const s=arena(0,9,[0,1,2])
- s.owned.fill(true);s.ammo.fill(0,1)
+ s.ammo.fill(1,1)
  target(s,60);target(s,105)
  for(let j=1;j<=8;j++){
    tap(s,24)
-   assert.equal(s.rogue.recovery,j%8)
-   assert.deepEqual(s.ammo.slice(1),[0,0,0])
-   if(j<8)assert.deepEqual(s.reserveAmmo.slice(1),[0,0,0])
+   assert.equal(s.fired,j)
+   assert.deepEqual(s.ammo.slice(1),[1,1,1])
+   assert(!s.effects.some(f=>f.type==='reclaimed'))
  }
- assert.deepEqual(s.reserveAmmo.slice(1),[50,4,4])
- for(let j=0;j<24;j++)tap(s,30)
- assert.deepEqual(s.ammo.slice(1),[0,0,0])
- for(let k=1;k<4;k++)assert(s.reserveAmmo[k]<=Math.floor(s.capacity[k]/2))
+ assert(!('recovery' in s.rogue))
 }
 {
  const s=arena(0,3,[1])
  const clam=target(s,78,0,90,{type:6,state:'rest',wait:1})
  tap(s,20)
  assert.equal(clam.hp,90)
- assert.equal(s.rogue.recovery,0)
 }
-// 持枪精英只算一次击杀。回程环刃能将对应弹药带回，不能重复捡取。
+// 持枪精英只算一次击杀。回程环刃可以击破宝箱、带回增益，不改变其他枪的弹量。
 {
  const s=arena(6,9,[2,2,2]),slot=s.guns.indexOf(5)
- s.owned[slot]=true;s.ammo[slot]=0
+ s.ammo[slot]=1
  target(s,100,0,1,{elite:true,gun:5})
  tap(s,75)
  assert.equal(s.kills,1);assert.equal(s.rogue.combat,1.8)
- assert.equal(s.salvaged,1);assert.equal(s.ammo[slot],0);assert.equal(s.reserveAmmo[slot],spec[5].salvage)
+ assert.equal(s.salvaged,1);assert.equal(s.ammo[slot],1)
  assert.equal(s.items.filter(item=>item.dropped&&item.gone).length,1)
+}
+// 回程只能捎回已经掉落的战利品。未打开的守卫宝箱、地图宝箱及隐藏奖励都保留原位。
+{
+ const s=arena(6,6,[2,2]),slot=s.guns.indexOf(5)
+ const items=[{kind:'bubble'},{kind:'buff'},{kind:'gun',gun:slot,dropped:true},
+   {kind:'gun',gun:1,dropped:true},{kind:'gun',gun:slot},{kind:'buff',hidden:true},{kind:'buff',gone:true}]
+ const carry=fire.create(s,{bulletWall:()=>false}).carry
+ for(const n of [1,2,3]){
+   s.items=items.map(item=>({...item,x:10,y:0}))
+   carry({x:0,y:0,mods:[0,0,n]})
+   assert.deepEqual(s.items.map(o=>o.x===0),[true,n>=2,false,false,false,false,false])
+ }
+}
+// 去程长度在发射时确定。副刃、回手后再次追投都保留同一次射击的射程加成。
+{
+ const s=arena(6,6,[0,1])
+ s.buffs.range=.05
+ tap(s,0)
+ assert.equal(s.shots.length,2)
+ for(const shot of s.shots)assert.equal(shot.len,spec[6].range*buffs.range.factor)
+ const b=s.shots[0]
+ for(let i=0;i<120&&b.trips;i++)tick(s)
+ assert(!s.buffs.range)
+ assert.equal(b.trips,0)
+ assert.equal(b.len,spec[6].range*buffs.range.factor)
 }
 // 检查四个首领各自面对本章四种可选武器时的实际受击和首领伤害统计。
 for(const boss of [3,5,8,10]){

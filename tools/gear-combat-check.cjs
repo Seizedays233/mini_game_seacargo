@@ -41,13 +41,13 @@ function trial(gear={},bossPreview=0){
 }
 {
  const s=trial()
- assert.deepEqual(s.units.map(u=>u[1]),[40,120,50,30,70,21,90,50,80,60])
+ assert.deepEqual(s.units.map(u=>u[1]),[40,120,50,30,70,21,90,50,80,60,145,185])
  assert.equal(s.boss.max,2500)
  assert.equal(trial({},5).boss.max,3300)
  assert.deepEqual([0,13,26,39,52,65,78].map(blastDamage),[60,50,40,30,20,10,0])
  assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k)),[10,10,120,60,15,14,24])
  assert.deepEqual(s.weapons.map((_,k)=>weaponDamage(s.gear,k,true)),[20,20,180,90,22.5,21,36])
- assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,100,100,100,100,100,100,100]);assert.equal(swimSpeed(4,true),96)
+ assert.deepEqual(s.routes.map((_,i)=>swimSpeed(i)),[96,96,96,...Array(15).fill(100)]);assert.equal(swimSpeed(4,true),96)
  const impact=createImpact(s)
  assert.deepEqual([10,20,30,40,50,60,120].map(n=>impact.power({},n,true)),[20,30,50,60,80,90,180])
  s.reset(0)
@@ -61,13 +61,14 @@ function trial(gear={},bossPreview=0){
  const basic=createImpact(trial({damage:1.15}))
  assert.deepEqual([10,10,120,60].map((n,k)=>basic.power({},n,true,k)),[23,20,180,90])
 }
-// 最后一发离膛后立即自动换枪，之后命中小怪和首领仍然读取原武器的改装。
+// 最后一发离膛后立即手动换枪，之后命中小怪和首领仍然读取原武器的改装。
 for(const boss of [false,true])for(const k of [0,1,2,3]){
  const s=trial({damage:1.15,rifle:1.06,pierce:1.03,sonic:1.12},boss?5:0),p=s.p
  const target=boss?s.boss:{x:p.x+100,y:p.y,ox:p.x+100,oy:p.y,id:3,hp:120,max:120,phase:0,r:18,
    angle:0,type:1,elite:true,state:'rest',wait:10,group:-1,flash:0}
  if(!boss)s.enemies.push(target)
- s.ammo[k]=1;s.choose(k);s.aim(target.x-p.x,target.y-p.y,40);s.off()
+ s.owned[k]=true;s.ammo[k]=1;s.choose(k);s.aim(target.x-p.x,target.y-p.y,40);s.off()
+ assert.equal(s.weapon,k);assert(s.reload>0);s.choose(0)
  assert.equal(s.weapon,0);assert.equal(s.shots[0].k,k)
  tick(s,40)
  const value=[12,11,124,67][k]

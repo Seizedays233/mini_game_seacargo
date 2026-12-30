@@ -74,6 +74,13 @@ for(let level=0;level<5;level++){
  assert.equal(g.shots.length,s.shots.length);assert.equal(g.nets,1)
  assert(g.walls.find(w=>w.k==='net').gone)
  assert.deepEqual(g.pumps.map(x=>x.rest),s.pumps.map(x=>x.rest))
+ // 旧档的未领取槽位补满，已领取武器保留它原来的剩余弹量和换弹进度。
+ const partial=old(s),converted=start(0)
+ Object.assign(partial.run,{owned:[true,true,false,false],ammo:[8,7,0,0],weapon:1,reload:.3,reloadSpan:.9})
+ assert(restore(converted,partial));assert(converted.owned.every(Boolean))
+ assert.deepEqual(converted.ammo,[8,7,...converted.capacity.slice(2)])
+ assert.equal(converted.weapon,1);assert.equal(converted.reload,.3)
+ assert.deepEqual(partial.run.owned,[true,true,false,false])
  const legacy=legacySnapshot(snap,1)
  assert.equal(valid(g,legacy),level<2)
  if(level<2){

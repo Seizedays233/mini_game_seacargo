@@ -187,7 +187,7 @@ function apply(s,channels,units){
    }
    const kind=edit.kind??entry?.kind
    if(entry&&kind!==entry.kind&&!(entry.canDelete&&['tank','gun'].includes(kind)&&['tank','gun'].includes(entry.kind)))fail(s.level,'此物件不能改成该类型')
-   if(entry?.fixedKind&&edit.gun!=null&&edit.gun!==o.gun)fail(s.level,'教学武器箱须保留第一枪位')
+   if(entry?.fixedKind&&edit.gun!=null&&edit.gun!==o.gun)fail(s.level,'教学宝箱的旧版编号不可修改')
    if(edit.type!=null&&kind!=='enemy'||edit.gun!=null&&!['gun','enemy','tank'].includes(kind))fail(s.level,'该物件不可设置武器或敌人类型')
    if(kind!=='wall'&&(edit.w!=null||edit.h!=null))fail(s.level,'仅墙体可调节尺寸')
    if(edit.trigger&&(!['tank','gun'].includes(kind)||entry&&!entry.canDelete))fail(s.level,'只有普通补给点可以绑定敌人')
@@ -219,7 +219,7 @@ function apply(s,channels,units){
    }else if(kind==='gun'||kind==='tank'){
      if(!o){group=s.items;item={group:-1,hidden:false}}
      const gun=kind==='gun'?edit.gun??(o?.gun||1):0
-     if(kind==='gun'&&gun<1)fail(s.level,'武器箱请选择第 1 至 3 枪位')
+     if(kind==='gun'&&gun<1)fail(s.level,'增益宝箱的旧版编号无效')
      Object.assign(item,{x,y,kind,gun})
      if(edit.trigger){item.trigger=edit.trigger;item.group=-1;item.hidden=true}
      if(axis?.kind==='cut')item.axis=axis
@@ -299,7 +299,7 @@ function describe(s,{generated=false}={}){
    vertex('m1',s.goal,'main',175,true,true)
    edges.push({a:'m0',b:'m1',r:175,kind:'main'})
  }
- const names={gun:'武器箱',tank:'氧气瓶',barrel:'炸药桶',wall:'货箱',net:'拦网',pump:'逆流风扇',vents:'热泉',currents:'横流',cables:'绷索'}
+ const names={gun:'增益宝箱',tank:'氧气瓶',barrel:'炸药桶',wall:'货箱',net:'拦网',pump:'逆流风扇',vents:'热泉',currents:'横流',cables:'绷索'}
  const all=generated?generatedEntries(s):layoutCache.get(s)||inventory(s)
  const eligible=rules.canRandomize(s)
  for(const {id,kind,o,locked,canDelete,relic,fixedKind,templateId} of all){
@@ -317,7 +317,7 @@ function describe(s,{generated=false}={}){
    if(fixedKind){
      pt.fixedKind=true
      const [lo,hi]=kind==='gun'?[-1120,-815]:[-2050,-1740]
-     if(pt.y<lo||pt.y>hi)warnings.push('教学'+(kind==='gun'?'武器箱':'氧气瓶')+' Y 坐标应在 '+lo+' 至 '+hi+' 之间')
+     if(pt.y<lo||pt.y>hi)warnings.push('教学'+(kind==='gun'?'增益宝箱':'氧气瓶')+' Y 坐标应在 '+lo+' 至 '+hi+' 之间')
    }
    if(box){pt.w=o.w;pt.h=o.h;if(o.k==='pipe')pt.name='管道'}
    if(kind==='net'&&o.axis){pt.w=o.half*2;pt.h=o.thick*2;pt.angle=o.axis.angle+Math.PI/2}
@@ -327,7 +327,7 @@ function describe(s,{generated=false}={}){
      pt.gun=o.gun==null?-1:s.guns.indexOf(o.gun)
      pt.hp=o.hp
    }else if(kind==='gun'){
-     pt.gun=o.gun;pt.name=s.weapons[s.guns[o.gun]]
+     pt.gun=o.gun;pt.name=names.gun
    }else if(relic)pt.name=relic.name
    objects.push(pt)
    if(kind!=='net'){

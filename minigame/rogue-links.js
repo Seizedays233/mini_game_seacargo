@@ -1,5 +1,5 @@
 'use strict'
-// 联动只读主弹的本次倍率。新弹体不继承进阶、回收记录或联动，仍走关卡墙体、暴击和首领判定。
+// 联动只读主弹的本次倍率。新弹体继承发射时的射程加成，不继承进阶或联动，仍走关卡墙体、暴击和首领判定。
 const {weapons:wp}=require('./studio-stats')
 const {links,isLink,ready}=require('./rogue-catalog')
 const tau=2*Math.PI,amber='#ffb343',mint='#61ffde',blue='#67dfff',violet='#d39aff'
@@ -8,9 +8,10 @@ const strength=k=>wp[k].damage+(k===6?wp[k].back:0)
 function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
  // 只在发射前关联炮台和待发铆钉，救援快照不需要保存绘制状态。
  const mounts=new WeakMap()
- function round(id,k,from,a,power,style,tint,more){
-   const shot={k,x:from.x,y:from.y,a,v:wp[k].v,len:wp[k].range,r:4,distance:0,hit:[],
-     scale:power/strength(k),extra:true,linkFrom:id,mods:[],style,tint,...more}
+ function round(b,k,from,a,power,style,tint,more){
+   const rangeScale=b.rangeScale||1
+   const shot={k,x:from.x,y:from.y,a,v:wp[k].v,rangeScale,len:wp[k].range*rangeScale,r:4,distance:0,hit:[],
+     scale:power/strength(k),extra:true,linkFrom:b.linkFrom??b.k,mods:[],style,tint,...more}
    s.shots.push(shot)
    return shot
  }
@@ -33,17 +34,17 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
          const origin={x:b.x-side*x,y:b.y+side*y}
          if(!canReach(b,origin))continue
          for(let j=0;j<(id===1?1:3);j++)
-           round(id,2,origin,b.a,base*(id===1?1.5:.18),'rail',side===1?blue:mint,
+           round(b,2,origin,b.a,base*(id===1?1.5:.18),'rail',side===1?blue:mint,
              {delay:id===1?0:.06+.09*j,r:5,len:b.len,side})
        }
      }else if(id===0&&p===3||id===3&&p===0){
        b.resonance=base*(id===0?.6:.35);b.tint=violet
      }else if(id===0&&p===6){
-       round(id,6,s.p,b.a,base*.8,'sentry',amber,{back:false,r:7,turret:3,nail:base*.55})
+       round(b,6,s.p,b.a,base*.8,'sentry',amber,{back:false,r:7,turret:3,nail:base*.55})
      }else if(id===5&&p===6){
        if(b.charge<wp[5].chargeTime*.5)continue
        const power=base+b.scale*wp[5].bonus*b.charge/wp[5].chargeTime
-       round(id,6,s.p,b.a,power*.25,'coil',blue,{back:false,r:7,volts:power*.22})
+       round(b,6,s.p,b.a,power*.25,'coil',blue,{back:false,r:7,volts:power*.22})
      }else if(id===6&&p===0){
        b.turret=5;b.nail=base*.22;b.tint=amber
      }else if(id===6&&p===5){
@@ -54,7 +55,7 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
  // 每个扇区只校准一次发射方向。所有碎弹共享命中表，贴脸也不会吃到十二倍伤害。
  function bloom(b,e,force){
    b.bloom=false
-   const hit=[e===s.boss?'boss':e.id],sectors=[],step=tau/12,reach=Math.min(170,wp[4].range)
+   const hit=[e===s.boss?'boss':e.id],sectors=[],step=tau/12,reach=Math.min(170,wp[4].range)*(b.rangeScale||1)
    for(const t of targets()){
      if(t===e)continue
      const dx=t.x-e.x,dy=t.y-e.y,d=dx*dx+dy*dy
@@ -66,7 +67,7 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
    effect('shellFlower',e.x,e.y,amber,.36,47,{a:b.a})
    sound('scatter')
    for(let i=0;i<12;i++)
-     round(1,1,e,sectors[i]?.a??b.a+i*step,force,'petal',amber,{hit,r:4,len:reach,v:Math.min(480,wp[4].v)})
+     round(b,1,e,sectors[i]?.a??b.a+i*step,force,'petal',amber,{hit,r:4,len:reach,v:Math.min(480,wp[4].v)})
  }
  function direct(b,e,force){
    if(b.bloom)bloom(b,e,force)
@@ -76,8 +77,8 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
      if(origin.left--===3)sound('rifle')
      effect('lockOn',e.x,e.y,mint,.48,e.r+9,{target:e})
      for(let j=0;j<3;j++)
-       round(4,1,origin,angle(origin,e),wp[4].damage*wp[4].pellets*b.scale*.3,'chase',mint,
-         {delay:.09*(j+1),track:e===s.boss?'boss':e.id,len:Math.min(500,wp[4].range+70)})
+       round(b,1,origin,angle(origin,e),wp[4].damage*wp[4].pellets*b.scale*.3,'chase',mint,
+         {delay:.09*(j+1),track:e===s.boss?'boss':e.id,len:Math.min(500,wp[4].range+70)*(b.rangeScale||1)})
    }
  }
  // 声呐留在落点，敌人离开即躲过后面的震击。每一拍均按当前敌人和墙体结算。
@@ -88,7 +89,7 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
    effect('sonarPin',at.x,at.y,violet,.78,12)
    sound('wave')
    for(let i=0;i<3;i++)
-     round(b.k,3,at,b.a,power,'pulse',violet,{echo:true,delay:.065+i*.23,power,radius})
+     round(b,3,at,b.a,power,'pulse',violet,{echo:true,delay:.065+i*.23,power,radius})
  }
  function pulse(b){
    effect('pinWave',b.x,b.y,violet,.31,b.radius)
@@ -100,13 +101,13 @@ function create(s,{canReach,validHit,targets,nearest,effect,sound,canFight}){
  }
  function turn(b){
    if(b.turret){
-     const t=nearest(b,230)
+     const len=230*(b.rangeScale||1),t=nearest(b,len)
      const facing=t?angle(b,t):b.a+Math.PI
      const mount={a:facing,start:s.clock}
      effect('gunNest',b.x,b.y,amber,.16+.09*b.turret,14,{a:facing,mount})
      sound('nail')
      for(let j=0;j<b.turret;j++){
-       const nail=round(b.linkFrom??6,0,b,facing,b.nail,'nail',amber,{delay:.035+.09*j,seek:true,len:230})
+       const nail=round(b,0,b,facing,b.nail,'nail',amber,{delay:.035+.09*j,seek:true,len})
        mounts.set(nail,mount)
      }
      b.turret=0

@@ -70,6 +70,10 @@ async function check(){
    await page.goto(origin+'/#pickups')
    const openCharger=()=>page.locator('.encNav').filter({hasText:'潮压蓄能枪'}).click()
    await openCharger()
+   assert.equal(await page.locator('#bar .stageTitle').textContent(),'武器配装说明')
+   assert.equal(await page.locator('#encWeapon b').textContent(),'武器说明')
+   assert.match(await page.locator('#inspector').innerText(),/配装页主动查看/)
+   assert.equal(data.fields.find(f=>f.key==='pickup.5.line1').section,'配装说明')
    const line=page.locator('[data-copy="pickup.5.line1"]')
    const template='停火{蓄满}秒，下一发打出{满蓄伤害}点。'
    const {tokens}=data.fields.find(f=>f.key==='pickup.5.line1')
@@ -85,7 +89,7 @@ async function check(){
    assert.equal(await page.locator('#encWeapon p').first().textContent(),expected)
    assert.equal(fs.readFileSync(file,'utf8'),source)
    assert.deepEqual(errors,[])
-   console.log('PASS 12 种敌人与持枪提示、潮压蓄能枪拾取文案和动态参数、旧文案、撤销重做、草稿保存、刷新、地图切换、游戏配置隔离')
+   console.log('PASS 12 种敌人与持枪提示、潮压蓄能枪配装说明和动态参数、旧文案、撤销重做、草稿保存、刷新、地图切换、游戏配置隔离')
  }finally{
    await browser?.close()
    if(server){

@@ -18,14 +18,15 @@ const {weapons:wp,guns:guardGuns}=require('./studio-stats')
 const {revision:mapRevision}=require('./studio-map')
 const version=4
 const counters=['hits','kills','nets','salvaged','bubbles','tanks','fired']
-const fields=[...counters,'elapsed','atBossGate','approachTime','approachRevives','bonus','lookX','lookY','reload','weapon','owned','ammo','cd',
+const fields=[...counters,'elapsed','atBossGate','approachTime','approachRevives','bonus','lookX','lookY','reload','reloadSpan','stowedReload','stowedSpan','buffs','weapon','owned','ammo','cd',
   'cacheMask','lesson','catchup','shots','darts','enemies','attackDelay','lastGun']
 const select=(obj,keys)=>{const out={};for(const k of keys)out[k]=obj[k];return out}
 const copy=obj=>JSON.parse(JSON.stringify(obj))
 const branches=s=>s.sea?s.sea.branches:[]
 const route=s=>s.boss&&s.boss.active?s.boss.route:s
-const drop=a=>a.dropped||a.kind==='bubble'
-// 兼容旧版救援现场，忽略废弃弹药，保留同场的氧气泡和副枪。
+const longestReload=Math.max(...wp.map(w=>w.reload))
+const drop=a=>a.dropped||a.kind==='bubble'||a.kind==='buff'
+// 兼容旧版救援现场，忽略已废弃的基础枪掉落，原副枪掉落还原为宝箱。
 const keepLoot=(s,a)=>a.kind!=='gun'||arsenal.canSupply(s,a.gun)
 function capture(s){
  if(s.challenge||s.mode!=='lost'||s.revives>=2)return null
@@ -63,7 +64,7 @@ const list=(a,max,test)=>Array.isArray(a)&&a.length<=max&&a.every(test)
 const tuple=(a,n,test)=>list(a,n,test)&&a.length===n
 const point=a=>a&&num(a.x,-50000,50000)&&num(a.y,-50000,50000)
 const shot=b=>point(b)&&int(b.k,6)&&(b.k!==5||num(b.charge,0,arsenal.chargeTime))&&(b.k!==6||bit(b.back))&&num(b.r,1,10)&&num(b.v,1,800)&&num(b.a,-10,10)&&
-  num(b.len,1,500)&&num(b.distance,0,b.len)&&list(b.hit,64,id=>int(id)||id==='boss')
+  num(b.len,1,500*arsenal.buffs.range.factor)&&(b.rangeScale===undefined||b.rangeScale===1||b.rangeScale===arsenal.buffs.range.factor)&&num(b.distance,0,b.len)&&list(b.hit,64,id=>int(id)||id==='boss')
 const fractions=['powerFraction','rifleFraction','pierceFraction','sonicFraction','scatterFraction','chargedFraction','discFraction']
 const fraction=a=>fractions.every(k=>a[k]===undefined||num(a[k],-.500001,.500001))
 function foeState(a){
@@ -94,7 +95,9 @@ const enemy=a=>point(a)&&fraction(a)&&int(a.id)&&int(a.type,units.length-1)&&num
     a.wire[0]<=a.wire[1]&&a.wire[1]-a.wire[0]<=240)
 function loot(a){
  if(!point(a)||!num(a.age))return false
- if(a.kind==='gun')return a.dropped&&int(a.gun,3)&&int(a.amount,100)
+ if(a.kind==='gun')return a.dropped&&int(a.gun,3)&&(a.amount===undefined||int(a.amount,150))
+ if(a.kind==='buff')return !a.dropped&&!a.extra&&arsenal.buffKeys.includes(a.key)&&
+   (a.fromGuard===undefined||bit(a.fromGuard))&&(a.reinforcement===undefined||bit(a.reinforcement))
  if(a.kind!=='bubble'||a.dropped||a.reinforcement!==undefined&&!bit(a.reinforcement))return false
  const n=oxygen.amount(a)
  return (a.amount===undefined||Number.isInteger(a.amount))&&
@@ -309,7 +312,12 @@ function check(s,a){
  const m=a.metrics
  if(m&&(!validId(m.runId)||!['retries','dashes','criticals','damageDealt','bossDamage'].every(k=>int(m[k]))||
    m.bossDamage>m.damageDealt||!tuple(m.shotCounts,4,n=>int(n))||m.shotCounts.reduce((n,v)=>n+v,0)>g?.fired))return false
- if(!g||!int(g.weapon,3)||!num(g.elapsed)||!num(g.bonus)||!num(g.reload,0,wp[0].reload)||
+ if(!g||!int(g.weapon,3)||!num(g.elapsed)||!num(g.bonus)||!num(g.reload,0,longestReload)||
+   g.reloadSpan!==undefined&&!num(g.reloadSpan,g.reload,longestReload)||
+   g.stowedSpan!==undefined&&!tuple(g.stowedSpan,4,(t,i)=>num(t,0,wp[guns[i]].reload))||
+   g.stowedReload!==undefined&&!tuple(g.stowedReload,4,(t,i)=>num(t,0,g.stowedSpan?.[i]||0)&&(!t||g.owned?.[i]&&g.weapon!==i))||
+   g.buffs!==undefined&&(!g.buffs||typeof g.buffs!=='object'||Array.isArray(g.buffs)||Object.keys(g.buffs).some(k=>
+     !arsenal.buffKeys.includes(k)||k==='oxygen'||!num(g.buffs[k],0,arsenal.buffs[k].duration)))||
    !num(g.attackDelay,0,1)||!Number.isInteger(g.lastGun)||!num(g.lastGun,-1,3)||!num(g.lookX,-1,1)||!num(g.lookY,-1,1)||!counters.every(k=>int(g[k]))||
    !tuple(g.ammo,4,(n,i)=>int(n,arsenal.capacity[guns[i]]))||!tuple(g.owned,4,bit)||!g.owned[g.weapon]||
    !tuple(g.cd,4,(n,i)=>num(n,0,Math.max(1,arsenal.cadence[guns[i]])))||!list(g.shots,64,b=>shot(b)&&guns.includes(b.k))||
@@ -371,6 +379,11 @@ function restore(s,snapshot){
  s.pumps.forEach((m,i)=>{[m.rest,m.phase]=a.pumps[i]})
  s.barrels.forEach((b,i)=>{const saved=a.barrels[i];b.gone=saved.gone;b.fuse=saved.fuse;b.owner=saved.owner})
  Object.assign(s,select(a.run,fields))
+ // 老档中未捡到的副枪随配装补齐，已有枪的余弹与换弹进度仍按战败现场恢复。
+ for(let k=0;k<s.owned.length;k++)if(!s.owned[k]){
+   s.owned[k]=true;s.ammo[k]=s.capacity[k]
+ }
+ s.stowedReload??=[0,0,0,0];s.stowedSpan??=[0,0,0,0];s.reloadSpan??=s.reload?Math.max(s.reload,s.reloadDuration()):0;s.buffs??={}
  if(a.metrics)Object.assign(s,select(a.metrics,['runId','retries','dashes','criticals','damageDealt','bossDamage','shotCounts']))
  else s.runId=s.account.runId()
  s.retriedBoss=!!s.retries||!!s.atBossGate

@@ -2,13 +2,11 @@
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const arsenal=require('../minigame/arsenal')
-assert.equal(arsenal.salvage[0],0)
 for(const guns of [[0,1,2,3],[0,4,5,6],[0,6,3,4]]){
-  const s={guns,ammo:[4,0,0,0],capacity:[12,10,10,10],owned:[true,false,false,false]}
-  assert.equal(arsenal.grantAmmo(s,0,12),0)
-  assert.equal(s.ammo[0],4)
+  const s={guns,owned:[true,true,true,true]}
   assert.deepEqual(guns.map((_,k)=>arsenal.canSupply(s,k)),[false,true,true,true])
   assert(!arsenal.canSupply({guns:[0,0,2,3]},1))
+  assert(!arsenal.isChest(s,{kind:'gun',gun:0,dropped:true}))
 }
 const tick=(s,n)=>{while(n-->0)s.tick(1/60)}
 function scene(k,intros=14){
@@ -70,20 +68,18 @@ for(let k=0;k<4;k++){
   covered.walls.push({x:covered.p.x-35,y:covered.p.y-84,w:70,h:30,k:'cargo'})
   tick(covered,165);assert.equal(covered.hits,0);assert(!covered.darts.length)
   const {s:loot,e:target}=scene(k,0)
+  if(k)loot.ammo[k]=1
   loot.air=65;loot.aim(0,-1,40);tick(loot,54);loot.off()
   assert(target.hp<=0)
   const gun=loot.items.find(a=>a.dropped)
   assert(loot.items.some(a=>a.kind==='bubble'))
   if(k===0){assert(!gun);assert.equal(loot.salvaged,0);continue}
   assert.equal(gun.gun,k)
-  const before=loot.ammo[k]
+  assert(arsenal.isChest(loot,gun))
   Object.assign(loot.p,{x:gun.x,y:gun.y});tick(loot,30)
-  assert.equal(loot.salvaged,1);assert(loot.owned[k]);assert.equal(loot.weapon,0)
-  assert.equal(loot.ammo[k],Math.min(loot.capacity[k],before+gun.amount))
-  if(k){assert.equal(loot.mode,'weapon');loot.understood()}
+  assert.equal(loot.mode,'play');assert.equal(loot.weapon,0)
+  assert(!gun.gone);assert.equal(loot.ammo[k],1);assert.equal(loot.salvaged,0)
   assert.equal(loot.bubbles,1)
-  const count=loot.ammo[k]
-  tick(loot,25);assert.equal(loot.ammo[k],count);assert.equal(loot.salvaged,1)
 }
 {
   const {s,e}=scene(1)
@@ -92,4 +88,4 @@ for(let k=0;k<4;k++){
   tick(s,12);assert.equal(e.rounds,0);assert.equal(s.darts.length,1)
   tick(s,40);assert.equal(s.hits,0);assert.equal(s.darts.length,0)
 }
-console.log('PASS 4 gun types, encounter placement, instant fire, reinforcements, flash, fixed burst aim, cooldown, hit, sidestep, cover, loot, ammo and first pickup')
+console.log('PASS 4 gun types, encounter placement, instant fire, reinforcements, flash, fixed burst aim, cooldown, hit, sidestep, cover, guard drops and unopened chests')

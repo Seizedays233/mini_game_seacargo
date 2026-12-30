@@ -67,7 +67,7 @@ function pilot(s,n,c,attempt){
      const k=order[0]
      if(k&&s.owned[k]){
        l.held++
-       if(!s.ammo[k]&&!s.reserveAmmo[k])l.emptyMain++
+       if(!s.ammo[k])l.emptyMain++ // 主枪空匣等待换弹的帧数
      }
    },
    choose(card,l){
@@ -109,7 +109,7 @@ function pilot(s,n,c,attempt){
      return cycle!==4&&distance>65&&s.charge<(cycle===2?chargeTime:.94)
    },
    selectGun(e,d,ready,k){
-     // 重试会尝试另一种枪，避免同一操作重复六遍。弹药耗尽才切回原配。
+     // 重试会尝试另一把已配装的枪，避免同一操作重复六遍。
      if(attempt){
        const preferred=[2,4,1,3,6,5].map(id=>s.guns.indexOf(id)).filter(slot=>slot>0&&ready(slot))
        if(preferred.length)return preferred[(Math.floor((attempt-1)/2))%preferred.length]

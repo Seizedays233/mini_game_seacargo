@@ -24,7 +24,7 @@ function chooseMove(g,side){
  const due=b.flight?b.flight*b.travel:(b.prep||b.after)+.8
  const limitX=b.halfX-p.r,limitY=b.halfY-p.r
  const at=(v,m)=>Math.max(-m,Math.min(m,v))
- const loot=g.items.filter(o=>!o.gone&&(o.kind==='bubble'?g.air<87:o.dropped&&g.ammo[o.gun]<g.capacity[o.gun]))
+ const loot=g.items.filter(o=>!o.gone&&(o.kind==='bubble'?g.air<87:o.kind==='buff'))
  let best=Infinity,move
  for(const dash of [false,true]){
    if(dash&&(best<180||p.boost||shield||g.air<6))break
@@ -74,7 +74,7 @@ function play(g,side){
  if(dash){g.dash();return}
  const guard=g.enemies.slice().sort((a,b)=>distance(a,p)-distance(b,p))[0]
  const target=guard||b,d=distance(target,p)
- // 连射打守卫，穿甲枪优先命中首领，特殊武器耗尽后仍可用铆钉枪。
+ // 连射打守卫，穿甲枪优先命中首领，其他枪换弹时可用铆钉枪。
  let gun
  if(guard&&g.ammo[3]&&!g.cd[3]&&d<208)gun=3
  else if(!guard&&g.ammo[2])gun=2

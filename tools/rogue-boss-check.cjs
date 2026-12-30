@@ -37,7 +37,7 @@ function setup(level,focus,legacy,seed){
    s.capacity[k]+=n*(id===0?4:Math.max(1,Math.round(s.capacity[k]/4)))
    s.cadence[k]/=1+.12*n
    s.ammo[k]=s.capacity[k]
-   if(k&&s.reserveAmmo)s.reserveAmmo[k]=focus?s.capacity[k]:0
+   s.owned[k]=true
  })
  return {s,b,order}
 }
@@ -109,7 +109,7 @@ counterTest()
 function fight(level,focus,legacy,seed){
  const {s,b,order}=setup(level,focus,legacy,seed)
  const p=s.p,range=o=>distance(o,p),casts=[0,0,0]
- let side=1
+ let side=1,lampFinish=false
  for(let frame=0;frame<60*145&&s.mode==='play'&&b.hp>0;frame++){
    if(frame%7===0&&!p.dash){
      const low=s.air<57,dx=p.x-b.cx
@@ -130,7 +130,7 @@ function fight(level,focus,legacy,seed){
      if(!s.immunity()&&!p.boost&&b.bolts.some(o=>range(o)<43)&&Math.abs(dx)<115)s.dash()
      const guard=s.enemies.find(e=>e.hp>0&&range(e)<(low?130:70))
      const target=guard||b
-     const gun=order.find(k=>s.ammo[k]||s.reserveAmmo?.[k])??0
+     const gun=order.find(k=>s.owned[k])
      if(s.weapon!==gun){s.off();s.choose(gun)}
      if(s.aimLock)s.off()
      if(s.guns[gun]===5&&s.charge<.58)s.off()
@@ -140,14 +140,17 @@ function fight(level,focus,legacy,seed){
    s.tick(1/60)
    // 第一章统计完成前摇并出手的次数，第二章统计完整播放的长动作。
    if(b.deep?cast&&cast.age>=cast.span:prep>0&&b.prep===0&&b.strike>0)casts[phase-1]++
-   if(s.mode==='weapon')s.understood()
+   // 万响的真灯被打破后，真身在 0.65 秒内复位，剩余时间是给玩家反击的窗口。
+   // 只对已完成破灯复位、直接在这次虚弱中击杀的末段单独计数，不把它算成长招完整播放。
+   if(!b.hp&&level===9&&phase===3&&cast?.move==='trio'&&cast.broken!=null&&
+      cast.age>=cast.broken+.65&&cast.age<cast.span)lampFinish=true
  }
  if(!b.hp){
    assert.equal(s.bossDamage,b.max)
    assert.equal(s.air,100,'击败首领立即自动满氧')
    assert(!b.mailTank)
  }
- return {time:+b.time.toFixed(1),casts:casts.slice(0,b.big?3:2),left:b.hp,hits:s.hits,air:Math.round(s.air)}
+ return {time:+b.time.toFixed(1),lampFinish,casts:casts.slice(0,b.big?3:2),left:b.hp,hits:s.hits,air:Math.round(s.air)}
 }
 for(const level of levels){
  rules(level)
@@ -157,11 +160,11 @@ for(const level of levels){
      const seed=1234+level+i*7721
      const old=fight(level,focus,true,seed),now=fight(level,focus,false,seed)
      assert.equal(now.left,0,'配置应能打完全部阶段')
-     assert(now.casts.every(n=>n>0),'每阶段至少一次完整出手')
+     assert(now.casts.every((n,i)=>n>0||i===2&&now.lampFinish),'每阶段至少有一次完整出手或成功破灯后的终结')
      assert(now.time>old.time&&now.time<85,'更耐打，且模拟航程能在合理时间内打完')
      rows.push({old,now})
    }
    const range=key=>{const a=rows.map(o=>o[key].time);return Math.min(...a)+'–'+Math.max(...a)+'s'}
-   console.log(level+1,focus?'满改专精':'基础分配',range('old'),'→',range('now'),'共 10 组，每阶段均有出手')
+   console.log(level+1,focus?'满改专精':'基础分配',range('old'),'→',range('now'),'共',rows.length,'组，破灯反击终结',rows.filter(x=>x.now.lampFinish).length,'组')
  }
 }

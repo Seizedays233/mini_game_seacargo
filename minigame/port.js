@@ -56,7 +56,7 @@ function createPort(canvas,env,session){
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
  const collection=createCollectionView(c,s,{box,ring,line,label,register,measure,gradient,layer:env.layer,shot5:cinema.shot5})
  const battle=createBattleView(c,{box,line,label:playLabel,ring,gradient,layer:env.layer}),transit=createTransit(c)
- const teach=createGuide(c,{box,ring,line,label:playLabel,measure})
+ const teach=createGuide(c,{box,ring,line,label:playLabel,measure,art})
  const controls=createControls(c,s,art,{box,ring,line,label,gradient,clear})
  const tools={box,ring,label,line,gradient,measure,register,collection,layer:env.layer,shot5:cinema.shot5}
  const {suspension,board,plateButton}=Object.assign(tools,harborUI(c,tools))
@@ -115,7 +115,7 @@ function createPort(canvas,env,session){
      register(id,47,yy,296,45)
    }
  }
- const lobby=createLobby(c,s,{...tools,brand,newStamp,privacy:settings.privacy,home:toHome,lift,
+ const lobby=createLobby(c,s,{...tools,brand,newStamp,privacy:settings.privacy,home:toHome,lift,gunInfo:pilot.modal,
    nextChapter:()=>act('next'),
    currentLevel:()=>parked||trialHome?s.level:(s.recentRoute()?.level??s.unlocked),
    rect:(x,y,w,h)=>({left:margin*scale/ratio+x*scale,top:y*scale,width:w*scale,height:h*scale}),
@@ -613,6 +613,11 @@ function createPort(canvas,env,session){
      if(code==='Escape'&&detail){act(enemy?'enemyList':'cabBack');return}
    }
    if(lobby.active()&&!settings.active()&&!share.active()&&!cabinetOpen){
+     if(on&&book<0&&lobby.readingGun()){
+       if(code==='ArrowLeft'||code==='ArrowRight')act(code==='ArrowLeft'?'prevGunInfo':'nextGunInfo')
+       else if(['Escape','Space','Enter'].includes(code))act('closeGunInfo')
+       return
+     }
      if(on&&code==='Escape'){
        if(book>=0)act(book===4&&bossIndex>=0?'bossList':book===0&&enemyIndex>=0?'enemyList':'closebook')
        else lobby.back()
@@ -663,9 +668,9 @@ function createPort(canvas,env,session){
      if(on&&(code==='Space'||code==='Enter'||code==='Escape'))act('understood')
      return
    }
-   if(s.mode==='intro'||s.mode==='weapon'){
-     if(on&&code==='Space')act(s.mode==='intro'?'beginGame':'understood')
-     if(on&&code==='Escape'&&s.mode==='intro')act('skipIntro')
+   if(s.mode==='intro'){
+     if(on&&code==='Space')act('beginGame')
+     if(on&&code==='Escape')act('skipIntro')
      return
    }
    if(survey){if(on&&(code==='Escape'||code==='KeyM'))act('closeSurvey');return}
@@ -682,7 +687,7 @@ function createPort(canvas,env,session){
    keyMove()
    if(on&&/^Digit[1234]$/.test(code)){
      const k=+code.slice(-1)-1
-     if(desktop&&mouse&&mouse.held&&k!==s.weapon&&(!k||s.ammo[k]||s.reserveAmmo[k])){s.off();mouse.held=false}
+     if(desktop&&mouse&&mouse.held&&k!==s.weapon){s.off();mouse.held=false}
      s.choose(k)
    }
    if(code==='ShiftLeft'||code==='ShiftRight'||desktop&&code==='Space'){
@@ -742,9 +747,9 @@ function createPort(canvas,env,session){
      const above=x>216?192:s.noticeTime>0||s.findLeft>0?160:114
      return x>36&&x<W-36&&y>top+above&&y<row-94
    }))clear()
-   // 标签只跟随已经完整游入可玩区的箱子。横向航道里，屏外的箱子不能提前把名称贴到屏边。
+   // 宝箱进入可玩区后才提示，避免横向航道在屏外就消耗一次性教学。
    const cacheInView=a=>(a.x-26-left)*zoom>=0&&(a.x+26-left)*zoom<=W&&
-     (a.y-cam)*zoom>=top+84&&(a.y+46-cam)*zoom<=playBottom
+     (a.y-20-cam)*zoom>=top+80&&(a.y+20-cam)*zoom<=playBottom
    guide=range||s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint(cacheInView)
    c.save()
    c.scale(zoom,zoom);c.translate(-left,-cam)
@@ -792,26 +797,28 @@ function createPort(canvas,env,session){
    if(!s.dock.aboard||s.dock.diver>0)for(const a of s.items)if(!a.gone&&!a.hidden&&Math.abs(a.x-p.x)<375&&show(a.y)){
      if(a.axis&&!visibleGate(s,a)||a.inCut&&!s.visible(a))continue
      if(a.kind==='relic'){collection.pickup(a,t);continue}
-     if(a.kind==='gun'&&!arsenal.canSupply(s,a.gun))continue
-     if(a.dropped){
-       const k=a.gun,id=s.guns[k],x=a.x,y=a.y-(a.reinforcement?39:33)+Math.sin(t*3+a.age)*2
-       c.save();c.translate(x,y)
-       if(a.reinforcement&&a.age>13)c.globalAlpha=.6+.35*Math.cos(t*12)
-       box(-22,-13,44,26,9,'#062436',s.colors[id],1.6)
-       c.save();c.translate(-1,-.9);c.scale(.88,.88);art.gun(0,0,id);c.restore()
-       const gain=s.rogue?a.amount:Math.min(a.amount,s.capacity[k]-s.ammo[k])
-       box(10,4,23,15,5,s.colors[id]);label(gain?'+'+gain:'满',21,12,10,navy,true)
+     if(a.kind==='gun'){
+       if(!arsenal.isChest(s,a))continue
+       c.save()
+       if(a.reinforcement&&a.age>13)c.globalAlpha=.65+.35*Math.cos(t*12)
+       art.buffChest(a.x,a.y,t)
        c.restore();continue
      }
-     if(a.kind==='gun'){
-       if((a.y-cam)*zoom<top+84)continue
-       const id=s.guns[a.gun]
-       art.cache(a.x,a.y,t,id)
-       if(!cacheInView(a))continue
-       const center=clamp(a.x,left+56,left+W/zoom-56)
-       box(center-54,a.y+25,108,21,7,'rgba(2,29,46,.94)',s.colors[id],.9)
-       label(s.weapons[id]+' ×'+s.capacity[a.gun],center,a.y+36,12,s.colors[id],true)
-     }else if(a.kind==='bubble'){
+     if(a.kind==='buff'){
+       const color=art.buffColors[a.key],u=Math.min(1,a.age/.27)
+       const y=a.y-17*Math.sin(Math.PI*u)-2*Math.sin(t*4)
+       c.save()
+       if(a.reinforcement&&a.age>13)c.globalAlpha=.65+.35*Math.cos(t*12)
+       ring(a.x,a.y+10,14,'rgba(1,21,36,.32)')
+       art.buffIcon(a.x,y,a.key,24+14*u)
+       if(u===1){
+         const x=clamp(a.x,left+46,left+W/zoom-46)
+         box(x-41,y+22,82,19,7,'rgba(2,26,44,.92)',color,1)
+         label(arsenal.buffLabel(a.key),x,y+32,11.5,color,true)
+       }
+       c.restore();continue
+     }
+     if(a.kind==='bubble'){
        c.save();c.translate(a.x,a.y)
        const k=clamp(.4+a.age*3.6,.4,1)*oxygen.scale(oxygen.amount(a))
        c.scale(k,k);art.bubble(0,0,t);c.restore()
@@ -836,7 +843,7 @@ function createPort(canvas,env,session){
      if(scanEnemies&&!range)enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
    }
    if(guide&&guide.target&&show(guide.target.y)){
-     const a=guide.target,k=guide.key==='fire'?gold:mint
+     const a=guide.target,k=guide.key==='fire'||a.kind==='gun'?gold:mint
      const rad=(a.kind==='gun'?35:24)+2*Math.cos(t*5)
      for(let j=0;j<4;j++){
        const u=j*tau/4+t*.42
@@ -851,8 +858,9 @@ function createPort(canvas,env,session){
    const recoil=s.guns[s.weapon]===4&&burst&&scatter.kick(burst)
    if((!underCup(boss)||s.guns[s.weapon]===2)&&!range?.clean()&&(s.aiming||s.shooting||s.mode==='ready'&&!s.dockPreview)&&s.canFight()&&!s.dock.aboard){
      const a=p.angle,id=s.guns[s.weapon],color=s.colors[id],dx=Math.cos(a),dy=Math.sin(a)
-     const reach=id===6?discRange(s.rogue?discRank(s.rogue.guns[id]):0):
-       id===4?wp[4].range:desktop&&!phone&&mouse&&!space?Math.hypot(mouse.x-playerX,mouse.y-playerY)/zoom:157
+     const reachScale=s.buffs.range?arsenal.buffs.range.factor:1
+     const reach=id===6?discRange(s.rogue?discRank(s.rogue.guns[id]):0)*reachScale:
+       id===4?wp[4].range*reachScale:desktop&&!phone&&mouse&&!space?Math.hypot(mouse.x-playerX,mouse.y-playerY)/zoom:157
      if(id===4&&burst)c.globalAlpha=1-.78*Math.min(1,burst.life/.22)
      if(id===4){
        c.beginPath()
@@ -954,6 +962,11 @@ function createPort(canvas,env,session){
    const size=scene==='caught'?Math.max(0,1-s.lure.age/.145):s.dock.diver
    if(size>0){
      const boarding=s.mode==='win'&&s.level===2
+     if(s.buffs.shield&&scene!=='caught'){
+       const r=30+Math.sin(t*4)
+       ring(p.x,p.y,r,'rgba(86,181,255,.12)','#70c8ff',1.6)
+       c.beginPath();c.arc(p.x,p.y,r-3,3.62,4.55);c.strokeStyle='#d5fbff';c.lineWidth=2.5;c.stroke()
+     }
      hits.guard(p)
      c.save();c.translate(p.x,p.y)
      if(recoil)c.translate(-Math.cos(burst.a)*recoil,-Math.sin(burst.a)*recoil)
@@ -986,7 +999,7 @@ function createPort(canvas,env,session){
    }
    if(scene==='shadow')drawLure(c,s)
    if(s.flash>0&&s.guns[s.weapon]!==5)ring(p.x+Math.cos(p.angle)*31,p.y+Math.sin(p.angle)*31,4+42*s.flash,'#fffcc2','#ffb745',2)
-   if(s.reload&&!range?.clean()&&(s.rogue||!s.weapon)&&!lure.busy(s.lure)){
+   if(s.reload&&!range?.clean()&&!lure.busy(s.lure)){
      arc(p.x,p.y,28,1-s.reload/s.reloadDuration(),gold,3);box(p.x-34,p.y+30,68,20,6,navy);label('换弹 '+s.reload.toFixed(1),p.x,p.y+40,12,gold,true)
    }
    if(!range?.clean())hits.numbers(left,W/zoom,cam+(top+(active?112:76))/zoom)
@@ -1100,7 +1113,7 @@ function createPort(canvas,env,session){
      }
    }
    const k=s.weapon,full=s.ammo[k]===s.capacity[k]
-   const status=loading?'装填中':k&&!s.rogue?'限弹':full?'换弹 · 满':k&&!s.reserveAmmo[k]?'无备弹':'换弹'
+   const status=loading?'装填中':full?'换弹 · 满':'换弹'
    label(status,x,v+48,usable?16:13,q,true)
    register('reload',x-42,v-1,84,65)
  }
@@ -1244,26 +1257,33 @@ function createPort(canvas,env,session){
    if(!range&&s.rogue&&s.mode==='play'&&!s.awaitingRadio()&&!guide&&!launchHint&&!dodging&&!report&&!(s.pluginToast?.until>s.clock)){
      rogueView.hud(row,desktop&&!phone)
    }
+   if(!range&&s.mode==='play'&&!dodging&&!report){
+     const y=guide||launchHint?row-67:playBottom-16
+     let x=25
+     for(const key in s.buffs){
+       const left=s.buffs[key],color=art.buffColors[key]
+       box(x-14,y-13,64,26,12,'rgba(2,24,41,.9)','#41677b',1)
+       art.buffIcon(x,y,key,18)
+       arc(x,y,11,left/arsenal.buffs[key].duration,color,1.6)
+       label(key==='shield'?'护盾':arsenal.buffs[key].label,x+24,y-5,9.5,color,true)
+       label(Math.ceil(left)+'s',x+24,y+6,10.5,white,true)
+       x+=70
+     }
+   }
    const fx=!range&&s.rogue?.upgradeFx
    let rewardX,rewardY
    for(let i=0;i<4;i++){
      const pos=pads&&pads['gun'+i],v=pos?pos.y-31:row
-     const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],locked=!s.owned[i],empty=i&&!s.ammo[i]&&!s.reserveAmmo[i],mark=guided&&guide.control==='gun'+i
-     box(x,v,65,62,11,sel?'#124563':empty?'rgba(4,27,43,.90)':'#082c41',sel?gold:empty?'#476b7e':'#6fa8bb',sel?2.4:1)
-     c.globalAlpha=empty?.5:1;art.gun(x+32,v+14,id);c.globalAlpha=1
-     label(s.weapons[id],x+32,v+33,id>=4?11:12,empty?'#a1bdc8':clr,true)
-     if(locked){
-       const a=x+14,b=v+49;c.beginPath();c.arc(a,b-1,3.2,Math.PI,0);c.strokeStyle=pale;c.lineWidth=1.4;c.stroke()
-       box(a-4.6,b-1,9.2,7.3,1.5,pale);label('待拾取',x+38,v+51,11,pale,true)
-     }else if(s.rogue){
-       const rounds=s.ammo[i]+'/'+(i&&!range?s.reserveAmmo[i]:'∞')
-       const tint=empty?pale:sel?gold:white
-       label(rounds,x+32,v+50,Math.min(15,92/rounds.length),tint,true)
-     }else label(i?(empty?'用尽':s.ammo[i]):s.reload?s.reload.toFixed(1)+'s':s.ammo[i]+'/∞',x+32,v+51,empty?12:15,sel?gold:empty?pale:white,true)
-     if(sel&&s.rogue&&s.reload)box(x+6,v+58,53*(1-s.reload/s.reloadDuration()),2.5,1,mint)
-     else if(id===5&&s.charge&&!empty)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
-     else if(id>=2&&s.cd[i]&&!empty)box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
-     if(mark||s.pickupTime>0&&s.lastGun===i)box(x-2,v-2,69,66,13,null,mark?'#ffea69':clr,2.5+Math.sin(s.clock*9))
+     const x=pos?pos.x-32.5:slotX+(desktop&&!phone?i:3-i)*slotW,sel=s.weapon===i,id=s.guns[i],clr=s.colors[id],mark=guided&&guide.control==='gun'+i
+     box(x,v,65,62,11,sel?'#124563':'#082c41',sel?gold:'#6fa8bb',sel?2.4:1)
+     art.gun(x+32,v+14,id)
+     label(s.weapons[id],x+32,v+33,id>=4?11:12,clr,true)
+     label(s.ammo[i]+'/∞',x+32,v+50,15,sel?gold:white,true)
+     const loading=sel?s.reload:s.stowedReload[i]
+     if(loading)box(x+6,v+58,53*(1-loading/(sel?s.reloadDuration():s.stowedSpan[i])),2.5,1,mint)
+     else if(id===5&&s.charge)box(x+7,v+58,51*s.charge/arsenal.chargeTime,2.5,1,s.charge===arsenal.chargeTime?gold:clr)
+     else if(id>=2&&s.cd[i])box(x+7,v+58,51*(1-s.cd[i]/s.cadence[i]),2.5,1,clr)
+     if(mark)box(x-2,v-2,69,66,13,null,'#ffea69',2.5+Math.sin(s.clock*9))
      if(s.rogue)rogueView.slotBadge(id,x,v)
      if(fx&&fx.id===id){rewardX=x+32.5;rewardY=v+31}
      register('gun'+i,x-2,v-1,69,65)
@@ -1332,10 +1352,6 @@ function createPort(canvas,env,session){
    box(left,row-49,w,35,15,'rgba(3,29,43,.96)',k,1.4)
    ring(left+17,row-31,6,k)
    label(h.text,204,row-31,15,white,true)
-   if(h.key==='gun'){
-     const p=pads&&pads['gun'+h.gun],x=p?p.x:slotX+(3-h.gun)*slotW+32,v=p?p.y-31:row
-     line(x-5,v-11,x,v-6,k,2.4);line(x+5,v-11,x,v-6,k,2.4)
-   }
    if(desktop&&!phone||!['move','fire','dash'].includes(h.key))return
    const dash=h.key==='dash',move=h.key==='move',p=pads&&pads[dash?'dash':move?'left':'right']
    const x=p?p.x:dash?195:move?79:311,cy0=p?p.y:cy,r=dash?31:R,q=s.clock%1.35/1.35
@@ -1412,7 +1428,7 @@ function createPort(canvas,env,session){
      label(name,99,v-(gun?9:12),gun?Math.min(13,242*13/measure(name,13)):14.5,gun?s.colors[i]:mint,true,'left')
      label(desc,99,v+(gun?9:13),Math.min(gun?12:13,242*13/measure(desc,13)),white,false,'left')
    })
-   if(book===1)label('铆钉枪是初始装备，其他武器可在邮路页配装。',195,y+454,12,gold,true)
+   if(book===1)label('开局携带四把枪，通关第一章后可更换副枪。',195,y+454,12,gold,true)
    button('closebook',481,back,false)
  }
  function overlay(){
@@ -1424,7 +1440,6 @@ function createPort(canvas,env,session){
    buttons=[]
    const y=cardY-(cardY+418)*(1-u*u*(3-2*u))+11*u*u*Math.cos(v*2.5*Math.PI)*(1-v)**2
    c.fillStyle='rgba(2,18,32,'+(.70*Math.min(1,t/.32))+')';c.fillRect(0,0,W,H)
-   if(s.mode==='weapon'){pilot.modal(y);return}
    if(s.mode==='fan'){fanLesson(y);return}
    if(paused&&!survey&&y-top>90)brand.title((top+y)/2,Math.min(280,(y-top-12)*2.55))
    if(hanging)box(26,y+6,338,406,25,'rgba(1,12,24,.45)')
@@ -1471,7 +1486,7 @@ function createPort(canvas,env,session){
    }
    if(s.adBusy){
      label(s.demoDone?'激励视频 · 试玩模拟':'正在播放激励视频',195,y+88,21,mint,true)
-     label('完整观看后满氧复活，保留当前弹药',195,y+145,15,white)
+     label('完整观看后满氧复活，保留当前配装',195,y+145,15,white)
      if(s.demoDone){
        label(s.demoTime>0?Math.ceil(s.demoTime):'可领取',195,y+212,30,gold,true)
        button('endad',292,s.demoTime>0?'放弃复活':s.lure?.stage==='caught'?'返回星灯前':'原地复活',s.demoTime<=0)
@@ -1559,7 +1574,7 @@ function createPort(canvas,env,session){
        if(left&&video)button('ad',236,s.lure?.stage==='caught'?'视频复活 · 返回星灯前':s.rewardType==='demo'?'模拟激励视频 · 原地复活':'看视频原地复活',true)
        else if(left&&!group)label('当前暂无可用的复活方式',195,y+252,14,pale)
        recoveryRow('reset',301,s.previewBoss?'重新挑战':'从补给站重试',49)
-       label(s.adStatus||(s.previewBoss?'试玩不会改变正式存档':s.rogue?'恢复本关出发时的武器与强化':'免费重新出发，只携带铆钉枪'),195,y+376,12,s.adStatus?gold:pale)
+       label(s.adStatus||(s.previewBoss?'试玩不会改变正式存档':s.rogue?'恢复本关出发时的武器与强化':'免费重新出发，带齐四把武器'),195,y+376,12,s.adStatus?gold:pale)
        return
      }
      // 首行保留续关、重练或查看航线。次行统一排列可选操作。
@@ -1938,7 +1953,7 @@ function createPort(canvas,env,session){
  }
  function inspect(){
    const nav=s.nav(),b=s.boss
-   return {level:s.level,name:s.route.name,feature:feature?.title,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reserveAmmo:s.reserveAmmo.slice(),
+   return {level:s.level,name:s.route.name,feature:feature?.title,mode:lobby.page()||s.mode,film:cinema.ready()?cinema.clip:null,filmTime:cinema.time,challenge:s.challenge,x:s.p.x,y:s.p.y,angle:s.p.angle,air:s.air,ammo:s.ammo.slice(),reload:s.reload,stowedReload:s.stowedReload.slice(),buffs:{...s.buffs},
      chamber:range?.status(),loss:s.mode==='lost'?(s.lure?.stage==='caught'?'被万响吞下':s.fatalHit?.title||'氧气耗尽'):null,
      rogue:s.rogue&&{level:s.rogue.level,cap:s.rogue.cap,kind:s.rogue.cards?.kind,free:s.rogue.free,stars:s.guns.map(id=>s.rogue.guns[id].stars),
        seed:s.rogue.seed,isTrial:s.rogue.isTrial,saveFailed:!!s.rogue.saveFailed},

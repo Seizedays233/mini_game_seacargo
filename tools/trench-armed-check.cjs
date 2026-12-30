@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
 const {capture,restore,valid}=require('../minigame/rescue-snapshot')
-const {salvage,chargeTime}=require('../minigame/arsenal')
+const {chargeTime,isChest}=require('../minigame/arsenal')
 const tick=(s,n=1)=>{while(n-->0)s.tick(1/60)}
 function game(level=5,picks=[4,5,6]){
  const data={'harbor-v1-open':9,'harbor-v1-guide':'off','harbor-v1-intros':127,'harbor-v1-arsenalBits':7,
@@ -38,13 +38,13 @@ for(const picks of [[4,5,6],[6,1,4],[2,3,1],[5,6,2]]){
    const drops=s.items.filter(o=>o.dropped)
    assert.equal(drops.length,1)
    const [item]=drops,slot=s.guns.indexOf(gun)
-   assert.equal(item.gun,slot);assert.equal(item.amount,salvage[gun])
+   assert.equal(item.gun,slot);assert(isChest(s,item))
    Object.assign(s.p,{x:item.x,y:item.y});tick(s,25)
-   assert(s.owned[slot]);assert.equal(s.ammo[slot],salvage[gun])
-   assert.equal(s.salvaged,1);assert.equal(s.weapon,0)
+   assert(s.owned[slot]);assert.equal(s.ammo[slot],s.capacity[slot])
+   assert(!item.gone);assert.equal(s.salvaged,0);assert.equal(s.weapon,0)
  }
 }
-console.log('PASS 混搭配装、狭道限制、七种武器编号、击杀掉枪、对应弹药入袋')
+console.log('PASS 混搭配装、狭道限制、七种武器编号、击杀掉宝箱、靠近不自动拾取')
 for(const gun of [4,5,6])for(const guard of [false,true]){
  const {s,e}=setup(gun,guard)
  const upgraded=setup(gun,guard).s

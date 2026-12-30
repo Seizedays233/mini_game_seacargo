@@ -1,5 +1,4 @@
 'use strict'
-const sprites=require('./sprites')
 const {colors}=require('./cabin')
 const {voyageSeconds,lockTiming}=require('./docking')
 const createSubmarine=require('./submarine')
@@ -7,8 +6,8 @@ const createLift=require('./diving-lift')
 
 // 用归一化航程驱动整段镜头，停帧、跳过和重新进入不会留下单独的粒子状态。
 module.exports=function createTransit(c){
- const art=sprites(c),ink='#031a30',ice='#d9fffd',mint='#7affda',gold='#ffcf49',tau=2*Math.PI
- const submarine=createSubmarine(c,art)
+ const ink='#031a30',ice='#d9fffd',mint='#7affda',gold='#ffcf49',tau=2*Math.PI
+ const submarine=createSubmarine(c)
  const lift=createLift(c)
  const clamp=x=>Math.max(0,Math.min(1,x))
  const ease=(a,b,v)=>{const k=clamp((v-a)/(b-a));return k*k*(3-2*k)}
@@ -74,58 +73,122 @@ module.exports=function createTransit(c){
    }
    c.globalAlpha=1
  }
- // 分三层平移峭壁。固定世界坐标的岩脊和枝珊瑚从艇下依次掠过。
- function trench(w,h,y,d,t){
-   rect(0,0,w,h,grad(0,0,0,h,'#087086','#075369','#062c46','#03152b','#020e22'))
-   const ray=grad(0,0,0,y+86,'rgba(134,255,218,.19)','rgba(62,189,227,0)')
+ // 近岸只有出发的珊瑚礁和抵达的沉船；两岸之间留出不见陆地的开阔水域。
+ function coral(x,y,z){
+   c.save();c.translate(x,y);c.scale(z,z)
+   for(const [color,width] of [['#291c43',15],['#dc4161',10],['#ff9060',5]]){
+     const a=width===5?-2:0
+     c.beginPath()
+     c.moveTo(a,8);c.bezierCurveTo(0,-22,-15,-28,-6+a,-78)
+     c.moveTo(-7,-46);c.quadraticCurveTo(-38,-47,-32+a,-76)
+     c.moveTo(-6,-28);c.quadraticCurveTo(29,-23,23+a,-65)
+     c.moveTo(24,-45);c.quadraticCurveTo(41,-44,42+a,-56)
+     c.moveTo(-10,-58);c.quadraticCurveTo(7,-57,9+a,-75)
+     c.lineWidth=width;c.strokeStyle=color;c.stroke()
+   }
+   for(const [u,v] of [[-7,-78],[-33,-76],[22,-65],[41,-56],[8,-75]])dot(u,v,3.6,'#ffe391')
+   c.restore()
+ }
+ function reef(w,h,y,d){
+   const x=w*.73-d
+   if(x<-120)return
+   c.save();c.translate(x,y)
+   coral(-57,-3,1.29);coral(9,31,.72);coral(-153,-18,.83)
+   path([-w,h,-w,-29,-175,-28,-121,-11,-81,-16,-36,-6,-19,20,28,23,44,50,31,82,54,126,43,h],'#303359',ink,4)
+   path([-w,-29,-181,-28,-121,-11,-81,-16,-36,-6,-19,20,28,23,44,50,10,35,-17,39,-53,15,-87,20,-144,4,-w,2],'#825b8f')
+   path([-w,-29,-181,-28,-121,-11,-81,-16,-36,-6,-19,20,28,23,37,39,-24,27,-46,1,-120,-4,-w,-20],'#f98e83')
+   path([-152,18,-93,37,-46,35,-9,65,-27,106,-75,88,-88,154,-134,192,-161,147],'#484272')
    for(let i=0;i<8;i++){
-     const x=127*i-d*.12+7*Math.sin(t*.7+i)
-     path([x,0,x+41,0,x-125,y+86,x-215,y+86],ray)
+     const u=-i*24,v=56+rand(i+4)*68
+     line(u,v,u+8,v-2,'#655082',5)
    }
-   for(let layer=0;layer<3;layer++){
-     const z=[.2,.44,.84][layer],step=87+layer*22,shift=z*d
+   c.restore()
+ }
+ // 船坞以倾斜的船头、缆索和点亮的舷窗识别，轮廓从水雾里逐渐显现。
+ function wreck(w,h,y,p){
+   const x=w*(.15+(1-p)*2.27)
+   if(x>w+32)return
+   c.save();c.translate(x,y);c.rotate(-.18)
+   const steel='#122e46',rim='#527382'
+   line(147,-3,147,-167,steel,9)
+   line(115,-132,179,-132,steel,6)
+   line(34,-1,147,-145,steel,2.7)
+   line(149,-145,279,-2,steel,2.7)
+   path([147,-169,201,-169,183,-158,190,-149,147,-151],'#aa5749',steel,3)
+   path([76,0,76,-46,177,-46,185,-77,270,-77,270,0],'#28516a',steel,4)
+   for(let i=0;i<5;i++)rect(89+i*16,-34,10,14,i%2?'#ffd276':steel)
+   for(let i=0;i<7;i++)line(9+i*24,-12,9+i*24,-31,steel,3)
+   line(9,-31,153,-31,steel,3)
+   path([0,-12,408,-12,408,h,97,h,86,113,52,67],'#183951',steel,4)
+   path([0,-12,408,-12,407,21,23,21],'#96574d',steel,3)
+   line(4,-10,403,-10,'#efb670',4)
+   for(let i=0;i<6;i++){
+     const u=60+i*41
+     dot(u,44,10,steel,rim,2)
+     if(i%3===1)dot(u,44,6,'#ffcd70')
+   }
+   c.restore()
+ }
+ function trench(w,h,y,p,t){
+   const d=w*3.2*p
+   rect(0,0,w,h,grad(0,0,0,h,'#1cd1de','#0589b0','#075780','#053456','#041633'))
+   const ray=grad(0,0,0,h*.76,'rgba(178,255,246,.175)','rgba(82,204,251,0)')
+   for(let i=0;i<13;i++){
+     const x=(i*.145-.1+.12*rand(i+2))*w-d*.092+7*Math.sin(t*.7+i)
+     const r=3+50*rand(i+16)**2,foot=x-w*.48+.05*x
+     path([x,0,x+r,0,foot+r*1.7,h*.76,foot,h*.76],ray)
+   }
+   for(let i=0;i<32;i++){
+     const x=rand(i)*w*1.66-d*.09-48,v=h*(.01+.104*rand(i+43))
+     const l=20+40*rand(i+7)
+     c.beginPath();c.moveTo(x,v);c.quadraticCurveTo(x+l*.42,v+6*Math.sin(t*3+i),x+l,v-3)
+     c.lineWidth=1+i%3;c.strokeStyle='rgba(181,254,255,.27)';c.stroke()
+   }
+   // 两道远处山脊缓慢后移，海沟中央的谷底沉入深蓝。
+   const valley=Math.sin(p*Math.PI)
+   for(let j=0;j<2;j++){
+     const step=58+j*21,shift=d*(.14+j*.21),base=y+h*(.1+.11*j+.14*valley)
+     c.beginPath();c.moveTo(-step,h)
      for(let i=Math.floor(shift/step)-1;i<(shift+w)/step+1;i++){
-       const x=i*step-shift,n=rand(87*layer+i)
-       const v=y+(layer===0?32:layer===1?86:128)+95*n
-       const a=['#0b4257','#082b46','#041b31'][layer],b=['#17566a','#0b3a52','#08283e'][layer]
-       path([x-20,h,x-15,v+58,x+9,v+42,x+22,v-9,x+62,v-14,x+step-7,v+40,x+step+20,h],a)
-       path([x+8,v+45,x+22,v-9,x+62,v-14,x+37,v+6,x+27,v+43,x-5,v+84],b)
-       if(layer!==2||n<.26)continue
-       for(let j=-3;j<=3;j++){
-         const u=x+42+j*9,m=v-16-34*rand(i+j*17)-14
-         line(x+40,v-11,u,m,'#13505b',4);line((u+x+40)/2,(v-11+m)/2,u+7,m+4,'#155c67',3)
-         dot(u,m,2.3,'#68e0be')
-       }
+       const x=i*step-shift,v=base+rand(j*100+i)*63
+       c.bezierCurveTo(x-7,v+46,x+step*.12,v-13,x+step*.42,v-6)
+       c.lineTo(x+step*.56,v-13);c.quadraticCurveTo(x+step*.86,v-11,x+step*.87,v+19)
      }
+     c.lineTo(w+step,h);c.closePath();c.fillStyle=j?'#062042':'#0b4064';c.fill()
    }
-   // 逆流游动的小鱼群与远处的光尘。
-   for(let i=0;i<14;i++){
-     const x=w+38-((d*.48+48*t+i*17)%(w+90)),v=y-123+Math.sin(i*31+t*1.7)*22
-     path([x-10,v,x,v-3,x+6,v,x+11,v-4,x+11,v+4,x+6,v,x,v+3],'#082d42')
+   // 近处的鱼群和光尘比山脊移动得更快，远景只剩水色和成群的小鱼。
+   for(let j=0;j<2;j++)for(let i=0;i<15;i++){
+     const x=w*(.64+j*1.38)-d*.65+i*17,v=y+h*(j?.16:-.15)+Math.sin(i*31+t*1.7)*12+rand(i*17+31)*42-21
+     if(x<-18||x>w+20)continue
+     const r=(.5+rand(i+14)*.5)*(j?.82:1)
+     path([x-10*r,v,x,v-3*r,x+6*r,v,x+11*r,v-4*r,x+11*r,v+4*r,x+6*r,v,x,v+3*r],j?'#032944':'#0b5373')
+     line(x-5*r,v-r,x,v-2*r,'#5ab4cd',1)
    }
-   for(let i=0;i<95;i++){
+   wreck(w,h,y+h*.145,p)
+   reef(w,h,y+h*.21,d*.94)
+   for(let i=0;i<84;i++){
      const z=rand(3*i+1),x=(rand(i)*w-d*(z+.2)+w*5)%w
      const v=(rand(i+315)*h-t*11*z+h)%h
-     line(x,v,x+z*z*5,v-1,'rgba(172,255,251,.34)',.6+z)
+     line(x,v,x+z*z*5,v-1,'rgba(172,255,251,.45)',.7+z)
    }
  }
- // 登艇和入坞都发生在关卡水道内。过场只表现中间的海沟航程。
+ // 离港近景拉远至海沟中部，再跟回入坞的艇首。沿途航向始终向右。
  function voyage(w,h,top,bottom,p){
-   const q=p,t=voyageSeconds*p,use=h-top-bottom,y=top+use*.5
-   const dist=w*2.3*q,z=Math.min(.82,w/410,use/550)
-   const x=w*.49-335*(1-ease(0,.39,q))+350*ease(.64,1,q)
-   const depth=68*Math.sin(q*Math.PI)-31
-   c.save();c.globalAlpha=1-ease(.91,1,q)
-   // 与离港、靠泊一样向左航行。水流、鱼群和峭壁一同反向，字幕保留原方向。
-   c.save();c.translate(w,0);c.scale(-1,1)
-   trench(w,h,y,dist,t)
+   const t=voyageSeconds*p,use=h-top-bottom,y=top+use*.5
+   const wide=ease(.2,.5,p)*(1-ease(.52,.79,p))
+   const z=Math.min(.84,w/404,use/476)*(1-.485*wide)
+   const x=w*(.42+.18*p)-(.46*w+126*z)*(1-ease(0,.208,p))+(.42*w+224*z)*ease(.78,1,p)
+   const depth=use*(.119*Math.sin(p*Math.PI)-.056)
+   c.save();c.globalAlpha=1-ease(.91,1,p)
+   trench(w,h,y,p,t)
    c.save();c.translate(x,y+depth+3*Math.sin(t*4))
-   c.rotate(.18*Math.cos(q*Math.PI));c.scale(z,z)
-   submarine(t,0,1,true);c.restore()
+   c.rotate(.16*Math.cos(p*Math.PI));c.scale(z,z)
+   submarine(t,0,1);c.restore()
    const fade=c.globalAlpha
-   for(let i=0;i<33;i++){
+   c.save()
+   for(let i=0;i<31;i++){
      const u=(rand(i+15)+t*.15)%1
-     const bx=(rand(i+319)*w-dist*.65+4*w)%w
+     const bx=(rand(i+319)*w-w*p*2.86+4*w)%w
      c.globalAlpha=fade*.7*Math.sin(Math.PI*u)
      bubble(bx,(1-u)*h,1.3+3.35*rand(i))
    }

@@ -74,7 +74,7 @@ for(const [i,m] of models.entries()){
  assert.equal(guards.length,m.objects.filter(t=>t.kind==='enemy').length)
  assert.equal(guards.at(-1).gun,s.guns[3])
  assert.equal(find(o,'new-guard').gun,3)
- assert.equal(find(o,'new-crate').gun,2)
+ assert.equal(find(o,'new-crate').gun,2);assert.equal(find(o,'new-crate').name,'增益宝箱')
  assert.equal(find(o,'new-tank').kind,'tank')
  assert.equal(find(o,'new-barrel').kind,'barrel')
  const relic=s.relics[0]
@@ -113,7 +113,7 @@ for(const [i,m] of models.entries()){
  const restored=local.level(5)
  assert(local.rescue.restore(restored,local.rescue.capture({...s,mode:'lost'})))
  assert.equal(restored.items.find(t=>t.trigger).hidden,false)
- console.log('PASS 指定守卫被击败后出现武器箱，复活后仍可拾取')
+ console.log('PASS 指定守卫被击败后出现宝箱，复活后仍可见')
 }
 const mixed=edited.level(5,[1,6,5])
 assert.equal(mixed.enemies.find(e=>e.id===2).gun,6)
@@ -154,13 +154,17 @@ console.log('PASS 教学目标保护、无效节点与属性拦截、越界及�
  const fish=added.filter(t=>t.kind==='enemy'&&t.type===5)
  assert.equal(fish.length,8)
  assert(fish.every(t=>t.schoolId&&t.schoolId===fish[0].schoolId))
- assert(added.some(t=>t.kind==='gun'&&t.gun===2))
+ assert(added.some(t=>t.kind==='gun'&&t.gun===2&&t.name==='增益宝箱'))
+ // 既能载入旧版指定枪位的配置，也能生成新版没有枪位字段的宝箱。
+ const current={...zone,entries:[{kind:'gun',min:1,max:1}]}
+ const generated=project({maps:{6:{zones:{'zone-test':current}}}}).inspect(6,123456)
+ assert(generated.objects.some(t=>t.areaId==='zone-test'&&t.kind==='gun'&&t.name==='增益宝箱'&&t.gun>0))
  assert(a.objects.every(t=>t.locked)&&a.nodes.every(n=>n.locked))
  assert.throws(()=>p.inspect(6,99999))
  assert.throws(()=>p.inspect(6,1000000))
  assert.throws(()=>checkJSON({maps:{6:{objects:[]}}}))
  assert.throws(()=>checkJSON({maps:{6:{zones:{'zone-test':{entries:[[]]}}}}}))
- console.log('PASS 创作台底图与实景隔离、同种子重放、布防区鱼群和固定武器箱、配置校验')
+ console.log('PASS 创作台底图与实景隔离、同种子重放、布防区鱼群和固定宝箱、配置校验')
 }
 
 {

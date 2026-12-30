@@ -1,11 +1,12 @@
 'use strict'
-const pickup=require('./studio-copy').weaponPickups(require('./studio-stats').weapons)
+const {weapons}=require('./studio-stats')
+const details=require('./studio-copy').weaponPickups(weapons)
 const {chapterOf,isLast}=require('./chapters')
 const createSeascape=require('./seascape')
 const createCabin=require('./cabin')
 const createSubmarine=require('./submarine')
 module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
- const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c,makeCanvas),submarine=createSubmarine(c,art)
+ const {box,ring,label,line,register}=ui,field=createSeascape(c,makeCanvas),cabin=createCabin(c,makeCanvas),submarine=createSubmarine(c)
  const gold='#ffce59',mint='#60f9cf',pale='#c0e6ed',white='#f4fffc',navy='#06253b'
  // 单关试玩和训练都不覆写补给站。船舱与离港过场必须指向同一状态。
  function stationStatus(){
@@ -36,16 +37,16 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    }
    c.restore()
  }
- // 船坞水道向左。潜艇从窄峡向左离港，从船坞右侧驶入，舱门停在角色中心。
+ // 沿海图从窄峡向右离港，在船坞左侧入画，前舷窗停在角色中心。
  function mooring(room,start,t,open){
    const d=s.dock
    if(!start&&d.depart>=1)return
    const u=start?1-d.arrival:d.depart
-   const x=room.x+(start?1:-1)*422*u*u,y=room.y+Math.sin(u*Math.PI)*(start?21:-19)
-   const speed=Math.min(1,u*2.2),aboard=d.diver===0
-   c.save();c.translate(x,y);c.scale(-1,1)
-   c.rotate((start?-.09:.09)*Math.sin(u*Math.PI*1.5))
-   submarine(t,open,speed,aboard)
+   const x=room.x+(start?-1:1)*422*u*u,y=room.y+Math.sin(u*Math.PI)*(start?21:-19)
+   const speed=Math.min(1,u*2.2)
+   c.save();c.translate(x,y)
+   c.rotate((start?.09:-.09)*Math.sin(u*Math.PI*1.5));c.scale(.82,.82)
+   submarine(t,open,speed)
    c.restore()
  }
  function terrain(left,top,H,t,row,width=390){
@@ -64,7 +65,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      if(id===3){
        mooring(room,start,t,open)
        if(!start&&!inRoom&&y-top>214&&y-top<row-12){
-         sign(x,y-111,room.name,id,'登艇')
+         sign(x,y-122,room.name,id,'登艇')
        }
        continue
      }
@@ -133,11 +134,11 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    register('surveyNow',253,top+82,124,73)
    c.restore()
  }
- function modal(y){
-   const k=s.guns[s.lastGun],col=s.colors[k]
+ // 配装可翻看未携带的副枪，数值取基础弹匣，不借用暂停中的战斗状态。
+ function modal(y,k,standard=false){
+   const col=s.colors[k],info=details.guns[k]
    box(27,y+21,336,364,26,'#082e44','#6599a8',1.5)
-   const info=pickup.guns[k]
-   label(pickup.title,195,y+56,14,col,true)
+   label(details.title,195,y+56,14,col,true)
    c.save();c.translate(195,y+108);c.scale(2.8,2.8);art.gun(0,0,k);c.restore()
    label(s.weapons[k],195,y+157,25,white,true)
    function row(text,dy,size=14.5,color=white,bold=false){
@@ -145,12 +146,12 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      const width=c.measureText(text).width
      label(text,195,y+dy,size*Math.min(1,306/width),color,bold)
    }
-   row(info.trait+'   ·   '+s.ammo[s.lastGun]+' 发   ·   '+(s.rogue?pickup.reload:pickup.fixed),192,15,col,true)
+   row(info.trait+'   ·   '+weapons[k].ammo+' 发   ·   '+(standard?details.fixed:details.reload),192,15,col,true)
    row(s.keyboard?info.desktop:info.line1,229);row(info.line2,254)
    box(53,y+278,284,54,15,col)
-   label(pickup.confirm,195,y+306,17,navy,true)
-   register('understood',53,y+278,284,54)
-   row(s.rogue?(s.keyboard?pickup.desktop:pickup.touch):pickup.classic,355,12,pale)
+   label(details.confirm,195,y+306,17,navy,true)
+   register('closeGunInfo',53,y+278,284,54)
+   row(standard?details.classic:s.keyboard?details.desktop:details.touch,355,12,pale)
  }
  return {terrain,barrier,mini,chart,chartInk,modal,stationStatus}
 }

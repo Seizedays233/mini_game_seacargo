@@ -15,19 +15,21 @@ function run(level,style,verbose=false){
    let count=0
    while(g.mode!=='win'&&g.mode!=='lost'&&!g.boss?.active&&(pt===g.goal||dist(pt)>limit)){
      assert(++count<1600,'未能游过转角 '+[level+1,idx])
-     if(g.mode==='weapon')g.understood()
      if(wait>0){
        wait--;g.move(0,0);g.off();g.tick(1/60);low=Math.min(low,g.air)
        continue
      }
      g.move(pt.x-p.x,pt.y-p.y)
-     // 不等怪物靠拢，不停下捡弹药。直道冲刺，转角前收住。
+     // 不等怪物靠拢，不停下开宝箱。直道冲刺，转角前收住。
      if(g.elapsed>=lastDash+interval&&!g.dock.aboard&&!p.boost&&g.air>7&&dist(pt)>108){
        g.dash();if(p.boost){lastDash=g.elapsed;dashes++}
      }
      // 每隔几帧重选正前方的威胁。拐过弯就舍弃身后的敌人。
      if(!p.dash&&count%react===1){
        const front=g.enemies.concat(g.pumps.filter(m=>!m.rest)).filter(e=>g.visible(e)&&dist(e)<range&&(e.x-p.x)*g.mx+(e.y-p.y)*g.my>-12)
+       // 前方没有威胁时顺手点射沿途的宝箱，不绕路捡取。
+       if(!front.length)front.push(...g.items.filter(o=>o.kind==='gun'&&!o.gone&&!o.hidden&&g.visible(o)&&
+         dist(o)<168&&(o.x-p.x)*g.mx+(o.y-p.y)*g.my>0))
        const e=front.sort((a,b)=>dist(a)-dist(b))[0]
        if(e){
          const k=g.ammo[1]?1:g.ammo[2]?2:g.ammo[3]?3:0

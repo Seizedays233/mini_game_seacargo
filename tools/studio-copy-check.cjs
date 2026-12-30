@@ -97,16 +97,17 @@ assert.equal(notes.keyboard[4],'一次发射'+(pellets===9?'九':pellets)+'颗�
 assert.equal(notes.touch[4],notes.keyboard[4])
 assert.equal(load(copy,{'weapon.4.pellets':9})['studio-notes'].keyboard[4],'一次发射九颗。')
 assert.equal(notes.items[2],'请尽快拾取。')
-// 首次拾取的说明从实际弹框读取，武器名、实时弹量和按钮保持游戏原值。
+// 配装页可查看武器说明，武器名、基础弹匣和按钮保持游戏原值。
 function pickupCard(id,keyboard=false,rogue=true){
  const out=[],noop=()=>{},c={save:noop,translate:noop,scale:noop,restore:noop,measureText:v=>({width:v.length*12})}
- const s={keyboard,rogue,guns:[0,6,id,1],lastGun:2,ammo:[12,3,17,110],colors:[],weapons:require('../minigame/arsenal').weapons}
- require('../minigame/pilot')(c,s,{gun:noop},{},{box:noop,register:noop,label:t=>out.push(t)}).modal(0)
+ const s={keyboard,colors:[],weapons:require('../minigame/arsenal').weapons}
+ require('../minigame/pilot')(c,s,{gun:noop},{},{box:noop,register:noop,label:t=>out.push(t)}).modal(0,id,!rogue)
  return out
 }
 const pickups=fields.filter(f=>f.group==='初遇'&&f.icon==='weapon')
 for(let id=1;id<=6;id++){
  const each=pickups.filter(f=>f.typeId===id)
+ assert(each.every(f=>f.section==='配装说明'));assert.equal(pickupCard(id)[0],'武器说明')
  assert.deepEqual(each.map(f=>f.key),['trait','line1',...(id<4?['desktop']:[]),'line2'].map(k=>'pickup.'+id+'.'+k))
  assert(pickupCard(id).every(t=>!/[{}]/.test(t)))
 }
@@ -115,7 +116,7 @@ load({'pickup.common.title':'新装备','pickup.common.touch':'点这里换弹',
   'pickup.1.trait':'速射','pickup.1.line1':'推摇杆','pickup.1.desktop':'按左键','pickup.1.line2':'每秒 {射速} 发。',
   'pickup.4.line2':'{弹数}颗共 {全中} 点。','pickup.5.line1':'{蓄满} 秒后 {满蓄伤害} 点。','pickup.6.line2':'回程 {回程} 点。'},
   {'weapon.1.rate':9,'weapon.4.pellets':9,'weapon.4.damage':10,'weapon.5.chargeTime':2,'weapon.5.bonus':100,'weapon.6.back':40})
-assert.deepEqual(pickupCard(1),['新装备','潮汐步枪','速射   ·   17 发   ·   打空自动换弹','推摇杆','每秒 9 发。','知道了','点这里换弹'])
+assert.deepEqual(pickupCard(1),['新装备','潮汐步枪','速射   ·   '+require('../minigame/studio-stats').weapons[1].ammo+' 发   ·   打空自动换弹','推摇杆','每秒 9 发。','知道了','点这里换弹'])
 assert.equal(pickupCard(1,true)[3],'按左键')
 assert.equal(pickupCard(1,true)[6],'键鼠换弹')
 assert.equal(pickupCard(1,true,false)[6],'固定关卡')

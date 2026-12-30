@@ -2,6 +2,7 @@
 // 运行 node tools/rogue-link-check.cjs。只用内存档，走正式改装、补给站、发牌和战斗逻辑。
 const assert=require('node:assert/strict')
 const create=require('../minigame/core')
+const {buffs}=require('../minigame/arsenal')
 const workshop=require('../minigame/workshop')
 const {weapons}=require('../minigame/studio-stats')
 const {ready,unlocked,paired,standard,links,discRange,far,farPerk}=require('../minigame/rogue-catalog')
@@ -94,7 +95,7 @@ function checkFire(id,p,slots,on){
  // 双向都已选，防止联动副弹继续触发联动，或意外给搭档累计集章。
  const entry=checkpoint(slots,{[id]:[3,7+p],[p]:[3,7+id]})
  const s=arena(id,entry,{[id]:2,[p]:on?2:1})
- const k=s.weapon,ammo=s.ammo.slice(),reserve=s.reserveAmmo.slice()
+ const k=s.weapon,ammo=s.ammo.slice()
  const warmup=id===5?1:period-1
  for(let j=0;j<warmup;j++){
    tap(s)
@@ -128,8 +129,6 @@ function checkFire(id,p,slots,on){
  assert.equal(s.fired,warmup+1)
  assert.deepEqual(s.shotCounts,slots.map((_,i)=>i===k?s.fired:0))
  assert.deepEqual(s.ammo,ammo.map((n,i)=>n-(i===k?s.fired:0)))
- assert.deepEqual(s.reserveAmmo,reserve)
- assert.equal(s.rogue.recovery,id===0?1:0)
  assert.deepEqual(e.stampsByGun,{[id]:1})
  return e.max-e.hp
 }
@@ -166,6 +165,21 @@ for(let id=0;id<7;id++){
 }
 assert.equal(names.size,5)
 assert.equal(directions,10)
+
+// 发射时的射程增益应传给联动产生的环刃，也传给环刃折返时才射出的铆钉。
+{
+ const s=arena(0,checkpoint([0,6,1,2],{0:[3,13],6:[3,7]}),{0:2,6:2})
+ s.shotCounts[0]=3
+ s.buffs.range=.05
+ tap(s)
+ const disc=s.shots.find(b=>b.style==='sentry')
+ assert.equal(disc.len,weapons[6].range*buffs.range.factor)
+ for(let i=0;i<90&&disc.turret;i++)tick(s)
+ assert(!s.buffs.range)
+ const nails=s.shots.filter(b=>b.style==='nail')
+ assert.equal(nails.length,3)
+ for(const b of nails)assert.equal(b.len,230*buffs.range.factor)
+}
 
 // 已退役的搭档只在读入时原位换成集章，仍在投放的进阶、随机地图和升星属性保留。
 {

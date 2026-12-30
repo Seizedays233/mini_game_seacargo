@@ -288,14 +288,17 @@ async function main(){
      mouse('Down',195,190);frames(60);mouse('Up',195,190)
      states.push(s.lesson);press('KeyR','r');frames(74);states.push(s.lesson)
      key('KeyW',true,'w');frames(264)
-     states.push(s.lesson);hint('冲刺期间无敌');press('ShiftLeft','Shift');frames(160)
+     states.push(s.lesson);hint('冲刺期间无敌');press('ShiftLeft','Shift');frames(96)
      key('KeyW',false,'w')
-     states.push(s.mode,s.nets);press('Space',' ');frames();hint('按 2');press('Digit2','2')
+     states.push(s.lesson,s.nets);hint('宝箱')
+     mouse('Down',195,190);frames(30);mouse('Up',195,190);hint('拾取')
+     key('KeyW',true,'w');frames(105);key('KeyW',false,'w')
+     states.push(s.mode,s.lesson);hint('按 2');press('Digit2','2')
      states.push(s.lesson,s.weapon)
      mouse('Down',195,190);frames(3);mouse('Up',195,190);states.push(s.lesson)
      return states
    })
-   assert.deepEqual(taught,['aim','fire','reload','drop','dash','weapon',1,'burst',1,'fight'])
+   assert.deepEqual(taught,['aim','fire','reload','drop','dash','cache',1,'play','equip','burst',1,'fight'])
    const saved=await p.evaluate(async()=>{
      const {game:s,frames,press,click,storage,labels}=test
      press('Escape');frames()

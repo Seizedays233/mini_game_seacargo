@@ -1,8 +1,7 @@
 'use strict'
-// 本地坐标原点是登艇口，艇首朝右。航向、进出港和潜水员的运动由场景控制。
-module.exports=function createSubmarine(c,art){
- const tau=Math.PI*2,ink='#041d32',cream='#fff6b0',mint='#76ffe0',ice='#e0fffe'
- const {sin,cos}=Math
+// 珊瑚窄峡的双窗小潜艇。前舷窗同时是登艇口，局部原点与泊位的角色坐标重合。
+module.exports=function createSubmarine(c){
+ const tau=Math.PI*2,ink='#071934',cream='#fff8b5',mint='#76ffe0',ice='#e0fffe'
  function paint(f,k,w=1.5){
    if(f){c.fillStyle=f;c.fill()}
    if(k){c.strokeStyle=k;c.lineWidth=w;c.stroke()}
@@ -10,13 +9,21 @@ module.exports=function createSubmarine(c,art){
  function line(x,y,u,v,k,w=1.5){
    c.beginPath();c.moveTo(x,y);c.lineTo(u,v);paint(null,k,w)
  }
- function plate(p,f,k,w){
-   c.beginPath();c.moveTo(p[0],p[1])
-   for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1])
-   c.closePath();paint(f,k,w)
+ function shape(x,y,parts,f,k,w){
+   c.beginPath();c.moveTo(x,y)
+   for(const a of parts){
+     if(a.length===2)c.lineTo(...a)
+     else if(a.length===4)c.quadraticCurveTo(...a)
+     else c.bezierCurveTo(...a)
+   }
+   if(f)c.closePath()
+   paint(f,k,w)
  }
  function dot(x,y,r,f,k,w){
    c.beginPath();c.arc(x,y,r,0,tau);paint(f,k,w)
+ }
+ function oval(x,y,a,b,f,k,w){
+   c.save();c.translate(x,y);c.scale(a/b,1);dot(0,0,b,f,k,w);c.restore()
  }
  function arc(x,y,r,a,b,k,w){
    c.beginPath();c.arc(x,y,r,a,b);paint(null,k,w)
@@ -26,31 +33,20 @@ module.exports=function createSubmarine(c,art){
    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col))
    return g
  }
- function glow(x,y,r,col){
-   const g=c.createRadialGradient(x,y,0,x,y,r)
-   g.addColorStop(0,col);g.addColorStop(1,'rgba(0,55,77,0)')
-   dot(x,y,r,g)
- }
- function bolts(x,y,r,n){
-   for(let i=0;i<n;i++){
-     const a=tau*(i+.5)/n,u=x+r*cos(a),v=y+r*sin(a)
-     dot(u,v,1.7,ink);dot(u-.25,v-.45,.95,ice)
-   }
- }
  function wake(t,speed){
    if(speed<.01)return
    c.save()
    const alpha=c.globalAlpha*speed
    c.globalAlpha=alpha
-   plate([-135,-8,-300,-36,-300,38,-135,10],grad(-135,0,-282,0,'rgba(106,254,244,.5)','rgba(29,214,240,0)'))
-   for(let i=0;i<28;i++){
-     const u=(i*.618+t*(.97+.13*(i%4)))%1
-     const x=-142-152*u*(1.6-.6*u),y=sin(i*73+u*5)*(10+17*u)-37*u*u,r=1.2+(i%5)*.7
-     c.globalAlpha=alpha*(1-u)
-     if(i%3===0)line(x,y,x+14-9*u,y+1,mint,1.3)
+   shape(-133,-5,[[-208,-13,-358,-67],[-358,22],[-196,8,-133,5]],grad(-133,0,-326,0,'rgba(117,246,255,.58)','rgba(29,214,240,0)'))
+   for(let i=0;i<40;i++){
+     const u=(i*.618+t*(.92+.08*(i%4)))%1
+     const x=-135-184*u*(1.5-.5*u),y=Math.sin(i*73+u*5)*(8+19*u)-33*u*u,r=1.4+(i%5)*.67
+     c.globalAlpha=alpha*(1-u*u)
+     if(i%4===0)line(x,y,x+12-8*u,y+1,mint,1.45)
      else{
-       dot(x,y,r,'rgba(80,224,244,.27)','#a7f8ff',1)
-       dot(x-r*.28,y-r*.37,.3*r,ice)
+       dot(x,y,r,'rgba(112,228,250,.45)','#a7f8ff',1)
+       dot(x-r*.28,y-r*.37,.37*r,ice)
      }
    }
    c.restore()
@@ -59,116 +55,87 @@ module.exports=function createSubmarine(c,art){
    wake(t,speed)
    for(const s of [-1,1]){
      c.save();c.scale(1,s)
-     plate([-116,5,-129,48,-112,48,-71,20,-74,5],grad(-127,46,-93,7,'#fc691b','#ffd23f','#d65e14'),ink,3)
-     line(-121,42,-111,42,cream,2)
-     line(-117,32,-113,17,'#a53e12',3)
+     shape(-127,2,[[-134,-40,-129,-48,-107,-47],[-99,-46,-88,-13],[-94,0]],
+       grad(-130,-40,-104,-22,cream,'#ffcd13','#df7309'),ink,4)
+     line(-126,-36,-125,-17,'#fff487',3)
      c.restore()
    }
-   line(-145,0,-91,0,ink,19);line(-142,0,-91,0,grad(0,-7,0,7,'#c4f5fb','#5e8397','#173b52'),12)
+   line(-133,0,-92,0,ink,25);line(-132,0,-91,0,grad(0,-11,0,9,cream,'#ffc632','#a05112'),17)
    for(let i=0;i<3;i++){
-     const a=t*12+i*tau/3,v=cos(a),u=sin(a)
-     c.beginPath();c.moveTo(-141,0)
-     c.quadraticCurveTo(-145+6*u,26*v,-137+7*u,29*v)
-     c.quadraticCurveTo(-128+4*u,26*v,-135,0)
-     paint(v>0?'#73a8b4':'#c4ebf1',ink,2.1)
+     const a=t*(6+13*speed)+i*tau/3,v=Math.cos(a),u=Math.sin(a)
+     shape(-137,0,[[-148+6*u,25*v,-144+7*u,31*v],[-129+4*u,32*v,-132,0]],
+       v>0?'#dd8318':'#fff093',ink,2.5)
    }
-   dot(-139,0,7,'#ea7619',ink,2.5);dot(-140,-1,4,'#ffdb5e')
-   line(-126,-10,-126,10,ink,8);line(-126,-9,-126,8,'#62829a',4)
+   line(-147,0,-131,0,ink,15);line(-147,0,-131,0,grad(0,-5,0,5,'#dbeefa','#81b7d6','#314764'),9)
  }
- function tower(t){
-   for(const [color,w] of [[ink,17],['#63829a',11],['#acd7dc',5]]){
-     c.beginPath();c.moveTo(-17,-57);c.lineTo(-17,-77)
-     c.quadraticCurveTo(-17,-83,-10,-83);c.lineTo(3,-83);paint(null,color,w)
-   }
-   line(2,-90,2,-76,ink,8);line(5,-88,5,-78,mint,3)
-   plate([-59,-33,-46,-63,-40,-67,-7,-67,3,-63,21,-39],grad(0,-67,0,-43,cream,'#ffb517','#ca551a'),ink,3)
-   line(-38,-61,-8,-61,cream,2)
-   line(-37,-55,-7,-55,ink,5);line(-34,-56,-23,-56,'#4ad6d8',1.6)
-   for(let x=-19;x<-5;x+=5)line(x,-57,x,-53,'#ffb32c',1.6)
-   const pulse=.5+.5*sin(t*8)
-   line(-42,-66,-42,-71,ink,14);dot(-42,-72,6,'#ed4828',ink,2)
-   glow(-42,-72,11+12*pulse,'rgba(255,109,48,'+(.5+.5*pulse)+')')
-   dot(-42,-73,2+2*pulse,cream)
+ function tower(){
+   const bend=[[-7,-95],[-7,-111,9,-111],[39,-111]]
+   for(const [color,w] of [[ink,20],['#d97a03',12],['#ffcf0f',9]])shape(-7,-64,bend,null,color,w)
+   shape(-10,-91,[[-10,-114,9,-114],[30,-114]],null,cream,3)
+   oval(39,-111,9.5,13,grad(0,-124,0,-98,cream,'#ffcd16','#ed800b'),ink,4)
+   oval(42,-111,3.3,7,'#0d3f67');dot(42,-114,1.8,ice)
+   line(-26,-42,20,-42,ink,55);line(-26,-42,20,-42,grad(0,-66,0,-23,cream,'#fab020','#ae460e'),46)
+   for(const x of [-30,23])line(x,-65,x,-50,ink,9)
+   line(-44,-70,37,-70,ink,14);line(-44,-70,37,-70,'#ffce21',7)
+   line(-41,-72,32,-72,cream,2)
  }
  function hull(){
-   for(const x of [-55,43]){
-     line(x,37,x+8,61,ink,12);line(x,37,x+8,61,'#598096',6)
+   shape(-63,33,[[-58,53],[-53,61,-36,61],[52,61],[60,61,73,46],[66,32]],
+     grad(0,43,0,62,'#102751','#4285a5'),ink,4)
+   line(37,47,42,58,ink,3)
+   shape(-110,0,[[-110,-30,-87,-50,-56,-50],[53,-50],[115,-50,116,49,53,49],[-56,49],[-87,49,-110,31,-110,0]],
+     grad(0,-50,0,49,'#ffec6e','#ffcf09','#ffde12','#ffba0f','#df730a'),ink,4.5)
+   shape(-106,1,[[-94,22,-80,29,-48,29],[64,29],[79,29,94,16],[84,39,66,47,50,47],[-56,47],[-85,47,-105,33,-106,1]],
+     'rgba(172,78,12,.31)')
+   shape(-97,-23,[[-85,-41,-71,-43,-54,-43],[52,-43]],null,cream,5)
+   line(-44,-42,-29,-42,'#fffceb',5);line(-16,-42,7,-42,'#fffceb',5)
+   for(const x of [-72,-35,-23,10,22,35]){
+     dot(x,34,1.9,'#a15217');dot(x,33.2,1,'#ffe479')
    }
-   line(-68,62,74,62,ink,11);line(-68,61,74,61,'#91b8bd',5)
-   line(-64,60,68,60,ice,1.3)
-   c.beginPath();c.moveTo(-117,-10)
-   c.quadraticCurveTo(-93,-46,-14,-48);c.lineTo(70,-48)
-   c.bezierCurveTo(101,-48,135,-31,135,3)
-   c.bezierCurveTo(135,34,110,49,69,49);c.lineTo(-14,49)
-   c.quadraticCurveTo(-96,46,-117,10);c.closePath()
-   paint(grad(0,-48,0,49,'#fff49b','#ffce36','#ffb014','#f58213','#b33d18'),ink,3.6)
-   // 烤漆高光与水线下的红色护板。
-   c.beginPath();c.moveTo(-99,-21);c.quadraticCurveTo(-67,-44,0,-43);c.lineTo(78,-43)
-   c.quadraticCurveTo(105,-42,119,-24);paint(null,cream,3)
-   c.beginPath();c.moveTo(-106,10);c.quadraticCurveTo(-63,31,-5,29)
-   c.lineTo(102,29);c.quadraticCurveTo(117,29,127,18)
-   c.quadraticCurveTo(114,44,68,45);c.lineTo(-10,45)
-   c.quadraticCurveTo(-80,43,-106,10);paint('#c24a18')
-   for(let i=0;i<5;i++)line(-101+i*4,-7-i*1.5,-104+i*4,4-i*.4,'#873e18',2.4)
-   for(let i=0;i<6;i++)dot(43+i*11,39-i*i*.15,1.6,'#f8ab34')
-   line(-107,7,-85,16,ink,8);line(-107,7,-85,16,'#f97e24',4)
-   // 封蜡色邮袋标记。
-   c.save();c.translate(-63,0);c.rotate(-.09)
-   plate([-19,-14,18,-14,18,13,-19,13],'#d75019','#8d3614',2)
-   plate([-15,-10,14,-10,14,9,-15,9],'#fff9d8')
-   line(-15,-9,0,2,'#db5624',2.4);line(0,2,14,-9,'#db5624',2.4)
-   c.restore()
+   shape(67,-48,[[121,-46,125,45,67,48],[52,48],[32,45,32,-44,53,-49]],
+     grad(43,-49,56,48,cream,'#ffca07','#ffdd23','#e27800'),ink,4)
+   shape(52,-41,[[80,-44,92,-34,101,-19]],null,cream,4)
  }
- function windowGlass(aboard){
-   dot(81,-3,36,grad(81,-39,81,33,'#effeea','#799ca6','#29536c'),ink,3)
-   bolts(81,-3,32.5,12)
-   dot(81,-3,29,grad(81,-32,81,26,'#42e8fc','#0c88b0','#075177','#062a44'),ink,2)
-   c.save();c.beginPath();c.arc(81,-3,27.5,0,tau);c.clip()
-   if(aboard)art.portrait(81,-2,21,'diver')
-   plate([51,-16,72,-36,89,-36,51,5],'rgba(204,255,255,.44)')
-   plate([52,11,92,-34,99,-34,55,16],'rgba(204,255,255,.19)')
-   line(62,12,102,19,'#052d47',8)
-   arc(81,-3,26.7,3.43,4.8,'#d9ffff',2.8)
-   arc(81,-3,26.7,5,5.22,ice,2)
-   c.restore()
-   dot(131,7,11,'#384a57',ink,2.5);dot(134,7,8,'#ffe75b',ink,1.5)
-   glow(137,7,35,'rgba(255,238,125,.86)');dot(136,7,5,'#fffddc')
+ function headlamp(){
+   const beam=grad(95,0,423,0,'rgba(255,252,163,.92)','rgba(255,243,132,.46)','rgba(255,228,145,0)')
+   shape(109,-15,[[433,-68],[433,125],[109,15]],beam)
+   shape(109,-10,[[433,-25],[433,83],[109,10]],beam)
+   oval(87,0,28,35,grad(0,-35,0,35,cream,'#ffc509','#e26e00'),ink,4.5)
+   oval(95,0,23,28,'#dc7100',ink,3.3)
+   oval(100,0,20,24,'#ffdf23')
+   const g=c.createRadialGradient(105,0,4,105,0,57)
+   g.addColorStop(0,'#ffffee');g.addColorStop(.39,'rgba(255,243,80,.6)');g.addColorStop(1,'rgba(255,192,87,0)')
+   dot(105,0,57,g)
+   oval(104,0,15,19,'#ffffdc')
+   arc(85,-1,26,3.5,4.22,cream,3.2)
  }
- function hatch(t,open){
-   const light=open>.98?mint:open<.02?'#ff7846':sin(t*18)>0?cream:'#ffac3c'
-   dot(0,1,43,'#a74e17',ink,2.5)
-   dot(0,0,41,grad(0,-41,0,41,'#d4e6e0','#7294a4','#203e53'),ink,1.5)
-   bolts(0,0,38,12)
-   dot(0,0,34,grad(0,-32,0,32,'#04172a','#06324b','#116e7e'),ink,2.5)
-   dot(0,0,28,null,'#176579',2)
-   for(let j=0;j<8;j++)arc(0,0,25,j*tau/8-.12,j*tau/8+.12,'#5bd8cd',2)
-   line(-9,0,9,0,mint,6);line(0,-9,0,9,mint,6)
-   // 两片门扇沿轨道退到外壳下，不拉伸门上的加强筋和锁扣。
-   c.save();c.beginPath();c.arc(0,0,33,0,tau);c.clip()
-   for(const side of [-1,1]){
-     c.save();c.scale(side,1);c.translate(36*open,0)
-     plate([0,-35,35,-35,35,35,0,35],grad(0,-35,0,35,'#95c9cd','#416781','#213e58'),ink,2)
-     plate([7,-23,28,-23,28,23,7,23],'#1a4056','#9eb3b3',1.3)
-     for(let j=0;j<4;j++)line(12,-17+j*10,20,-11+j*10,'#ffb527',5)
-     line(2,-32,2,32,'#8ba6b3',2.5)
-     for(const y of [-23,23])line(9,y,20,y,ink,4)
+ function port(x,open){
+   c.save();c.translate(x,0)
+   dot(0,1,25.5,'#9e560c',ink,3.5)
+   dot(0,0,24,grad(0,-24,0,24,'#fffcdc','#a0cde4','#30679d'),ink,2)
+   dot(0,0,19.6,grad(0,-20,0,20,'#0b2e55','#116285'),ink,2.5)
+   if(open>0){
+     arc(0,0,16,0,tau,'#219db4',1.7)
+     line(-7,0,7,0,mint,4);line(0,-7,0,7,mint,4)
+     for(let j=0;j<4;j++)arc(0,0,22,tau*j/4-.52,tau*j/4+.52,mint,3)
+   }
+   // 玻璃舱门向上滑入艇壳，露出的入口始终对齐玩家出入舱的位置。
+   if(open<1){
+     c.save();c.beginPath();c.arc(0,0,19,0,tau);c.clip()
+     c.translate(0,-41*open)
+     c.fillStyle=grad(0,-20,0,20,'#3275bc','#58b3fb','#a3f3ff');c.fillRect(-20,-20,40,40)
+     shape(-20,2,[[2,-20],[13,-20],[-20,13]],'rgba(214,255,255,.42)')
+     line(-17,17,19,-19,'rgba(225,255,255,.16)',3)
+     arc(0,0,15.5,3.45,4.45,ice,3.3)
+     dot(3,-15,1.7,ice)
+     if(open>0)line(-21,20,21,20,ink,2.5)
      c.restore()
    }
    c.restore()
-   // 锁盘先松脱再退让；合拢时按反向过程扣紧。
-   if(open<.24){
-     const q=1-open/.24
-     c.save();c.rotate(q*Math.PI/2);c.scale(q,q)
-     dot(0,0,14,'#eb9119',ink,3);dot(0,0,10,ink,'#ffe681',1.8)
-     for(let i=0;i<4;i++){c.rotate(Math.PI/2);line(0,3,0,10,'#ffe681',2.5)}
-     dot(0,0,4,'#e8a638',ink,1.5);c.restore()
-   }
-   for(let j=0;j<4;j++)arc(0,0,38,tau*j/4-.16,tau*j/4+.16,light,3)
  }
- return function submarine(t,open,speed,aboard){
+ return function submarine(t,open,speed){
    c.save();c.lineCap='round';c.lineJoin='round'
-   plate([131,0,292,-44,292,81,131,14],grad(131,0,292,0,'rgba(255,247,168,.51)','rgba(255,248,178,0)'))
-   tail(t,speed);tower(t);hull();windowGlass(aboard);hatch(t,open)
+   tail(t,speed);tower();hull();port(-58,0);port(0,open);headlamp()
    c.restore()
  }
 }

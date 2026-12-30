@@ -60,7 +60,7 @@ for(let l=0;l<albums.length;l++)for(let j=0;j<80;j++){
  for(const [i,o] of list.entries()){
    assert(o.gun>0&&s.guns.slice(1).includes(s.guns[o.gun]))
    for(const other of list.slice(0,i))if(distance(o,other)<390){
-     pairs++;assert.notEqual(o.gun,other.gun,tag+' 邻近武器箱重复')
+     pairs++;assert.notEqual(o.gun,other.gun,tag+' 邻近宝箱的原始槽位重复')
    }
  }
  if(l>=10)assert.equal(new Set(list.slice(0,3).map(o=>o.gun)).size,3,tag+' 开场应提供三把副武器')
@@ -88,13 +88,13 @@ for(let l=0;l<albums.length;l++)for(let j=0;j<80;j++){
  }
  count++
 }
-console.log('PASS',count,'张地图，邻近武器箱',pairs,'对，第三章守桶小队',guarded,'组')
+console.log('PASS',count,'张地图，邻近宝箱',pairs,'对，第三章守桶小队',guarded,'组')
 // 开局后将玩家放在同一条水道的合法射击点，保留附近的敌人、碰撞、弹道和引信。
 let shots=0
 for(let l=10;l<albums.length;l++)for(let i=0;i<spawn(l,123462).barrels.length;i++){
  const s=spawn(l,123462),b=s.barrels[i],{edge,u}=s.sea.locate(b),guests=guardList(s,i)
  const off=(b.y-edge.a.y)*edge.ux-(b.x-edge.a.x)*edge.uy
- const frame=()=>s.mode==='rogue'?s.rogueInput(0):s.mode==='weapon'?s.understood():s.tick(1/60)
+ const frame=()=>s.mode==='rogue'?s.rogueInput(0):s.tick(1/60)
  s.begin()
  for(let j=0;j<240&&(s.dock.aboard||s.dock.call||s.mode==='rogue');j++)frame()
  Object.assign(s.p,pos(edge,u-205,off))

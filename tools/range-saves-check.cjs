@@ -62,7 +62,7 @@ roundTrip(capture({...baseline,previewRun:true}))
 const load={...s,guns:power.slots.slice(),weapon:power.weapon,level:power.level,gear:shop.gear(power),
  rogue:{guns:decode(code).guns,weaponLevels:shop.groups[0].slots.map(i=>power.levels[i])}}
 for(const mode of ['pause','lost','win']){
- const snap=capture({...load,mode,air:0,ammo:[0,0,0,0],reserveAmmo:[0,0,0,0]})
+ const snap=capture({...load,mode,air:0,ammo:[0,0,0,0],reload:.6,stowedReload:[.3,0,0,0],buffs:{speed:5}})
  assert.deepEqual(snap,power)
  assert.deepEqual(shop.gear(snap),load.gear)
  snap.guns[4].evos.pop();snap.slots[1]=3;snap.mods.length=0

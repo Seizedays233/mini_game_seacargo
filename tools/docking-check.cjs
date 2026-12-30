@@ -102,8 +102,8 @@ for(const win of [true,false]){
    measureText:s=>({width:s.length*13}),fillText:(s,x,y)=>labels.set(s,[x,y]),
    arc(x,y,r){
      if(r===7&&(x===89||x===301))anchors.push([x,y])
-     if(x===131&&y===7&&r===11)lamp=x0+a*x+b*y
-     if(x===0&&y===1&&r===43)hatch=x0+a*x+b*y
+     if(x===105&&y===0&&r===57)lamp=x0+a*x+b*y
+     if(x===0&&y===1&&r===25.5)hatch=x0+a*x+b*y
    }
  },{get:(o,k)=>k in o?o[k]:noop})
  const port=createPort({getContext:()=>ctx},{...env(2),dockPreview:true})
@@ -116,16 +116,16 @@ for(const win of [true,false]){
      port.frame(t+=f*1000/60)
    }
  }
- function leftward(stage,n){
-   assert(lamp<hatch,stage+'起始时艇首应朝左')
+ function rightward(stage,n){
+   assert(lamp>hatch,stage+'起始时艇首应朝右')
    const from=hatch
    draw(n)
-   assert(lamp<hatch&&hatch<from,stage+'艇首应朝左且艇身向左移动')
+   assert(lamp>hatch&&hatch>from,stage+'艇首应朝右且艇身向右移动')
  }
  port.frame(t);port.key(win?'KeyW':'KeyD',true)
  for(let i=0;i<500&&port.inspect().mode==='play';i++)draw(8)
  assert.equal(port.inspect().mode,win?'win':'lost')
- if(win){leftward('离港',120);draw(50)}
+ if(win){rightward('离港',120);draw(50)}
  const label=win?'驶向沉船船坞':'从补给站重试'
  const click=()=>{const [x,y]=labels.get(label);port.down(7,x,y);port.up(7,x,y)}
  if(!win){
@@ -141,15 +141,15 @@ for(const win of [true,false]){
  assert.equal(anchors[0][1],anchors[1][1]);click()
  assert.equal(port.inspect().mode,win?'transit':'ready')
  if(win){
-   draw(34);leftward('穿越海沟',85)
-   draw(65);leftward('入坞',70)
+   draw(34);rightward('穿越海沟',85)
+   draw(65);rightward('入坞',70)
    assert.equal(port.inspect().mode,'ready')
    const start=port.inspect().x
    port.key('KeyA',true);draw(30);port.key('KeyA',false)
    assert.equal(port.inspect().mode,'play');assert.equal(port.inspect().x,start)
    assert(labels.has('邮局调度员 · 阿波'),'靠泊后可边听电台边开门')
    port.key('KeyA',true);draw(80)
-   assert(port.inspect().x<start,'潜水员应沿艇首方向向左出舱')
+   assert(port.inspect().x<start,'潜水员仍应沿船坞水道向左出舱')
  }
 }
 console.log('PASS station doors, boarding, departure, docking, no idle drain, pause, retry and both suspended panels')

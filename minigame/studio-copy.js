@@ -173,10 +173,10 @@ function relics(albums){
    if(a.dropHint)a.dropHint=edit('hint','获取提示',a.dropHint,21,{section:'藏品故事'})
  }))
 }
-// 首次拾取独立于图鉴。按枪型登记，在加载本次试玩的参数后才展开数值。
+// 配装详情沿用创作台旧稿的 pickup 键。按枪型登记，加载本次试玩的参数后才展开数值。
 function weaponPickups(weapons){
  const rows=[null,
-   ['高速连射','右摇杆推到底，按住连续射击。','每秒 {射速} 发，短点射能省下更多子弹。','移动鼠标瞄准，按住左键连续射击。'],
+   ['高速连射','右摇杆推到底，按住连续射击。','每秒 {射速} 发，连续命中同一目标，第三发暴击。','移动鼠标瞄准，按住左键连续射击。'],
    ['穿透重甲','轻推右摇杆瞄准，推到外圈持续连射。','一发能打穿重甲，也能贯穿一排敌人。','轻点左键打一发，按住连射。'],
    ['范围震晕','推满右摇杆连射，爆心伤害 {伤害} 点。','越靠边伤害越低，震晕时间也越短。','按住左键连射，爆心伤害 {伤害} 点。'],
    ['近身散射','每发射出{弹数}颗弹丸，距离越远越分散。','靠近目标再开火，{弹数}颗全中可打出 {全中} 点。'],
@@ -189,7 +189,7 @@ function weaponPickups(weapons){
    if(id===4){tokens['{弹数}']=w.pellets===9?'九':w.pellets;tokens['{全中}']=w.damage*w.pellets}
    if(id===5){tokens['{蓄满}']=w.chargeTime;tokens['{满蓄伤害}']=w.damage+w.bonus}
    if(id===6)tokens['{回程}']=w.back
-   const edit=editor('初遇',w.name,'weapon',id,'pickup.'+id,[0,0,1,1,5,5,5][id],{section:'首次拾取'})
+   const edit=editor('初遇',w.name,'weapon',id,'pickup.'+id,[0,0,1,1,5,5,5][id],{section:'配装说明'})
    const hint='自动取值 '+Object.keys(tokens).join('、')+'。'
    function line(key,label,source){
      const text=edit(key,label,source,30,{tokens,hint}).replace(/\{[^{}]+\}/g,k=>has(tokens,k)?tokens[k]:k)
@@ -202,12 +202,12 @@ function weaponPickups(weapons){
    return {trait,line1,desktop,line2:line('line2','第二行',row[2])}
  })
  const common=editor('初遇','武器通用','weapon',0,'pickup.common',0,{section:'武器通用'})
- return {guns,title:common('title','顶部标题','首次拾取',18),
-   reload:common('reload','弹匣提示 · 可换弹','打空自动换弹',8),
-   fixed:common('fixed','弹匣提示 · 固定关卡','不可换弹',8),
+ return {guns,title:common('title','顶部标题','武器说明',18),
+   reload:common('reload','弹匣提示 · 普通航程','打空自动换弹',8),
+   fixed:common('fixed','弹匣提示 · 标准挑战','打空自动换弹',8),
    confirm:common('confirm','确认按钮','知道了',10),
-   touch:common('touch','底部提示 · 触控','再捡同款只加备弹，点「换弹」可提前装填',25),
-   desktop:common('desktop','底部提示 · 键鼠','再捡同款只加备弹，按 R 可提前装填',25),
-   classic:common('classic','底部提示 · 固定关卡','可随时在暂停菜单的「图鉴」里查看',25)}
+   touch:common('touch','底部提示 · 触控','备弹无限，点「换弹」可提前装填',25),
+   desktop:common('desktop','底部提示 · 键鼠','备弹无限，按 R 可提前装填',25),
+   classic:common('classic','底部提示 · 标准挑战','备弹无限，随时可以提前换弹',25)}
 }
 module.exports={fields,validate,editor,combat,cinema,scenes,bosses,enemies,relics,weaponPickups}

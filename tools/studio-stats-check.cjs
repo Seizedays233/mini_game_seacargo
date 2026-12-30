@@ -69,7 +69,7 @@ assert(rescue.valid(s,rescue.capture({...s,mode:'lost'})))
 assert.equal(require('../minigame/sonic').sonic.radius,100)
 assert.equal(require('../minigame/arsenal').chargeTime,2.4)
 assert.equal(cfg.weapons[6].back,73)
-s.owned[1]=true;s.ammo[1]=s.capacity[1];s.weapon=1
+assert(s.owned[1]);assert.equal(s.ammo[1],s.capacity[1]);s.choose(1);assert.equal(s.stowedReload[0],1.8)
 s.aim(e.x-s.p.x,e.y-s.p.y,40);s.off()
 tick(s)
 assert.equal(s.effects.filter(f=>f.type==='pellet').length,11)

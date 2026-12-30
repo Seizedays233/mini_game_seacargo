@@ -214,7 +214,7 @@ function audit(s,classic,row,report){
     const detail=o.kind+'#'+i+' '+xy(o)
     const reach=o.kind==='gun'?44:o.kind==='tank'?(s.level>=3?42:32):34
     row.items++
-    if(o.kind==='gun'&&![1,2,3].includes(o.gun))fail('武器箱槽位无效',detail+' slot='+o.gun)
+    if(o.kind==='gun'&&![1,2,3].includes(o.gun))fail('宝箱槽位无效',detail+' slot='+o.gun)
     if(!finite(o)||!pickable(o,reach))fail('补给不可达',detail)
     if(walls(o,9))warn('补给贴墙',detail)
     if(o.gateSupply&&boss&&sea.locate(o).remain<=535)fail('门前补给在触发线内',detail)
@@ -329,5 +329,5 @@ if(!only){
       checked++
     }
   }
-  console.log('PASS '+checked+' 组跨章配装的武器箱和守卫武器')
+  console.log('PASS '+checked+' 组跨章配装的宝箱和守卫武器')
 }

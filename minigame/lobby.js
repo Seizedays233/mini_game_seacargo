@@ -34,13 +34,13 @@ module.exports=function createLobby(c,s,ui,env){
  }
  // 未进入配装时 gunSlot 为 0，打开后为 -1（未选），选定要换下的副枪后为 1~3。
  // 从下排开始点时只标记候选，不默认覆盖第一个枪位。
- let gunSlot=0,incomingGun=0,gunHistory=[],gunChange=null,linkMain=-1,newLoadout=false
+ let gunSlot=0,incomingGun=0,gunDetail=0,gunHistory=[],gunChange=null,linkMain=-1,newLoadout=false
  let loadoutSeen=false,routeAt=0,upgradeFlash=null
  let started=false,tab=0,part=0,group=0,standard=false,fromGame=false,plan,logs,available,loadout,found,focus,loginRect,token=0
  const notice=text=>{msg=text;hintUntil=s.clock+3.1}
  function refresh(){
    logs=shop.stats(s);plan=shop.read(s)
-   if(!arsenal.canSelect(s))gunSlot=0
+   if(!arsenal.canSelect(s))gunSlot=gunDetail=0
    started=!!(s.unlocked||shop.cleared(s,0)||+a.load('started'))
    available=shop.total(s,logs)-shop.cost(plan.levels)
    loadout=available<0?shop.gear():shop.gear(plan)
@@ -49,7 +49,7 @@ module.exports=function createLobby(c,s,ui,env){
  }
  function open(name,game=false){
    page=name;msg='';fromGame=game;tab=0;upgradeFlash=null
-   gunSlot=0;incomingGun=0;gunHistory=[];gunChange=null;linkMain=-1;newLoadout=false
+   gunSlot=0;incomingGun=0;gunDetail=0;gunHistory=[];gunChange=null;linkMain=-1;newLoadout=false
    chapterMenu=false
    s.harborMusic(page==='login'?null:!!page&&!fromGame)
    if(name==='login'){
@@ -81,6 +81,7 @@ module.exports=function createLobby(c,s,ui,env){
  }
  function back(){
    if(!page)return
+   if(gunDetail){gunDetail=0;return}
    if(chapterMenu){chapterMenu=false;return}
    if(linkMain>=0){linkMain=-1;msg='';return}
    if(gunSlot){
@@ -139,6 +140,17 @@ module.exports=function createLobby(c,s,ui,env){
    started=true;open('');return true
  }
  function act(id){
+   if(gunDetail){
+     const n=s.weapons.length-1
+     if(id==='closeGunInfo'||id==='harborBack')gunDetail=0
+     else if(id==='nextGunInfo')gunDetail=gunDetail%n+1
+     else if(id==='prevGunInfo')gunDetail=(gunDetail+n-2)%n+1
+     else if(id.startsWith('gunInfo-')){
+       const k=Number(id.slice(8))
+       if(Number.isInteger(k)&&k>=1&&k<=n)gunDetail=k
+     }
+     return
+   }
    if(chapterMenu){
      if(id==='chapterCancel'||id==='chapterDismiss'||id==='harborBack')chapterMenu=false
      if(id.startsWith('chapter-')){
@@ -390,6 +402,10 @@ module.exports=function createLobby(c,s,ui,env){
    if(id==='undoGuns'&&gunHistory.length)return applyGuns(gunHistory[gunHistory.length-1],'已撤销上次调整',0,true)
    const guns=selectedGuns()
    let slot=gunSlot,gun=incomingGun
+   if(id==='gunInfo'){
+     gunDetail=gun||guns[slot]||guns[gunChange?.slot||1]
+     return
+   }
    if(id.startsWith('setSlot-')){
      const i=Number(id.slice(8))
      if(!Number.isInteger(i)||i<1||i>3)return
@@ -420,8 +436,21 @@ module.exports=function createLobby(c,s,ui,env){
    ring(x,y-5,5,null,'#829ba7',2)
    box(x-8,y-5,16,13,3,'#829ba7');line(x,y,x,y+3,ink,2)
  }
- const gunUse=['无限备弹','快速连射','直线贯穿','范围爆破','近身散射','停火蓄力','往返切割']
+ const gunUse=['起步配备','快速连射','直线贯穿','范围爆破','近身散射','停火蓄力','往返切割']
  function gunPanel(y){
+   if(gunDetail){
+     // 查看说明时只注册翻阅与返回，保留此前点选的枪位，不触发换装。
+     ui.board(y,panels.routes,'武器配装','点图标查看副枪')
+     const step=330/(s.weapons.length-1)
+     for(let k=1;k<s.weapons.length;k++){
+       const x=30+(k-1)*step,active=k===gunDetail
+       box(x+3,y+76,step-6,49,12,active?'#17566b':'#092438',active?s.colors[k]:'#346077',active?2:1)
+       equipment(weaponStats[k],x+step/2,y+100,42)
+       register('gunInfo-'+k,x,y+73,step,55)
+     }
+     ui.gunInfo(y+120,gunDetail,standard)
+     return
+   }
    const guns=selectedGuns(),picking=pickingGun(),level=startOf(chapter)
    const bench=arsenal.weapons.map((_,k)=>k).filter(k=>!guns.includes(k))
    const canSwap=bench.some(k=>arsenal.allowed(s,k,level,standard))
@@ -430,9 +459,8 @@ module.exports=function createLobby(c,s,ui,env){
    const alert=msg&&s.clock<hintUntil,changed=!picking&&age<2.4
    panel(y,'武器配装','第'+(chapter+1)+'章  ·  '+(standard?'标准挑战':'普通航程'))
    equipment(weaponStats[0],50,y+78,33)
-   label('铆钉枪固定携带',74,y+78,13,gold,true,'left')
-   line(178,y+70,178,y+86,'#37677b',1)
-   label('选好的副枪在关内拾取',192,y+78,13,white,true,'left')
+   label('开局携带铆钉枪和三把副枪',74,y+78,13,gold,true,'left')
+   btn('gunInfo',252,y+61,106,33,'武器说明  ›',false,14)
    function heading(v,title,hint,focus){
      const color=focus?gold:mint
      box(32,v-7,4,14,2,color)
@@ -764,7 +792,7 @@ module.exports=function createLobby(c,s,ui,env){
        register('linkSwap',39,v+126,312,128)
      }
    })
-   label('联动只强化主枪，不消耗搭档弹药',195,y+458,13,pale)
+   label('联动只强化主枪，搭档无需开火',195,y+458,13,pale)
  }
  function garage(y){
    if(linkMain>=0)return weaponLinks(y)
@@ -945,6 +973,6 @@ module.exports=function createLobby(c,s,ui,env){
    const y=top+(end-top-544)/2
    if(page==='profile')personal(y)
  }
- return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,act,open,equipNew,back,refresh,start,scrollBy,routeStep,active:()=>!!page,page:()=>page,
+ return {draw,drawBoard,backdrop,boardPage,fromGame:()=>fromGame,readingGun:()=>!!gunDetail,act,open,equipNew,back,refresh,start,scrollBy,routeStep,active:()=>!!page,page:()=>page,
    cancel:()=>{if(submitting&&!a.busy)identity.cancel()}}
 }

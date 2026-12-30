@@ -85,7 +85,7 @@ async function roundtrip(state){
  }else if(state==='pause')port.pause()
  else {s.mode='win';s.clock+=8;s.screenStart=s.clock-5;s.resultDelay=0}
  assert.equal(s.mode,state)
- const check=()=>JSON.stringify([s.mode,s.clock,s.elapsed,s.air,s.revives,s.ammo,s.reserveAmmo,s.boss.hp,s.p,s.rogue?.guns,s.rogue?.seed])
+ const check=()=>JSON.stringify([s.mode,s.clock,s.elapsed,s.air,s.revives,s.owned,s.ammo,s.reload,s.stowedReload,s.buffs,s.boss.hp,s.p,s.rogue?.guns,s.rogue?.seed])
  snap(state);const before=check()
  tap('chamber');assert(port.debug.child())
  tap('rangeMode1');tap('rangeAuto');frame(10)
@@ -105,7 +105,7 @@ async function voyage(){
  assert.equal(s.mode,'play')
  assert(s.rogue.level>0)
  port.pause();snap('voyage')
- const before=JSON.stringify([s.rogue.guns,s.rogue.seed,s.air,s.ammo,s.reserveAmmo,s.elapsed])
+ const before=JSON.stringify([s.rogue.guns,s.rogue.seed,s.air,s.owned,s.ammo,s.reload,s.stowedReload,s.buffs,s.elapsed])
  tap('chamber')
  const a=focus().s
  // 试射不需要继承抽卡冷却和临时战斗状态。
@@ -115,7 +115,7 @@ async function voyage(){
  tap('rangeAuto');frame(5);tap('rangeSave');await wait()
  assert.equal(focus().session.bank.list().length,1)
  tap('rangeExit');tap('resume')
- assert.equal(JSON.stringify([s.rogue.guns,s.rogue.seed,s.air,s.ammo,s.reserveAmmo,s.elapsed]),before)
+ assert.equal(JSON.stringify([s.rogue.guns,s.rogue.seed,s.air,s.owned,s.ammo,s.reload,s.stowedReload,s.buffs,s.elapsed]),before)
 }
 async function home(){
  disk.set('harbor-account-demo',JSON.stringify({started:1}))

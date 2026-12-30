@@ -49,7 +49,7 @@ for(let level=0;level<10;level++){
      assert(s.reset(level,false,false,'ready','retry'))
      assert.deepEqual(signature(s),prev)
      if(wings.length&&balance?.oxygen!==false){
-       // 同一处武器箱移动后，原有增援和补氧策略照常生效。只有显式关闭才回到原布防。
+       // 同一处宝箱移动后，原有增援和补氧策略照常生效。只有显式关闭才回到原布防。
        const maps=config.maps
        try{
          const index=classic.items.findIndex(o=>o.kind==='gun'&&!o.hidden&&!o.trigger&&!o.inCut)

@@ -14,8 +14,8 @@ function spec(group,entity,icon,typeId,level,prefix){
 function validate(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw Error('参数配置必须是对象')
  for(const [key,value] of Object.entries(data)){
-   // 旧草稿可能保留铆钉枪掉弹量，允许读取，但不再用于游戏或展示为参数。
-   if(key==='weapon.0.salvage'&&Number.isInteger(value)&&value>=1&&value<=100)continue
+   // 兼容旧草稿中的掉弹量，武器改用无限备弹后不再提供这个调节项。
+   if(/^weapon\.[0-6]\.salvage$/.test(key)&&Number.isInteger(value)&&value>=1&&value<=100)continue
    // 旧版创作台和试验场可直接指定慢速武器的开火间隔。
    if(/^weapon\.[2-6]\.interval$/.test(key)&&Number.isFinite(value)&&value>=.05&&value<=2&&Math.abs(value*100-Math.round(value*100))<1e-6)continue
    const f=index.get(key)
@@ -41,7 +41,7 @@ const weapons=[
  const n=spec('武器',name,'weapon',i,gunStages[i],'weapon.'+i)
  const label=['单发伤害','单发伤害','贯穿伤害','爆心伤害','单颗伤害','连射伤害','去程伤害'][i]
  const w={name,damage:n('damage',label,damage,1,1000,1,'点'),
-   ammo:n('ammo','弹匣容量',ammo,i?1:3,i?300:100,1,'发',i?'普通航程再捡同款武器箱存一匣备弹':'备弹无限，打空后自动装填')}
+   ammo:n('ammo','弹匣容量',ammo,i?1:3,i?300:100,1,'发','备弹无限，打空后自动装填')}
  // 保留射速倒数的完整精度，提前舍入开火间隔会多等一帧。
  w.rate=n('rate','每秒射速',rate,i<2?1:.5,20,i<2?1:.01,'发/秒','点射和长按连射共用冷却时间')
  w.interval=1/w.rate
@@ -50,7 +50,7 @@ const weapons=[
  // 霰弹使用即时散射线，逐条检测掩体，飞行残影不参与判定。
  w.v=i===4?v:n('speed','弹速',v,150,800,1,'像素/秒')
  w.range=n('range',i===6?'折返点距离':'射程',range,50,500,1,'像素')
- w.salvage=i===0?0:n('salvage','拾取敌枪补弹',salvage,1,100,1,'发','普通航程同款武器的备弹可累积')
+ w.salvage=salvage
  w.reload=n('reload','换弹时间',reload,.2,3,.05,'秒')
  if(i===3)w.blast=n('blast','爆炸半径',78,25,180,1,'像素','从爆心向外分六档衰减')
  if(i===4){

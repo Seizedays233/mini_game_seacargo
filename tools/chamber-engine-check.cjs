@@ -47,7 +47,7 @@ assert.ok(s.reload>0)
 s.off()
 tick(s,Math.ceil(s.reload*60))
 assert.equal(s.ammo[1],s.capacity[1])
-assert.equal(s.reserveAmmo[1],Infinity)
+assert.equal(s.weapon,1);assert.equal(s.reload,0);assert(!s.aimLock)
 tick(s,65)
 assert.equal(c.dps,0)
 // 检查插件的真实增伤和恒定氧量；冲刺不能触发应急氧气囊。
