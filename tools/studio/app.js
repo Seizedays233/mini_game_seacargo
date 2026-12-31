@@ -308,7 +308,7 @@ function inspector(){
        '<p class="fine">'+(p.trigger?'黄色虚线指向守卫。击败它后，补给会出现在选定位置。删除守卫会解除绑定。':'可绑定指定守卫，按与补给点的距离由近到远排列。')+'</p>':p.hidden?'<p class="fine">消灭对应区域的敌人后出现。</p>':''
      body+='<div class="section">'+field(enemy?'敌人类型':'物件类型',sel(enemy?'type':'kind',kinds,p.fixedKind||(!enemy&&!p.canDelete)))+
       (enemy?field('携带武器',sel('gun',guns,specialFoe(p.type)||p.fixedKind)):p.kind==='gun'?'<p class="fine">射击开箱，游近拾取移速、射速、伤害、射程、护盾或氧气补给。</p>':'')+
-      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.type>=10?'大型敌人使用专属招式，建议放在宽阔水域。':p.gun===0?'击败后只掉落氧气泡。':p.gun>0?'击败后掉落增益宝箱和氧气泡。敌枪使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
+      trigger+(enemy?'<p class="fine">'+(p.type===6?'滤壳蚌保留开壳吐弹机制。':p.type>=10?'精英敌人使用专属招式，建议放在宽阔水域。':p.gun===0?'击败后只掉落氧气泡。':p.gun>0?'击败后掉落增益宝箱和氧气泡。敌枪使用初级参数。':'使用自身招式，击败后掉落氧气泡。')+'</p>':'')+'</div>'
    }
    body+=routes.rules(p)
    if(!locks)body+='<div class="section"><div class="bottomActions">'+(p.canDelete?btn('copy','copy','复制','','')+btn('delete','trash','删除','','danger'):btn('resetPoint','restore','还原此处','',''))+'</div></div>'
@@ -324,7 +324,7 @@ function entities(){
  for(const f of fs){
    if(keys.has(f.entity))continue
    keys.add(f.entity)
-   const title=f.icon==='enemy'&&f.typeId>=10?'大型敌人':labels[f.icon]||ui.tab
+   const title=f.icon==='enemy'&&f.typeId>=10?'精英敌人':labels[f.icon]||ui.tab
    if(!groups.has(title))groups.set(title,[])
    groups.get(title).push(f)
  }

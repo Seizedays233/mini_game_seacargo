@@ -135,13 +135,18 @@ function panel(){
    b.querySelector('small').innerHTML=lv?'<span class="star">'+star+'</span>'+lv+' 星 · '+draft.plans[k].evos.filter(n=>n!=null).length+' 阶':['基础连射','高速连射','直线贯穿','范围爆破','近距散射','停火蓄力','往返穿透'][k]
    if(k===id&&$('guns').scrollWidth>$('guns').clientWidth)$('guns').scrollLeft=b.offsetLeft-($('guns').clientWidth-b.clientWidth)/2
  }
- $('gunTitle').innerHTML='<h2>'+names[id]+'</h2><span class="pill">'+star+n+' 星</span><button class="quiet" id="defaults">'+icon('restore',15)+'恢复默认</button>'
+ $('gunTitle').innerHTML='<h2>'+names[id]+'</h2><span class="pill">'+star+n+' 星</span><button class="quiet" id="defaults">'+icon('restore',15)+(tab==='hero'?'恢复武器默认':'恢复默认')+'</button>'
  $('defaults').onclick=resetDialog
  $('levels').innerHTML=Array.from({length:10},(_,i)=>'<button data-level="'+i+'" class="'+(i===n?'on':i<n?'filled':i&&i%3===0?'evo':'')+'" title="'+i+' 星 · '+Math.floor(i/3)+' 次进阶" aria-pressed="'+(n===i)+'">'+i+'</button>').join('')
- for(const b of $('tabs').children)b.classList.toggle('active',b.dataset.tab===tab)
+ for(const b of $('tabs').children){
+   b.classList.toggle('active',b.dataset.tab===tab)
+   b.setAttribute('aria-pressed',String(b.dataset.tab===tab))
+ }
+ showPad()
  if(tab==='stats')stats()
  if(tab==='perks')perks()
  if(tab==='evos')routes()
+ if(tab==='hero')heroPanel()
  effective()
 }
 function setLevel(n){
@@ -176,7 +181,81 @@ function stats(){
    fields.filter(f=>!f.unique).map(field).join('')+'<p class="note" id="summary"></p>'
  fields.forEach(sync)
 }
+// 主角参数仅改变本轮模拟的属性，保留弹道、靶位、连击及按住的移动方向。
+const movement=heroDefs.find(f=>f.key==='hero.speed')
+function heroPanel(){
+ const other=keys=>keys.map(key=>field(heroDefs.find(f=>f.sub===key))).join('')
+ const shortcuts=[.75,1,1.25,1.5].map(rate=>{
+   const n=clean(movement,rate*movement.value)
+   return '<button data-pace="'+n+'" title="'+n+' px/s">'+(rate===1?'原速':rate+'×')+'</button>'
+ }).join('')
+ $('config').innerHTML='<div class="heroHead">'+heading('wave','移动与冲刺')+
+   '<button class="quiet small" id="heroDefaults">'+icon('restore',14)+'恢复主角默认</button></div>'+
+   field(movement)+'<div id="paces"><button data-step="-5" aria-label="移速减 5">−5</button>'+shortcuts+
+   '<button data-step="5" aria-label="移速加 5">＋5</button></div>'+
+   '<p class="rule">'+(keyboard()?'按住 WASD 移动，用 <kbd>[</kbd> <kbd>]</kbd> 微调移速。':'拖动场地左下角的摇杆，另一只手可同时调速。')+'</p>'+
+   other(['dashSpeed','cooldown'])+heading('armor','生命与减伤')+other(['hp','armor'])+
+   '<p class="note">模拟受击按减伤比例扣除生命。生命归零仍可试射，重测时回满。</p>'
+ const choosePace=e=>{
+   const b=e.target.closest('button')
+   if(b&&!b.disabled)setPace(b.dataset.step?current(movement)+Number(b.dataset.step):Number(b.dataset.pace))
+ }
+ $('paces').onclick=choosePace
+ // 按住摇杆时第二根手指不会产生普通 click，应在仍游动时就应用这一档。
+ $('paces').onpointerdown=e=>{
+   if(e.pointerType==='touch'&&!e.isPrimary){e.preventDefault();choosePace(e)}
+ }
+ $('heroDefaults').onclick=()=>{
+   for(const f of heroDefs)delete draft.params[f.key]
+   engine.heal();applyHero();notify('已恢复主角默认属性，保留武器与靶阵')
+ }
+ syncHero()
+}
+function syncHero(){
+ heroDefs.forEach(sync)
+ const v=current(movement)
+ for(const b of $('paces').children){
+   const n=Number(b.dataset.step)
+   if(n)b.disabled=n<0?v<=movement.min:v>=movement.max
+   else b.setAttribute('aria-pressed',String(Number(b.dataset.pace)===v))
+ }
+}
+function applyHero(){
+ engine.setHero(draft.params)
+ if(tab==='hero')syncHero()
+ heroReadouts();saveSoon()
+}
+function setPace(next){
+ const n=clean(movement,next)
+ if(n===current(movement))return
+ if(n===movement.value)delete draft.params[movement.key];else draft.params[movement.key]=n
+ applyHero()
+}
+function heroReadouts(){
+ const {hp,max,speed}=engine.hero(),life=asText(hp)+' / '+asText(max)
+ updateText($('heroLife'),life)
+ updateText($('heroSpeed'),String(speed))
+ const pct=hp/max*100+'%'
+ if($('heroHUD').style.getPropertyValue('--life')!==pct)$('heroHUD').style.setProperty('--life',pct)
+ $('heroHUD').classList.toggle('low',hp<=max*.25)
+ if(tab==='hero'){
+   updateText($('heroRemaining'),life)
+   $('heroHurt').disabled=hp<=0
+   $('heroHeal').disabled=hp>=max
+ }
+}
 function effective(){
+ if(tab==='hero'){
+   $('effective').innerHTML='<div><small>当前生命</small><b id="heroRemaining"></b></div>'+
+     '<button id="heroHurt" title="模拟 10 点伤害，再按受伤减免结算">模拟受击 10</button><button id="heroHeal">回满生命</button>'
+   $('heroHurt').onclick=()=>{
+     const loss=engine.hurt(10)
+     heroReadouts();notify(loss?'生命 −'+asText(loss):'已完全减免')
+   }
+   $('heroHeal').onclick=()=>{engine.heal();heroReadouts()}
+   heroReadouts()
+   return
+ }
  const id=draft.id,w=lab.wp[id],g=flat(build()),p=lab.cat.counts(g),e=lab.cat.ranks(g.evos)
  const power=w.damage*(1+p[0]*lab.cat.perks[0][2]/100),rate=1/s.cadence[id]
  const row=(label,val,unit='')=>'<div><small>'+label+'</small><b>'+asText(val)+'<em> '+unit+'</em></b></div>'
@@ -193,7 +272,7 @@ function effective(){
  ][id]
 }
 function tweak(el,commit){
- const f=defs[draft.id].find(x=>x.key===el.dataset.key)
+ const f=(tab==='hero'?heroDefs:defs[draft.id]).find(x=>x.key===el.dataset.key)
  if(!f)return
  if(el.value===''||!Number.isFinite(el.valueAsNumber)){if(commit)el.value=current(f);return}
  const n=clean(f,el.valueAsNumber)
@@ -205,6 +284,7 @@ function tweak(el,commit){
    delete draft.params['weapon.'+draft.id+'.interval']
  }
  if(n===f.value)delete draft.params[f.key];else draft.params[f.key]=n
+ if(tab==='hero')return applyHero()
  if(f.sub==='pellets'||f.sub==='cone'){
    // 调整弹丸数时保持总扇面，未改动时不额外保存字段。
    const cone=defs[4].find(x=>x.sub==='cone')
@@ -482,6 +562,7 @@ function editBar(){
 }
 function stop(){
  pointer=null;drag=null;keys.clear()
+ releasePad()
  engine?.stop();engine?.move(0,0)
 }
 function mode(change){
@@ -496,6 +577,7 @@ function mode(change){
 }
 function toolbar(){
  $('auto').classList.toggle('on',auto)
+ showPad()
  paintBtn('auto',auto?'pause':'play',auto?'停止开火':'自动开火')
  $('frozen').hidden=!paused
  paintBtn('pause',paused?'play':'pause')
@@ -511,7 +593,7 @@ $('brush').onclick=()=>{tool=tool==='brush'?'point':'brush';editBar()}
 $('erase').onclick=()=>{tool=tool==='erase'?'point':'erase';editBar()}
 $('undo').onclick=revert
 $('clear').onclick=()=>{remember();fill([]);editBar();saveSoon()}
-$('reset').onclick=()=>{stop();auto=false;engine.reset();toolbar();notify('已清零战斗数据并补满弹匣')}
+$('reset').onclick=()=>{stop();auto=false;engine.reset();toolbar();heroReadouts();notify('已清零战斗数据并补满生命和弹匣')}
 $('mortal').onchange=()=>{draft.mortal=$('mortal').checked;engine.setMortal(draft.mortal);saveSoon();notify(draft.mortal?'使用原始血量，击倒后 1.5 秒重生':'固定靶持续承伤，不会被击倒')}
 $('reload').onclick=()=>engine.reload()
 $('dash').onclick=()=>{if(!paused)engine.dash()}
@@ -533,9 +615,35 @@ function aimAt(){
  engine.aim(aim.x-s.p.x,aim.y-s.p.y,auto||pointer!==null||keys.has('KeyF'))
 }
 function movePlayer(){
+ if(padId!==null)return
  const down=(...ids)=>Number(ids.some(k=>keys.has(k)))
  engine.move(down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),down('KeyS','ArrowDown')-down('KeyW','ArrowUp'))
 }
+// 触屏调速时把移动和瞄准分给两根手指，原来的画布仍只负责开火和布置。
+const pad=$('movePad')
+let padId=null
+function releasePad(e){
+ if(padId===null||e&&e.pointerId!==padId)return
+ padId=null;pad.firstElementChild.style.transform=''
+ movePlayer();saveSoon()
+}
+function showPad(){
+ pad.hidden=tab!=='hero'||edit||paused
+ if(pad.hidden)releasePad()
+}
+pad.onpointermove=e=>{
+ if(e.pointerId!==padId)return
+ const r=pad.getBoundingClientRect(),limit=r.width*.3
+ const x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2
+ const scale=Math.max(limit,Math.hypot(x,y))
+ pad.firstElementChild.style.transform='translate('+x/scale*limit+'px,'+y/scale*limit+'px)'
+ engine.move(x/scale,y/scale)
+}
+pad.onpointerdown=e=>{
+ if(padId!==null||e.button!==0)return
+ padId=e.pointerId;pad.setPointerCapture(padId);pad.onpointermove(e)
+}
+pad.onpointerup=pad.onlostpointercapture=pad.onpointercancel=releasePad
 function place(p){
  if(drag.erase){
    const e=pick(p);if(e)engine.remove(e)
@@ -580,6 +688,10 @@ window.addEventListener('keydown',e=>{
  if(dialog.open||e.target.matches('input[type=number],input[type=text],select,textarea')||e.metaKey&&!edit||e.altKey)return
  const code=e.code
  if(e.ctrlKey||e.metaKey){if(edit&&code==='KeyZ'){e.preventDefault();revert()}return}
+ if(e.target.type==='range'&&code.startsWith('Arrow'))return
+ if(!edit&&(code==='BracketLeft'||code==='BracketRight')){
+   e.preventDefault();setPace(current(movement)+(code==='BracketLeft'?-5:5));return
+ }
  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault()
  if(e.repeat)return
  unlock()
@@ -657,19 +769,19 @@ $('local').onclick=$('showChanges').onclick=()=>{
  const list=rows=>rows.map(f=>'<div class="changeRow"><span>'+esc(f.weapon)+' · '+esc(f.label)+'</span><b><s>'+round(f.from)+'</s> → '+round(f.to)+' '+esc(f.unit)+'</b></div>').join('')
  popup('当前草稿 · 对比游戏原值',
    '<p>'+esc($('status').textContent)+'</p>'+heading('sliders','基础参数 · '+changes.length+' 项')+
-   (list(changes)||'<p>七把武器均为游戏原值。</p>')+
+   (list(changes)||'<p>主角和七把武器均为默认值。</p>')+
    (derived.length?heading('nodes','由上方参数换算')+list(derived):'')+
    (tests.length?heading('star','试射搭配')+tests.map(b=>'<p><b>'+esc(b.weapon)+' · '+b.stars+' 星</b><br>'+esc(b.cards.join(' ／ '))+(b.routes.length?'<br>'+esc(b.routes.join(' → ')):'')+'</p>').join(''):'')+
    '<p class="note">'+(rangeStorage.online?'试验数据自动存到项目的 .studio/range.json，不会写入正式游戏。':'离线文件只在浏览器保存。请通过「启动武器试验场.cmd」进入可保存到项目的版本。')+'</p>')
 }
 $('save').onclick=()=>{
- popup('保存试验方案','<p>保留七把武器的参数、升星、进阶，以及当前靶阵和站位。'+(rangeStorage.online?'草稿自动写入本机项目。命名方案可随时载入对比。':'离线版的方案仅保存在本机浏览器。')+'</p><p><input id="name" placeholder="输入方案名称" aria-label="方案名称" maxlength="42"></p>','保存',()=>{
+ popup('保存试验方案','<p>保留主角属性、七把武器的参数和强化，以及当前靶阵和站位。载入时生命回满。'+(rangeStorage.online?'草稿自动写入本机项目。命名方案可随时载入对比。':'离线版的方案仅保存在本机浏览器。')+'</p><p><input id="name" placeholder="输入方案名称" aria-label="方案名称" maxlength="42"></p>','保存',()=>{
    const name=$('name').value.trim();if(!name){$('name').focus();return}
    snapshot();store.saves.unshift({name,model:structuredClone(draft)})
    if(!persist()){store.saves.shift();$('name').setCustomValidity('无法保存，请检查浏览器存储空间');$('name').reportValidity();return}
    dialog.close();notify('已加入我的方案 · '+name)
  })
- $('name').value=names[draft.id]+' '+build().cards.length+'星 · '+s.enemies.length+'靶'
+ $('name').value=(tab==='hero'?'移速 '+current(movement)+' · 生命 '+engine.hero().max+' · ':'')+names[draft.id]+' '+build().cards.length+'星 · '+s.enemies.length+'靶'
  $('name').select();$('name').onkeydown=e=>{if(e.key==='Enter')$('confirm').click()}
 }
 $('library').onclick=function library(){
@@ -677,7 +789,8 @@ $('library').onclick=function library(){
  for(const b of dialog.querySelectorAll('[data-use]'))b.onclick=()=>{
    const model=store.saves[+b.dataset.use].model
    if(!validLab(model)){b.textContent='不兼容';return}
-   dialog.close();draft=structuredClone(model);moveDiscPerks(draft);undo=[];tab='stats';home();fresh();panel();mode(false);saveSoon();notify('方案已载入')
+   dialog.close();draft=structuredClone(model);moveDiscPerks(draft);undo=[];if(tab!=='hero')tab='stats'
+   home();fresh();panel();mode(false);saveSoon();notify('方案已载入')
  }
  for(const b of dialog.querySelectorAll('[data-del]'))b.onclick=()=>{
    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='确认删除';return}
@@ -685,6 +798,7 @@ $('library').onclick=function library(){
  }
 }
 $('help').onclick=()=>popup('试验场操作说明',
+ '<p><b>主角属性</b>　拖动滑杆或输入数值即可试跑。按 [ 或 ] 每次调节 5 px/s，按住可连续调整。调速保留弹道与统计。模拟受击只测试减伤，冲刺不消耗生命。</p>'+
  '<p><b>调枪</b>　点击武器或按 1–7 换枪。拖动滑杆或输入数值，参数立即生效。0–9 是单把武器的星级，每 3 星可进阶一次。改参数和强化会清空当轮统计，单纯换枪会保留联动标记。</p>'+
  '<p><b>联动</b>　在进阶路线里点「配好试射」装入联动。开火时点「关闭联动」可临时单独停用该联动并清零统计。换枪、改配装或重新打开页面会恢复联动，保存的方案也会保留它。</p>'+
  '<p><b>试射</b>　按住鼠标左键、F 键或触摸场地持续开火。WASD 或方向键移动，空格冲刺，R 换弹。备弹无限，打空仍需换弹。P 暂停，可选半速或四分之一速。</p>'+
@@ -787,6 +901,7 @@ function draw(t){
 const nodes=()=>[...$('metrics').querySelectorAll('b')]
 const updateText=(el,text)=>{if(el.textContent!==text)el.textContent=text}
 function readouts(){
+ heroReadouts()
  const m=engine.metrics(),i=s.weapon,n=s.ammo[i],cap=s.capacity[i]
  const ammo=n+' / '+cap
  if($('ammo').textContent!==ammo)$('ammo').innerHTML=n+' <span>/ '+cap+'</span>'
@@ -825,9 +940,10 @@ const retired=retirePairs(draft)
 for(const saved of store.saves)retirePairs(saved.model)
 moveDiscPerks(draft)
 const params=new URLSearchParams(location.search),requested=params.get('weapon')
-if(requested!==null&&/^[0-6]$/.test(requested)){
- draft.id=Number(requested)
- if(['stats','perks','evos'].includes(params.get('tab')))tab=params.get('tab')
+const pickWeapon=requested!==null&&/^[0-6]$/.test(requested)
+if(pickWeapon||params.get('tab')==='hero'){
+ if(pickWeapon)draft.id=Number(requested)
+ if(['stats','perks','evos','hero'].includes(params.get('tab')))tab=params.get('tab')
  if(location.protocol==='http:')history.replaceState(null,'',location.pathname)
 }
 fresh();initShelf();panel();showSound();mode(false);readouts();draw(0);requestAnimationFrame(frame)

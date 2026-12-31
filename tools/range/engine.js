@@ -2,11 +2,22 @@
 // 只替换关卡和输入。开火、命中、装填、进阶特效和暴击均交给原游戏处理。
 const createDive=require('./core')
 const arsenal=require('./arsenal')
+const {swimSpeed}=require('./impact')
+const gear=require('./workshop').gear()
 const {counts,perks}=require('./rogue-catalog')
 const {enemies,weapons}=require('./studio-stats')
 const dt=1/60,width=720,height=432
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
 const slots=arsenal.weapons.map((_,i)=>i)
+// 与页面、草稿校验使用同一份定义。初始值取靶场当前的第 1 关和零改装配置。
+const baseSpeed=swimSpeed(0)
+const heroDefs=[
+ ['speed','移动速度',baseSpeed*gear.speed,40,250,1,'px/s'],
+ ['hp','生命上限',100*gear.tank,10,1000,1,'点'],
+ ['dashSpeed','冲刺速度',createDive.dashRules.speed,100,1200,1,'px/s'],
+ ['cooldown','冲刺冷却',createDive.dashRules.cooldown,.25,10,.05,'s'],
+ ['armor','受伤减免',100*(1-gear.armor),0,100,1,'%']
+].map(([sub,label,value,min,max,step,unit])=>({key:'hero.'+sub,sub,label,value,min,max,step,unit}))
 
 // 密集铺靶时，一枚穿甲弹可能连续请求上千次电弧。只在用到电弧时按空间对半分组。
 function partition(group){
@@ -142,8 +153,39 @@ module.exports=function createEngine(sound){
  }
  function clear(){tree=null;s.enemies.length=0}
 
+ // 靶场生命沿用氧气百分比。调整容量保留当前百分比，切枪、调速都不治疗。
+ const precise=n=>Number(n.toFixed(6))
+ function hero(){
+   return {hp:precise(s.air*s.gear.tank),max:precise(100*s.gear.tank),
+     speed:precise(baseSpeed*s.gear.speed),dashSpeed:s.dashRules.speed,
+     cooldown:s.dashRules.cooldown,armor:precise((1-s.gear.armor)*100)}
+ }
+ function setHero(params={}){
+   const tune={}
+   for(const f of heroDefs){
+     const n=params[f.key]
+     tune[f.sub]=Number.isFinite(n)?clamp(n,f.min,f.max):f.value
+   }
+   Object.assign(s.gear,{speed:tune.speed/baseSpeed,tank:tune.hp/100,armor:1-tune.armor/100})
+   if(s.p.boost>0&&s.dashRules.cooldown!==tune.cooldown){
+     const elapsed=s.dashRules.cooldown-s.p.boost
+     s.p.boost=Math.max(0,tune.cooldown-elapsed)
+   }
+   s.dashRules.speed=tune.dashSpeed
+   s.dashRules.cooldown=tune.cooldown
+ }
+ function hurt(amount=10){
+   if(!Number.isFinite(amount)||amount<=0)return 0
+   const loss=Math.min(s.air,amount*s.gear.armor/s.gear.tank)
+   s.air=Math.max(0,s.air-loss)
+   if(s.air<1e-8)s.air=0
+   return precise(loss*s.gear.tank)
+ }
+ function heal(){s.air=100}
+
  function equip(id,builds,params={},links){
    if(!slots.includes(id))throw Error('未知武器')
+   setHero(params)
    const previous=s.weapon
    run.weaponLevels=links?.levels.slice()||[]
    run.linkSlots=links?.slots.slice()||[]
@@ -201,10 +243,11 @@ module.exports=function createEngine(sound){
      if(e.freeze)e.freeze=Math.max(0,e.freeze-dt)
      if(e.blockGlow)e.blockGlow=Math.max(0,e.blockGlow-dt)
    }
-   // 仅在场上有战利品时留一点氧气余量，使环刃可捎回并真正拾取气泡。
-   if(s.items.length)s.air=99
+   // 靶场允许在生命归零后继续试射。模拟受击独立于战利品，保留环刃捎回气泡的真实判定。
+   const air=s.air
+   if(!air||s.items.length)s.air=99
    s.tick(dt)
-   s.air=100
+   s.air=air
    // 密集靶阵的多段连爆会让同一个位置留存成千上万颗火花。只合并视觉反馈，
    // 不裁剪靶子、子弹、命中次数或伤害。枪口特效与弹道尾迹始终保留。
    if(s.effects.length>600){
@@ -236,7 +279,10 @@ module.exports=function createEngine(sound){
    s.aim(dx,dy,fire?42:12)
    if(!s.mx&&!s.my&&!s.p.dash)s.p.face=s.p.angle
  }
- function dash(){s.dash();s.air=100}
+ // 试射时冲刺不消耗生命，也不回填已经扣掉的部分。
+ function dash(){const air=s.air;s.air=100;s.dash();s.air=air}
  reset()
- return {s,equip,add,remove,clear,reset,step,metrics,move:s.move,aim,stop:s.off,reload:s.reloadGun,dash,setMortal}
+ return {s,equip,add,remove,clear,reset,step,metrics,move:s.move,aim,stop:s.off,reload:s.reloadGun,dash,setMortal,
+   setHero,hero,hurt,heal}
 }
+module.exports.heroDefs=heroDefs

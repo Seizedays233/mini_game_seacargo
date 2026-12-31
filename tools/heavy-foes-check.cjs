@@ -15,11 +15,18 @@ function play(level,seed,move){
  s.begin()
  if(s.rogue?.free){s.tick(0);s.rogueInput(-2)}
  const stages=[],seen=new Set()
- for(let i=0;i<185;i++){
-   if(move&&i===8)s.move(-Math.sin(e.angle),Math.cos(e.angle))
-   if(move&&i===55)s.move(0,0)
+ let a
+ for(let i=0;i<160;i++){
+   if(i===8){
+     a=e.angle
+     if(move)s.move(-Math.sin(a),Math.cos(a))
+   }
+   if(move==='stop'&&i===55)s.move(0,0)
+   if(move==='turn'&&i===60)s.move(Math.cos(a),Math.sin(a))
+   if(i===95)s.move(0,0)
    s.tick(1/60)
-   if(i<50){assert.equal(s.hits,0);assert.equal(s.darts.length,0)}
+   if(i<50)assert.equal(s.hits,0)
+   if(i<39)assert.equal(s.darts.length,0)
    for(const b of s.darts){assert(truck?b.cargo:b.cinder);seen.add(b)}
    if(!stages.includes(e.state)){
      stages.push(e.state)
@@ -38,17 +45,28 @@ function play(level,seed,move){
  }
  assert.deepEqual(stages,truck?['wind','rush','unload','reverse','rest']:['wind','kiln','vent','rest'])
  assert.deepEqual([...seen].map(b=>b.index),[0,1,2])
- assert.equal(s.hits,move?0:1)
+ if(truck)assert.equal(new Set([...seen].map(b=>b.a)).size,3)
+ if(!truck&&move)assert.equal(new Set([...seen].map(b=>b.x+','+b.y)).size,3)
+ assert.equal(s.hits,move==='turn'?0:1)
  assert.equal(s.darts.length,0)
 }
 for(const level of [10,15]){
  play(level,null,false)
  play(level,123462,false)
- play(level,123462,true)
+ play(level,123462,'stop')
+ play(level,123462,'turn')
+ const e=game.spawn(level,null).enemies.find(e=>e.type>=10)
+ assert.equal(e.r,level===10?50:52)
+ const shot={eliteHits:{}}
+ const armor=heavy.impact(e,2000,shot)+heavy.impact(e,1000,shot)
+ assert(armor<e.max*.35)
+ e.state=level===10?'unload':'vent'
+ assert(heavy.impact(e,2000,{eliteHits:{}})>armor)
 }
 const labels=[],ids=[],s={units:game.units,clock:0,mode:'play',p:{},dock:{},elapsed:10,enemyCounts:thresholds.slice(),
  account:{load:()=>0,save:(k,v)=>ids.push(v)}}
-const file=createEnemyFile(new Proxy({},{get:()=>noop}),s,{enemy:noop},{
+const gradient=()=>({addColorStop:noop})
+const file=createEnemyFile(new Proxy({},{get:(_,k)=>k==='createLinearGradient'||k==='createRadialGradient'?gradient:noop}),s,{enemy:noop},{
  box:noop,ring:noop,line:noop,gradient:noop,label:text=>labels.push(text),measure:x=>x.length*12,register:id=>ids.push(id)
 })
 file.catalog.act('enemyMore');file.catalog.act('enemyMore')

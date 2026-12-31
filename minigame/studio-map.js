@@ -203,7 +203,7 @@ function apply(s,channels,units){
        item={id:serial++,training:false,group:-1,state:'patrol',phase:0,wait:0,freeze:0,flash:0}
      }
      if(slot!=null)item.gun=slot===-1?null:guardGun(s,slot)
-     if(type>=10&&item.gun!=null)fail(s.level,'大型敌人使用专属攻击，不能装备武器')
+     if(type>=10&&item.gun!=null)fail(s.level,'精英敌人使用专属攻击，不能装备武器')
      if(type===6&&item.gun!=null)fail(s.level,'滤壳蚌必须开壳吐弹，不能装备武器')
      if(type===5&&edit.schoolSize)item.schoolSize=edit.schoolSize
      const [,hp,r]=units[type]

@@ -1,4 +1,7 @@
 'use strict'
+const secrets=require('./secrets')
+const fauna=require('./shore-life')
+const shrimpRoom=require('./shrimp-room')
 const {createRogue}=require('./rogue')
 const photoStory=require('./photo-story')
 const teaStory=require('./tea-story')
@@ -185,6 +188,7 @@ function createDive(env){
     if(s.adBusy||!Number.isInteger(level)||level<0||level>s.unlocked)return
     const previewRun=!!(env.previewRun||env.explicitStage||env.bossPreview||env.dockPreview||env.tutorial)
     if(challenge&&(replay||previewRun||!workshop.cleared(s,level)))return false
+    if(s.secret?.inside)shrimpRoom.switchRoom(s,false)
     const retryFilm=origin==='retry'||origin==='select'&&level===s.level&&(s.mode==='lost'||s.mode==='pause')
     s.cinema?.stop()
     const build=rogue.source(level,origin)
@@ -220,6 +224,9 @@ function createDive(env){
       require('./shoal').build(s)
       placePowder.finish(s)
     }
+    s.sponges=null
+    s.secret=env.studioTemplate?null:secrets.setup(s)
+    s.fauna=fauna.setup(s)
     // 插件不占藏品位或固定补给位，旧存档和复活快照沿用原有物品顺序。
     const hunt=level===2&&!challenge&&!replay&&(!previewRun||env.previewRun)
     s.pluginToast=null;s.fanFocus=null
@@ -238,6 +245,8 @@ function createDive(env){
     s.lookX=s.home.ux;s.lookY=s.home.uy
     s.previewLure=!!(previewRun&&env.lurePreview===level+1&&s.lure&&!s.lure.final)
     s.previewClam=!!(previewRun&&level===6&&env.clamPreview?.(s))
+    // 定点试打从遭遇前待机，暂停或战败后重试也重新布置同一场战斗。
+    s.previewEncounter=!!(previewRun&&env.encounterPreview?.(s))
     if(s.previewLure)lure.preview(s)
     else if(s.dockPreview){
       // 本地审关直接从蟹不让战后的水道开始，仍要亲自游进潜艇。
@@ -315,12 +324,18 @@ function createDive(env){
     s.fanFocus.until=s.clock+5
     controlsOff();s.mode='play';music();sound('click')
   }
-  function off(){s.shooting=false;s.aiming=false;s.aimLock=false}
-  function controlsOff(){s.mx=s.my=0;off();s.left=s.right=null;s.dock.queuedDash=s.dock.queuedShot=false}
+  function off(){
+    if(s.secret)secrets.release(s,sound)
+    s.shooting=false;s.aiming=false;s.aimLock=false
+  }
+  function controlsOff(){
+    if(s.secret)secrets.release(s,sound,true)
+    s.mx=s.my=0;off();s.left=s.right=null;s.dock.queuedDash=s.dock.queuedShot=false
+  }
   // 这里仅判断需要接收翻页输入的电台。移动出发后，剩余对话在正常航行中播完。
   function awaitingRadio(){
     if(s.dock.call)return (s.mode==='play'||s.mode==='win')&&s.dock.call.age>=0
-    return s.mode==='ready'&&!s.atBossGate&&!s.previewBoss&&!s.dockPreview&&!s.previewLure&&!s.previewClam
+    return s.mode==='ready'&&!s.atBossGate&&!s.previewBoss&&!s.dockPreview&&!s.previewLure&&!s.previewClam&&!s.previewEncounter
   }
   function advanceScene(skip=false){
     const d=s.dock,rows=s.level===10?teaStory.shots:photoStory.intro
@@ -432,7 +447,7 @@ function createDive(env){
   function aim(x,y,d){
     if(lure.busy(s.lure)||s.dock.call||s.mode!=='play'&&s.mode!=='ready')return
     if(s.lesson&&!['aim','fire','practice','cache','burst','fight','tank','exit'].includes(s.lesson))return
-    if(d<=18){s.shooting=false;s.aimLock=false}
+    if(d<=18&&(s.shooting||s.aimLock))off()
     s.aiming=d>=8
     if(s.aiming)s.p.angle=Math.atan2(y,x)
     if(s.aiming&&(s.lesson==='aim'||s.lesson==='fire'||s.lesson==='cache')){
@@ -442,7 +457,11 @@ function createDive(env){
         if(Math.cos(s.p.angle-a)>.93){s.p.angle=a;if(s.lesson==='aim')lesson('fire')}
       }
     }
-    if(d>=30&&!s.aimLock&&!s.shooting&&!s.p.dash){begin();s.shooting=true;shoot()}
+    if(d>=30&&!s.aimLock&&!s.shooting&&!s.p.dash){
+      begin();s.shooting=true
+      if(s.secret)secrets.press(s)
+      shoot()
+    }
   }
   function choose(k){
     if(s.dock.call||lure.busy(s.lure))return
@@ -481,6 +500,7 @@ function createDive(env){
     s.air=Math.max(0,s.air)
   }
   function dash(){
+    if(s.secret?.door)return
     const p=s.p
     if(s.dock.call||!['ready','play'].includes(s.mode))return
     if(lure.busy(s.lure)){lure.dodge(s,sound);return}
@@ -510,6 +530,8 @@ function createDive(env){
     }
     return hypot(a.x-clamp(a.x,b.x,b.x+b.w),a.y-clamp(a.y,b.y,b.y+b.h))<a.r}
   function slide(a,dx,dy,pass=false){
+    if(a===s.p&&s.secret?.inside)return shrimpRoom.move(s,dx,dy)
+    if(a===s.p&&s.secret?.enterable&&shrimpRoom.approach(s,dx,dy))return false
     // 斜墙不能只按横纵轴依次回退。先尝试完整位移，再沿实际岸线滑行。
     // 实体门框、障碍物和冲刺破网仍走下面的碰撞规则。
     if(a===s.p&&s.sea?.glide&&!s.boss?.active&&(dx||dy)){
@@ -568,7 +590,7 @@ function createDive(env){
     e.hp=Math.max(0,e.hp-n)
     impact.strike(e,shot,n,crit,false)
     // 蚌露珠后按开合动画吐弹和收壳，普通受击不暂停这段计时。
-    if(shot&&shot.k!==3&&e.type!==6&&e.hp>0&&!e.training&&!e.brace){
+    if(shot&&shot.k!==3&&e.type!==6&&e.type<10&&e.hp>0&&!e.training&&!e.brace){
       // 硬直有独立冷却，连射不能永久打断敌人。冲锋的计时照走，不延长扑击。
       e.stagger=e.elite?.055:crit?.145:.105
       e.brace=.46
@@ -648,10 +670,15 @@ function createDive(env){
     effect('wave',x,y,shot.echo?'#94ffff':colors[3],.4,radius)
     effect('wave',x,y,'#f6d9ff',.27,radius*.64)
     for(const e of s.enemies){
-      const power=wave(hypot(e.x-x,e.y-y))
+      const power=wave(Math.max(0,hypot(e.x-x,e.y-y)-(e.type>=10?e.r:0)))
       if(!power||!visible(e)||!reaches(e))continue
       upgrades.direct(shot,e,power)
       if(e.type===6)continue
+      // 声爆震停精英一瞬，保留已经锁定的冲锋、投弹和卸压进度。
+      if(e.type>=10){
+        if(!e.brace){e.freeze=.12;e.brace=.85}
+        continue
+      }
       e.rounds=0;e.freeze=Math.max(e.freeze,.3+power/sonic.peak*.9);e.state='rest';e.wait=.4
     }
     const boss=s.boss
@@ -660,6 +687,7 @@ function createDive(env){
     for(const m of s.pumps)if(hypot(m.x-x,m.y-y)<radius&&reaches(m))stopPump(m)
   }
   function shoot(){
+    if(s.secret?.door)return
     if(s.dock.aboard){s.dock.queuedShot=true;return}
     const {p,weapon:k}=s
     if(!encounter.canFight())return
@@ -691,6 +719,18 @@ function createDive(env){
   function bulletWall(b){
     return !base(s,b.x,b.y,b.r)||s.walls.some(w=>!w.gone&&w.k!=='net'&&collide(b,w))
   }
+  // 只响应真实弹道撞岸，不让视线检查、模拟轨迹和敌人的子弹触发岸上的互动。
+  function hitWall(b){
+    if(!bulletWall(b))return false
+    if((s.sponges||s.fauna)&&!s.secret?.inside&&!s.boss?.active){
+      const shore=s.sea?!s.sea.water(b.x,b.y,b.r):b.x<20+b.r||b.x>370-b.r
+      if(shore){
+        const hitSponge=s.sponges&&secrets.strikeSponge(s,b)
+        if(!hitSponge&&s.fauna)fauna.strike(s,b,sound)
+      }
+    }
+    return true
+  }
   function bulletPump(b){
     for(const m of s.pumps)if(!m.rest&&hypot(m.x-b.x,m.y-b.y)<m.r+b.r){stopPump(m);return true}
     return false
@@ -704,6 +744,11 @@ function createDive(env){
       if(blastRadius){
         if(dx*dx+dy*dy>blastRadius**2||!upgrades.canReach(b,a))continue
       }else if(dx>22+b.r||dy>17+b.r)continue
+      if(s.secret?.inside){
+        shrimpRoom.hit(s,a,sound)
+        if(!blastRadius&&b.k!==2&&b.k!==6)return true
+        continue
+      }
       const training=(s.lesson||s.catchup)&&a===lessonSupply()
       const token=arsenal.openChest(s,a,env.random)
       if(!token)continue
@@ -728,8 +773,8 @@ function createDive(env){
       let stop=''
       for(let d=5;d<=b.len;d+=5){
         pellet.x=b.x+ux*d;pellet.y=b.y+uy*d
-        if(bulletWall(pellet)||bulletPump(pellet)||powder.strike(pellet,'player')){stop='wall';break}
-        if(chests.length)openHitBoxes(pellet)
+        if(hitWall(pellet)||bulletPump(pellet)||powder.strike(pellet,'player')){stop='wall';break}
+        if(chests.length&&openHitBoxes(pellet)){stop='hit';break}
         pellet.distance=d
         const target=targets.find(e=>e===s.boss?bossZone(e,pellet):(e.x-pellet.x)**2+(e.y-pellet.y)**2<=(e.r+pellet.r)**2)
         if(!target)continue
@@ -755,6 +800,7 @@ function createDive(env){
   function bulletStep(dt){
     if(!s.shots.length)return
     chests.length=0
+    if(s.secret?.inside)chests.push(...s.secret.crates)
     for(const a of s.items)if(arsenal.isChest(s,a)&&visible(a))chests.push(a)
     for(const b of s.shots){
       if(b.delay>0&&(b.delay-=dt)>1e-9)continue
@@ -765,7 +811,11 @@ function createDive(env){
         continue
       }
       // 玩家正好贴在箱子上时，高速子弹首帧就可能越过箱沿，先检测一次枪口。
-      if(chests.length&&!b.distance&&!b.extra&&!bulletWall(b))openHitBoxes(b)
+      if(chests.length&&!b.distance&&!b.extra&&!bulletWall(b)&&openHitBoxes(b)&&b.k!==4){
+        b.done=true
+        if(b.k===3)shock(b)
+        continue
+      }
       if(b.k===4){scatter(b);if(!encounter.canFight())return;continue}
       if(b.track!=null||b.seek)upgrades.pairs.track(b)
       const disc=b.k===6,pierces=disc||b.k===2&&(!b.extra||b.linkFrom!=null)
@@ -777,12 +827,12 @@ function createDive(env){
         b.a=Math.atan2(s.p.y-y,s.p.x-x)
       }
       b.x+=Math.cos(b.a)*j;b.y+=Math.sin(b.a)*j;b.distance+=j
-      const wall=bulletWall(b)
+      const wall=hitWall(b)
       if(wall&&upgrades.bounce(b,x,y))continue
       b.done=wall||b.distance>b.len||bulletPump(b)
       if(disc&&!b.back&&b.done){b.x=x;b.y=y;b.done=false;reverseDisc(b);continue}
       if(!b.done&&powder.strike(b,'player')&&!pierces)b.done=true
-      if(!b.done&&chests.length)openHitBoxes(b)
+      if(!b.done&&chests.length&&openHitBoxes(b))b.done=true
       if(!b.done&&b.volts){
         upgrades.pairs.discharge(b)
         if(!encounter.canFight())return
@@ -1100,6 +1150,7 @@ function createDive(env){
     effect('text',p.x,p.y,'#a4ffec',1.2,14,{text:bubble?(s.air>=99.95?'气泡 · 满氧':'气泡 +'+Number(value.toFixed(1))+'%'):'氧气瓶 · 满氧'})
   }
   function finish(win){
+    if(s.secret?.inside)shrimpRoom.switchRoom(s,false)
     if(s.exploration)s.exploration.flush()
     controlsOff();s.mode=win?'win':'lost';s.screenStart=s.clock;music()
     docking.finish(win)
@@ -1275,6 +1326,7 @@ function createDive(env){
       if(s.lure?.stage==='bait')s.lure.age+=dt
     }
     if(s.mode!=='play'&&s.mode!=='ready')return
+    if(s.secret?.door){shrimpRoom.cross(s,dt);return}
     // 战后对讲不消耗氧气、无敌时间或通关计时，掉落物等玩家恢复操作后再拾取。
     if(s.dock.call){docking.tickCall(dt);return}
     // 出发前的通信在潜艇靠稳后开始。
@@ -1329,8 +1381,8 @@ function createDive(env){
     }
     const hold=waiting(),free=shifting||hold||s.lesson&&!['fight','tank','exit'].includes(s.lesson)&&!s.mx&&!s.my&&!p.dash
     if(!free)s.elapsed+=dt
-    s.protected=inside(s.home,p.x,p.y)
-    if(s.protected)s.air=100
+    s.protected=!s.secret?.inside&&inside(s.home,p.x,p.y)
+    if(s.protected||s.secret?.trial)s.air=100
     else if(!free&&!((s.level===9||s.level===17)&&boss?.state==='dead'))spendAir(dt*s.route.drain*s.gear.drain*(boss?.active&&boss.tea ? .52 : 1))
     if(!s.air){finish(false);return}
     p.inv=Math.max(0,p.inv-dt);p.boost=Math.max(0,p.boost-dt)
@@ -1353,8 +1405,9 @@ function createDive(env){
       }
     }
     if(p.dash>0){
-      const d=dashRules.speed*Math.min(dt,p.dash)
+      const d=s.dashRules.speed*Math.min(dt,p.dash)
       slide(p,Math.cos(p.dir)*d,Math.sin(p.dir)*d,true);p.dash=Math.max(0,p.dash-dt)
+      fauna.wake(s,sound)
     }else{
       const v=swimSpeed(s.level,boss?.active)*(s.gear.speed??1)*boost('speed')*dt
       if(!hold){
@@ -1372,6 +1425,14 @@ function createDive(env){
         s.dock.remaining=remaining;s.dock.photoAt=s.clock;sound('shutter')
       }
     }
+    if(s.secret?.inside){
+      // 保持原武器的换弹、弹道和射速，洞外战斗、探索以及里程奖励不随洞内坐标推进。
+      secrets.tick(s,dt,sound)
+      for(const item of s.items)collect(item,dt)
+      bulletStep(dt)
+      s.effects=s.effects.filter(f=>(f.life-=dt)>0)
+      return
+    }
     if(!hold&&!boss?.active&&s.sea?.hazards)s.sea.hazards(s,dt,hurt,slide,free?null:sound)
     if(s.sea&&(s.mx||s.my)){
       s.lookX+=(s.mx-s.lookX)*dt*4.1;s.lookY+=(s.my-s.lookY)*dt*4.1
@@ -1383,6 +1444,7 @@ function createDive(env){
         if(b.reserve)b.reserve.hidden=false
       }
     }
+    if(s.secret)secrets.tick(s,dt,sound)
     const gateNow=boss&&boss.state==='waiting'&&nav().remain<=535
     const arrived=(!boss||boss.state==='dead')&&inside(s.goal,p.x,p.y)
     if(s.rogue&&!s.chamber&&!s.previewLure&&rogue.step(nav().d,dt,gateNow||arrived))return
@@ -1439,6 +1501,7 @@ function createDive(env){
     }
   }
   // 仅供离线模拟脚本指定起点。正式入口按原有登录、教学与关卡解锁流程出发。
+  if(env.previewRun&&env.studioStart)s.secretPreview=kind=>secrets.preview(s,kind)
   if(env.rogueStart&&!env.lobby&&!env.wx){
     const {level,mode}=env.rogueStart
     s.unlocked=mode==='stage'?routes.length-1:Math.max(s.unlocked,level)
@@ -1450,3 +1513,4 @@ function createDive(env){
   return Object.assign(s,{finishOpening,rogueInput:rogue.input,harborMusic,refreshMusic:music,cleanRun,immunity,canFight:encounter.canFight,canRetryBoss,retryBoss,next,skipTransit,pierSound:docking.pierSound,replayFinale:docking.showFinale,advancePier:docking.advancePier,skipFinale:docking.skipFinale,visible,progress:(i=s.level,live=true)=>progress(s,i,live),reset,begin,awaitingRadio,advanceRadio,aim,off,move,choose,optIn,understood,nav,canReload,reloadDuration,nearNet,dash,tick,pause,resume,controlsOff,notice,toggle,skip,training,reloadGun:()=>reloadGun(false),getHint,introduceFan,revive,closeDemo,click:()=>sound('click')})
 }
 module.exports=createDive
+module.exports.dashRules=Object.freeze({...dashRules})

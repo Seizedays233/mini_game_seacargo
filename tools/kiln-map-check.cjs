@@ -21,12 +21,12 @@ function spawn(level,seed){
    const e=sea.main[sea.main.length-1]
    assert.ok(e.len>=1024&&e.uy===1,tag+'首领闸道')
  }
- const large=s.enemies.filter(e=>e.type>=10)
- assert.ok(large.length>0,tag+'缺少大型敌人')
- for(const enemy of large){
+ const elites=s.enemies.filter(e=>e.type>=10)
+ assert.ok(elites.length>0,tag+'缺少精英敌人')
+ for(const enemy of elites){
    const {edge,u}=sea.locate(enemy)
-   assert.ok(edge.kind==='main'&&edge.r>=150&&u>200,tag+'大型敌人跑道')
-   assert.ok(enemy.gun==null&&enemy.elite,tag+'大型敌人应使用自己的攻击')
+   assert.ok(edge.kind==='main'&&edge.r>=150&&u>200,tag+'精英敌人跑道')
+   assert.ok(enemy.gun==null&&enemy.elite,tag+'精英敌人应使用自己的攻击')
  }
  for(const cut of sea.cuts){
    assert.notEqual(cut.b,sea.end,tag+'捷径不能直接撞到舱侧')
@@ -51,4 +51,4 @@ for(let level=10;level<18;level++){
  const a=audit(project,level,123441,100)
  assert.equal(a.passed,100,JSON.stringify(a.rows.filter(r=>r.status!=='ok').slice(0,2)))
 }
-console.log('PASS 第三章 800 张随机航线，含三片区域、休息站、捷径网、宽窄段、侧舱、两处首领闸道与大型敌人')
+console.log('PASS 第三章 800 张随机航线，含三片区域、休息站、捷径网、宽窄段、侧舱、两处首领闸道与精英敌人')

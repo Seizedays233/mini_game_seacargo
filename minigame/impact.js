@@ -38,7 +38,7 @@ function createImpact(s,sound,effect){
    if(!s.numbers)return
    const id=boss?'boss':e.id,list=s.hitNumbers
    // 每次命中共用头顶的起点。前一发沿同一列上浮淡出，不累加连射伤害。
-   const x=e.x,y=e.y-(boss?e.r+6:40+(e.gun!=null?e.r+5:0))
+   const x=e.x,y=e.y-(boss?e.r+6:e.type>=10?e.r*1.4+15:40+(e.gun!=null?e.r+5:0))
    for(let i=list.length-1;i>=0;i--){
      const prev=list[i]
      if(prev.id!==id)continue

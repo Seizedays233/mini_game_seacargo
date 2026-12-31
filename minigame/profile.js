@@ -74,12 +74,12 @@ function profile(env){
  }
  // 教学选择和步骤保存在本机，按账号区分。声音和输入偏好仍由同一设备共享。
  const tutorialKeys=['guide','taught','skip','hints']
- const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|enemyUnlockedAt|relicUnlockedAt|best(B|Boss)?[0-9]+|album[0-9]+|stamps[0-9]+|bossLog[0-9]+|survey[0-9]+|featureBits|intros|layout|layoutAt|workshop|pluginBits|arsenalBits|started)$/.test(k)
+ const scoped=k=>/^(open|last|letters|crabMail|queenDrop|bossMet|enemyLog|enemyUnlockedAt|relicUnlockedAt|best(B|Boss)?[0-9]+|album[0-9]+|stamps[0-9]+|bossLog[0-9]+|survey[0-9]+|featureBits|intros|layout|layoutAt|workshop|pluginBits|arsenalBits|fragmentBits|started)$/.test(k)
  // 存储空间紧张时先保留本次运行的最新值，上传不能从旧缓存读回过期成绩。
  const deferred=new Map()
  const slot=k=>session&&(scoped(k)||tutorialKeys.includes(k)||/^waterView[0-9]+$/.test(k))?session+'-'+k:''
  // 装备和图鉴每帧都要判断锁定状态，避免反复同步读取微信存储。
- let arsenalOwner,arsenalBits
+ let arsenalOwner,arsenalBits,fragmentOwner,fragmentMask
  function local(k){
    if(k==='arsenalBits'&&arsenalOwner===session)return arsenalBits
    const key=slot(k),id=key||prefix+k
@@ -97,6 +97,7 @@ function profile(env){
  function store(k,v){
    if(k==='enemyLog')enemies=null
    if(k==='arsenalBits')arsenalOwner=undefined
+   if(k==='fragmentBits')fragmentOwner=undefined
    const key=slot(k),id=key||prefix+k
    const ok=key?put(key,v):env.write(id,v)
    if(ok===false)deferred.set(id,v)
@@ -185,6 +186,21 @@ function profile(env){
    flush()
    return true
  }
+ function fragmentBits(){
+   if(fragmentOwner!==session){
+     const bits=Number(local('fragmentBits'))
+     fragmentMask=Number.isInteger(bits)&&bits>=0&&bits<=15?bits:0
+     fragmentOwner=session
+   }
+   return fragmentMask
+ }
+ function takeFragment(bit){
+   // 只有前两片已开放。拾取时就写入，与本关是否送达无关。
+   if((bit!==1&&bit!==2)||(fragmentBits()&bit))return false
+   save('fragmentBits',fragmentBits()|bit)
+   flush()
+   return true
+ }
  function snapshot(){
    const album=loadAlbum(local)
    const plan=parse(local('workshop'))
@@ -193,7 +209,7 @@ function profile(env){
      best:+local(bestKey(i))||0,stamps:+local('stamps'+i)||0,album:album[i],
      bossBest:log(i).best||0,counts:log(i).counts||{},survey:local('survey'+i)||''
    })),layout:parse(local('layout')),layoutAt:+local('layoutAt')||0,crabMail:Number(hasCrabMail()),
-     enemyCounts:enemyLog(),enemyUnlockedAt:enemyTimes(),relicUnlockedAt:relicTimes(),
+     fragmentBits:fragmentBits(),enemyCounts:enemyLog(),enemyUnlockedAt:enemyTimes(),relicUnlockedAt:relicTimes(),
      bossMet:bossVisits(+local('bossMet')),queenDrop:Number(hasQueenDrop())}
  }
  function install(data){
@@ -203,6 +219,7 @@ function profile(env){
    store('started',data.started||0)
    store('pluginBits',data.pluginBits||0)
    store('arsenalBits',data.arsenalBits||0)
+   store('fragmentBits',data.fragmentBits||0)
    if(data.workshop)store('workshop',JSON.stringify(data.workshop))
    store('crabMail',crabMailOwned(data.stages[crabLevel].counts,data.crabMail)?'1':'0')
    store('enemyLog',JSON.stringify(data.enemyCounts||enemyLogs()))
@@ -333,6 +350,6 @@ function profile(env){
  syncCrabAlbum()
  layout=parse(local('layout'))
  return Object.assign(account,{load:local,save,login,logout,start,flush,records,defeated,hasCrabMail,takeCrabMail,readLayout,saveLayout,
-   enemyCounts,defeatEnemy,enemyTimes,relicTimes,bankRelics,metBoss,meetBoss,hasQueenDrop,takeQueenDrop,runId,recordClear,clearStats:journal.stats})
+   fragmentBits,takeFragment,enemyCounts,defeatEnemy,enemyTimes,relicTimes,bankRelics,metBoss,meetBoss,hasQueenDrop,takeQueenDrop,runId,recordClear,clearStats:journal.stats})
 }
 module.exports={profile,bestKey}

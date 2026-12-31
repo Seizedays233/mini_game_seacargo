@@ -1,6 +1,10 @@
 'use strict'
 // 仅监听环回地址，每次刷新读取最新的离线电脑版，不提供目录或其他文件。
 const http=require('node:http'),fs=require('node:fs')
+// 试玩包自带所有资源。此独立服务只被动接收本机请求，不建立任何对外连接。
+const offline=()=>{throw Error('本机试玩服务禁止外连')}
+require('node:net').Socket.prototype.connect=offline
+require('node:dgram').createSocket=offline
 const {desktop:file}=require('./preview-paths.cjs')
 const server=http.createServer((req,res)=>{
   if(!['GET','HEAD'].includes(req.method)||req.url.split('?')[0]!=='/'){

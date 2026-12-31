@@ -14,7 +14,8 @@ const poses=[
  ...Array(5),{angle:Math.PI/2},{angle:-.13}
 ]
 function render([name,hp,r],type,size=420,pose=poses[type],pad=size*24/420,image){
- const model={x:0,y:0,type,hp,max:hp,r,angle:type<5?-Math.PI/2:-.19,...pose}
+ // 精英头像与图鉴共用原画比例。实战半径放大后也要让第一轮轮廓探测容得下整幅图。
+ const model={x:0,y:0,type,hp,max:hp,r:type>=10?undefined:r,angle:type<5?-Math.PI/2:-.19,...pose}
  return portrait(name,size,pad,4,c=>createSprites(c,null,undefined,undefined,image).enemy(model,.18))
 }
 function teaBoss(id,size=420){

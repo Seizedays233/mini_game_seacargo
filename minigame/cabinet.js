@@ -1,6 +1,7 @@
 'use strict'
 const {albums}=require('./collection')
 const catalogOrder=require('./catalog-order')
+const {drawAlbum}=require('./fragment-album')
 // 藏品柜和图鉴共用格位、选中物、页码与排序。物品归属关卡只用来读存档和显示来源。
 const slots=albums.flatMap((list,level)=>list.map(item=>({level,item,rarity:item.rarity})))
 const white='#fff6dc',pale='#c1dcef',mint='#68f2d4',ink='#041a33'
@@ -9,18 +10,23 @@ module.exports=function createCabinet(c,s,ui){
  const state=({level,item})=>collection.status(level,item)
  const time=({level,item})=>s.relicUnlockedAt?.[level]?.[item.id]||0
  const catalog=catalogOrder(slots,12,'cab',i=>state(slots[i]).known?time(slots[i]):-1)
- let selected=-1
- const reading=()=>selected>=0
- const progress=()=>reading()?'藏品  '+catalog.position(selected)+' / '+slots.length:
+ const fragments=()=>(s.account?.fragmentBits?.()||0)&3
+ let selected=-1,mapOpen=false
+ const reading=()=>mapOpen||selected>=0
+ const progress=()=>mapOpen?'残图  '+(fragments()===3?2:1)+' / 4':
+   reading()?'藏品  '+catalog.position(selected)+' / '+slots.length:
    '已收集  '+slots.filter(row=>state(row).owned).length+' / '+slots.length
- function open(){selected=-1}
+ function open(){selected=-1;mapOpen=false}
  function back(){
+   if(mapOpen){mapOpen=false;return false}
    if(!reading())return true
    catalog.show(selected);selected=-1;return false
  }
  function act(id,book=false){
    if(id==='cabBack')return back()
+   if(mapOpen)return false
    if(!reading()){
+     if(!book&&id==='cabFragments'&&fragments()){mapOpen=true;return false}
      if(catalog.act(id))return false
      const key=book?'relicSlot':'cabItem'
      if(id.startsWith(key)){
@@ -98,11 +104,17 @@ module.exports=function createCabinet(c,s,ui){
    else if(pending)label('已拾取 · 待入柜',272,y+503,14,mint,true)
  }
  function draw(y,book=false){
+   if(mapOpen&&(book||!fragments()))mapOpen=false
    if(!book)board(y,1,'藏品柜',progress())
-   if(reading())detail(y,book)
+   if(mapOpen)drawAlbum(c,ui,y,fragments())
+   else if(reading())detail(y,book)
    else{
      grid(y,book)
-     if(!book)ui.plateButton('cabBack',32,y+481,326,45,'返回')
+     if(!book){
+       const bits=fragments()
+       ui.plateButton('cabBack',32,y+481,bits?122:326,45,'返回')
+       if(bits)ui.plateButton('cabFragments',163,y+481,195,45,'神秘地图  '+(bits===3?2:1)+' / 4',true)
+     }
    }
  }
  return {open,draw,act,back,reading,progress}

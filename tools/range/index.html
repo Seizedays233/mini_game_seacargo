@@ -30,6 +30,8 @@
    <div id="tank">
     <canvas id="field" width="1440" height="864" tabindex="0" aria-label="试射场地，按住射击。布置模式下点击放靶，拖动可移位。"></canvas>
     <span id="frozen" hidden>模拟已暂停</span>
+    <div id="heroHUD"><span><i></i>生命 <b id="heroLife"></b></span><span>移速 <b id="heroSpeed"></b> px/s</span></div>
+    <div id="movePad" hidden aria-label="拖动移动投递员"><i></i></div>
     <div id="tooltip" hidden></div>
    </div>
    <div id="playTools">
@@ -52,11 +54,11 @@
   <aside>
     <div id="gunTitle"></div>
     <div id="levels"></div>
-    <div id="tabs"><button data-tab="stats">基础参数</button><button data-tab="perks">升星强化</button><button data-tab="evos">进阶路线</button></div>
+    <div id="tabs"><button data-tab="stats">基础参数</button><button data-tab="perks">升星强化</button><button data-tab="evos">进阶路线</button><button data-tab="hero">主角属性</button></div>
     <div id="config"></div>
     <div id="effective"></div>
   </aside>
-  <section id="meter"><div id="metrics"></div><button id="reset" class="quiet" data-icon="restore" title="清空本轮数据、连击和弹道，补满所有弹匣">重测</button></section>
+  <section id="meter"><div id="metrics"></div><button id="reset" class="quiet" data-icon="restore" title="清空本轮数据、连击和弹道，补满生命和弹匣">重测</button></section>
  </div>
  <footer><span id="tips"></span><span class="space"></span><button class="quiet small" id="showChanges"><span id="status" role="status">只在本机保存，不影响游戏</span>查看改动 ›</button></footer>
 </main>

@@ -333,7 +333,7 @@ function createSprites(c,layer,isCoast=()=>false,isTrench=()=>false,image){
  // 解除本体的旋转和伸缩后再装枪。枪口在碰撞半径外 15–16 像素，开火时有轻微后坐。
  function enemy(e,t,clean=false){
    const {x,y,gun:i}=e
-   if(e.type===10&&e.state==='wind')heavy.lane(e)
+   if(e.type>=10)heavy.signals(e)
    // 挂索蠕虫保留闪白反馈，受击不能带动绳索两端的固定铆钉。
    const recoil=e.flash>0&&!e.wire
    if(recoil){
@@ -343,7 +343,7 @@ function createSprites(c,layer,isCoast=()=>false,isTrench=()=>false,image){
      c.rotate(a);c.scale(1-force*.042,1+force*.033);c.rotate(-a);c.translate(-x,-y)
    }
    enemyBody(e,t)
-   let bar=y-(e.type>=10?Math.max(37,e.r+10):24)
+   let bar=y-(e.type>=10?Math.max(37,e.r*1.4):24)
    if(i!=null){
      const a=e.angle==null?Math.PI/2:e.angle,k=tint[i],fire=e.fireFlash>0
      const muzzle=gunTip(e)-(fire?1:0)
@@ -389,7 +389,17 @@ function createSprites(c,layer,isCoast=()=>false,isTrench=()=>false,image){
      c.restore()
    }
    if(recoil)c.restore()
-   if(!clean&&e.hp<e.max){line(x-12,bar,x+12,bar,e.type<2?'#052436':ink,4);line(x-12,bar,x-12+24*e.hp/e.max,bar,'#ff875c',2)}
+   if(!clean&&e.type>=10&&e.r&&e.max&&(!e.training||e.hp<e.max)){
+     const w=Math.max(22,e.r*.77),end=x-w+2*w*e.hp/e.max
+     c.save();c.lineCap='round'
+     line(x-w,bar,x+w,bar,ink,9)
+     line(x-w,bar,x+w,bar,'#593642',5)
+     line(x-w,bar,end,bar,'#ff7342',5)
+     line(x-w,bar-1,end,bar-1,'#ffdb73',1.45)
+     for(const d of [-.5,0,.5])line(x+d*w,bar-2,x+d*w,bar+2,ink,1.2)
+     plate([x-w-11,bar,x-w-6,bar-6,x-w-1,bar,x-w-6,bar+6],'#ffd449',ink,1.6)
+     c.restore()
+   }else if(!clean&&e.hp<e.max){line(x-12,bar,x+12,bar,e.type<2?'#052436':ink,4);line(x-12,bar,x-12+24*e.hp/e.max,bar,'#ff875c',2)}
  }
  // 敌弹的红橙外壳标明威胁，弹芯对齐判定中心，冷色尾流只在弹后展开。
  function skin(fill,outline=rim){

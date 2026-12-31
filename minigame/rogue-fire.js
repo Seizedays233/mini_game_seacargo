@@ -33,6 +33,8 @@ function create(s,{damage,hitBoss,effect,sound,visible,bulletWall,canFight,hidde
    run.lastFired=id;run.dashReady=false
    b.mods=mods;b.scale=1+(bonus(0)+situational)/100
    b.edgeRound=first||last;b.serial=s.fired
+   // 同次扣弹生成的分流、连锁和回程共享精英甲壳的受击记录。
+   b.eliteHits={}
    if(situational){
      b.tint=gold
      effect('strike',b.x,b.y,gold,.13,12,{a:b.a,crit:true})

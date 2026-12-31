@@ -66,6 +66,29 @@ async function checkWorkshop(){
  assert.deepEqual(JSON.parse(a.load('workshop')),next)
  console.log('PASS 旧八项改装仅退回首项、十六项和配装同步、武器和插件多端合并和换号隔离')
 }
+async function checkFragments(){
+ const phoneA=phone(),a=phoneA.game.account,b=phone().game.account
+ assert.equal(a.fragmentBits(),0)
+ for(const id of [0,3,4,8,-1,'2'])assert.equal(a.takeFragment(id),false)
+ assert(a.takeFragment(2));assert(!a.takeFragment(2))
+ assert.equal(create(phoneA.env).account.fragmentBits(),2)
+ user='Cartographer'
+ assert(await a.login()&&await a.flush())
+ assert(await b.login()&&await b.flush())
+ assert.equal(b.fragmentBits(),2)
+ offline=true;assert(b.takeFragment(1));assert.equal(await b.flush(),false)
+ offline=false;assert(await b.flush()&&await a.flush(true))
+ assert.equal(a.fragmentBits(),3)
+ a.logout()
+ user='NewCartographer'
+ assert(await a.login()&&await a.flush())
+ assert.equal(a.fragmentBits(),0)
+ a.logout()
+ user='Cartographer'
+ assert(await a.login()&&await a.flush())
+ assert.equal(a.fragmentBits(),3)
+ console.log('PASS 残图逆序拾取、游客导入、重启、断网重传、换号和跨设备合并')
+}
 async function checkFieldGuide(){
  const blank=Array(12).fill(0)
  const old=JSON.stringify({counts:{phone:1},best:20})
@@ -189,6 +212,7 @@ async function checkFirstRun(){
 async function check(){
  await checkFirstRun()
  await checkWorkshop()
+ await checkFragments()
  await checkFieldGuide()
  const marker='harbor-v1-crabMail',bossKey='harbor-v1-bossLog2',albumKey='harbor-v1-album2'
  const log=JSON.stringify({counts:{old:1},best:24})

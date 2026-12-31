@@ -1,5 +1,11 @@
 // 本机审关入口和临时进度仅加入试玩目录里的离线版本。
-const bossPreview=Number(params.get('boss')),previewLevel=[3,5,8,10,14,18].includes(bossPreview)?bossPreview:Number(params.get('preview'))
+// 只在试玩包支持彩蛋直达，局域网手机和电脑共用同一链接。已有审关参数优先。
+const directTrial=!['preview','boss','id','tutorial','range','chapter','firstRun','upgrades','gallery','unlock','relic','rescue','ui','atlas','clam','vent','lure'].some(k=>params.has(k))
+const secretTrial=directTrial&&['echo','shrimp'].includes(params.get('secret'))?params.get('secret'):null
+const heavyTrial=directTrial&&!secretTrial&&['truck','kiln','both'].includes(params.get('heavy'))?params.get('heavy'):null
+const isolatedTrial=secretTrial||heavyTrial
+const bossPreview=Number(params.get('boss')),previewLevel=heavyTrial?(heavyTrial==='truck'?11:16):secretTrial?(secretTrial==='echo'?7:12):
+ [3,5,8,10,14,18].includes(bossPreview)?bossPreview:Number(params.get('preview'))
 // 本机首领分段试玩。仅显式指定有效阶段时跳过诱灯，进度与普通审关也隔离。
 const localReview=location.protocol==='file:'||['127.0.0.1','localhost','[::1]'].includes(location.hostname)
 const {phaseTrial,phasePreview,phase,teaKit,teaPierce,teaRounds,firstTeaMove}=bossTrial(bossPreview,localReview&&(bossPreview>5||params.has('id')))
@@ -8,9 +14,9 @@ const defeatTrial=localReview&&bossPreview===8&&!params.has('approach')&&['hit',
 const teaReel=teaKit&&phaseTrial&&params.get('reel')==='1'
 const menuReview=localReview&&(params.get('ui')==='1'||params.get('atlas')==='1')&&!['boss','preview','range','tutorial','chapter','firstRun','upgrades','gallery','unlock','relic','rescue'].some(k=>params.has(k))
 const atlasReview=menuReview&&params.get('atlas')==='1'
-const desktopTools=!teaReel&&(!menuReview||params.get('desktop')==='1')&&(params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/)
+const desktopTools=!isolatedTrial&&!teaReel&&(!menuReview||params.get('desktop')==='1')&&(params.get('desktop')==='1'||false/*OFFLINE_DESKTOP*/)
 const review=rangeTrial||Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=18||params.get('tutorial')==='1'
-const desktop=desktopTools||((!review||rangeTrial)&&keyboardInput)
+const desktop=isolatedTrial?keyboardInput||params.get('desktop')==='1':desktopTools||((!review||rangeTrial)&&keyboardInput)
 const trial=review&&(rangeTrial||desktop||params.get('tutorial')==='1')?{'harbor-v1-open':17,'harbor-v1-last':rangeTrial?9:previewLevel>=1&&previewLevel<=18?previewLevel-1:0,
   'harbor-v1-guide':'off','harbor-v1-intros':14,'harbor-v1-taught':11}:Number.isInteger(previewLevel)&&previewLevel>=1&&previewLevel<=18?
   {'harbor-v1-open':17,'harbor-v1-last':previewLevel-1,'harbor-v1-guide':previewLevel===1?'on':'off'}:null
@@ -35,12 +41,12 @@ const buffMode=previewLevel===2&&!bossPreview?params.get('buff'):null
 const buffTypes=requireLocal('./arsenal').buffs
 const activeBuffs=Object.keys(buffTypes).filter(k=>buffTypes[k].duration>0&&(buffMode==='all'||buffMode===k))
 const buffTrial=buffMode==='1'||activeBuffs.length>0
-const trialPersistent=k=>!buffTrial&&!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
+const trialPersistent=k=>!isolatedTrial&&!buffTrial&&!rangeTrial&&!phaseTrial&&!defeatTrial&&/^harbor-v1-(layout(At)?|intros|enemyLog|enemyUnlockedAt|bossMet|bossLog(?:[2479]|13|17)|crabMail|queenDrop)$/.test(k)
 if(trial&&previewLevel>=11)trial['harbor-v1-intros']=0b1111110
 const finalePreview=[5,18].includes(previewLevel)&&!bossPreview&&params.get('ending')==='1'&&!params.get('relic')
 if(finalePreview)unlock(false)
 // 普通审关沿用整章的升级和重试。定点演示单独布置现场，创作台自行指定模板或种子。
-const stagePreview=review&&previewLevel>=1&&!bossPreview&&!rangeTrial&&!buffTrial&&!finalePreview&&
+const stagePreview=review&&previewLevel>=1&&!bossPreview&&!isolatedTrial&&!rangeTrial&&!buffTrial&&!finalePreview&&
  !params.has('id')&&!params.has('relic')&&!['tutorial','fan','dock','clam','vent','lure','transit','range'].some(k=>params.get(k)==='1')
 const previewSeed=params.get('seed')
 const playerOptions={
@@ -118,7 +124,97 @@ if(buffTrial)playerOptions.studioStart=s=>{
  }
  s.begin()
 }
-if(phaseTrial||defeatTrial||rangeTrial||buffTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}
+if(isolatedTrial){
+ Object.assign(trial,{'harbor-v1-intros':127,'harbor-v1-taught':11,'harbor-v1-skip':'yes',
+   'harbor-v1-enemyTips':2**requireLocal('./enemy-file').entries.length-1})
+}
+if(secretTrial){
+ playerOptions.studioStart=s=>s.secretPreview(secretTrial)
+ document.title=(secretTrial==='echo'?'回声的秘密':'做贼心虚')+' · 独立试玩'
+}
+if(phaseTrial||defeatTrial||rangeTrial||buffTrial||isolatedTrial){playerOptions.deviceRead=playerOptions.read;playerOptions.deviceWrite=playerOptions.write}
+// 精英敌人试打。单挑沿用原关卡第一只的坐标和属性，同场仅给窑场增加一只车鲎。
+if(heavyTrial){
+ const {units}=requireLocal('./voyage')
+ const modes={truck:units[10][0],kiln:units[11][0],both:'两只同场'}
+ const level=()=>choice==='truck'?10:15
+ let choice=heavyTrial,run,finishTime
+ playerOptions.encounterPreview=s=>{
+   if(s.level!==level())return false
+   const enemy=s.enemies.find(e=>e.type===(choice==='truck'?10:11))
+   if(!enemy)return false
+   run=s;finishTime=null
+   const {d,edge}=s.sea.locate(enemy),start=s.sea.at(d-155)
+   const angle=Math.atan2(enemy.y-start.y,enemy.x-start.x)
+   Object.assign(s.p,{...start,angle,face:angle})
+   s.lookX=Math.cos(angle);s.lookY=Math.sin(angle)
+   s.protected=false;s.dock.open=1;s.dock.photoIntro=-1
+   // 交火时的流弹可能开箱并让玩家吃到随机增益，干扰不同场次的用时比较。
+   for(const item of s.items)if(item.kind==='gun')item.gone=true
+   s.enemies=[enemy]
+   if(choice==='both'){
+     const [,hp,r]=units[10],center=s.sea.at(d-30)
+     const x=center.x+edge.uy*74,y=center.y-edge.ux*74
+     s.enemies.push({...enemy,x,y,ox:x,oy:y,id:enemy.id+1,type:10,hp,max:hp,r,
+       angle:Math.atan2(start.y-y,start.x-x)})
+   }
+   return true
+ }
+ const style=document.createElement('style'),bar=document.createElement('section'),info=document.createElement('output')
+ style.textContent=`
+ body.heavy-trial{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+ .heavy-trial main{flex:none}
+ .heavy-trial aside{top:50%;transform:translateY(-50%)}
+ #heavy-test{display:grid;grid-template-columns:repeat(3,1fr) .72fr;gap:5px;color:#ace5ed;font-size:13px;text-align:center}
+ #heavy-test button{font:600 clamp(12px,3.6vw,15px) system-ui,sans-serif;padding:0 2px;height:39px;cursor:pointer;border-radius:12px;background:#123c50;color:#e2faff;border:1px solid #457189}
+ #heavy-test button[aria-pressed=true]{background:#67efd6;border-color:#bdfff3;color:#042c37}
+ #heavy-test button:last-of-type{background:#ffce72;color:#422711;border-color:#ffe6ad}
+ #heavy-test output{grid-column:1/-1;line-height:20px;font-variant-numeric:tabular-nums}`
+ document.head.append(style)
+ bar.id='heavy-test';document.body.classList.add('heavy-trial')
+ document.body.prepend(bar)
+ function showMode(){
+   document.title=modes[choice]+' · 独立试打'
+   for(const b of bar.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===choice))
+ }
+ function restart(next=choice){
+   if(!run||run.adBusy)return
+   port.clear();choice=next;run.reset(level())
+   if(location.protocol!=='file:'){
+     const query=new URLSearchParams(location.search)
+     query.set('heavy',choice);history.replaceState(null,'','?'+query)
+   }
+   showMode()
+ }
+ for(const [key,title] of Object.entries({...modes,retry:'重试'})){
+   const b=document.createElement('button')
+   b.textContent=title
+   if(key!=='retry')b.dataset.mode=key
+   b.onclick=()=>{b.blur();if(key!==choice)restart(b.dataset.mode)}
+   bar.append(b)
+ }
+ bar.append(info);showMode()
+ addEventListener('keydown',e=>{
+   if(e.code==='KeyT'&&!e.repeat&&!e.ctrlKey&&!e.altKey&&!e.metaKey)restart()
+ })
+ playerOptions.reviewFit=port=>{
+   const inset=getComputedStyle(document.getElementById('safe'))
+   const top=parseFloat(inset.paddingTop)||0,bottom=parseFloat(inset.paddingBottom)||0
+   const h=Math.min(900,innerHeight-80-top-bottom),w=Math.min(innerWidth,Math.floor(h*390/720))
+   bar.style.width=Math.min(innerWidth-12,Math.max(330,w))+'px'
+   bar.style.marginTop=top+'px';surface.style.marginBottom=bottom+'px'
+   surface.style.width=w+'px';surface.style.height=h+'px'
+   port.resize(w,h,devicePixelRatio||1,0,0)
+ }
+ playerOptions.reviewTime=t=>{
+   if(!run)return t
+   if(!run.enemies.length&&finishTime===null)finishTime=run.elapsed
+   const hint=run.mode==='ready'?'移动或开火开始'+(desktop?'  ·  T 重试':''):
+     (finishTime===null?'交手 '+run.elapsed.toFixed(1):'击败用时 '+finishTime.toFixed(2))+' 秒  ·  受击 '+run.hits+' 次'
+   if(hint!==info.textContent)info.textContent=hint
+   return t
+ }
+}
 // ?boss=18&kit=tea 直接进入普通航程的终战。只在本机内存预置装备，T 重试和战败重试均重新装填。
 if(phaseTrial&&teaKit)playerOptions.rogueStart={level:17,mode:'stage'}
 // 联动与衍生试射只在本机开放。刷新后恢复示例，收藏和装备不写入真实账号。

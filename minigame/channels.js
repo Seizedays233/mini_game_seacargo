@@ -129,10 +129,12 @@ function chart(s,data=charts[s.level]){
  }
  function water(x,y,r){
    for(const e of edges){
+     // 过窄的水道容不下整个碰撞体，不能把负余量平方后当作可用间隙。
+     if(e.r<r)continue
      const u=project(e,x,y),dx=x-e.a.x-u*e.ux,dy=y-e.a.y-u*e.uy
      if(dx*dx+dy*dy<=(e.r-r)*(e.r-r))return true
    }
-   for(const h of halls)if((x-h.x)**2+(y-h.y)**2<=(h.r-r)**2)return true
+   for(const h of halls)if(h.r>=r&&(x-h.x)**2+(y-h.y)**2<=(h.r-r)**2)return true
    return false
  }
  // 将下一步投影到各段水道或大厅的可行边缘。拐角重叠处选最贴近手指方向的一段。
@@ -185,6 +187,7 @@ function cabin(x,y,angle){
 function local(a,x,y){return {x:Math.abs((x-a.x)*a.uy-(y-a.y)*a.ux),y:(x-a.x)*a.ux+(y-a.y)*a.uy}}
 function inside(a,x,y){const v=local(a,x,y);return v.y<92&&v.y>=-70&&v.x<=(v.y>62?54:67)}
 function base(s,x,y,r,actor){
+ if(s.secret?.inside)return s.sea.water(x,y,r)
  const b=s.boss
  // 闸门开启时也要从两根液压柱之间通过，不能从水道的弯角穿过门框。
  if(b&&!b.active){

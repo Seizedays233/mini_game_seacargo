@@ -430,8 +430,11 @@ function arrange(s){
  const goods=s.items.slice().sort((a,b)=>Number(fixed(b))-Number(fixed(a)))
  // 首领房的补氧瓶在 encounter.setup 时才生成，提前预留闸门前 612 的落点。
  const kept=[2,7,9,13,17].includes(s.level)?[{x:s.goal.x,y:s.goal.y+(s.level===2?612:-612)}]:[]
+ // 随机补给找不到落点时会回退到原位，二次避让其他补给时也不能压进精英身体。
+ const elites=s.enemies.filter(e=>e.type>=10)
  for(const o of goods){
-   const free=p=>clear(s,p,10)&&kept.every(other=>dist(other,p)>52)&&s.barrels.every(b=>dist(p,b)>42)
+   const free=p=>clear(s,p,10)&&kept.every(other=>dist(other,p)>52)&&s.barrels.every(b=>dist(p,b)>42)&&
+     elites.every(e=>dist(e,p)>=e.r+24)
    if(!free(o)&&!fixed(o))nearest(o,p=>free(p)&&dist(p,s.home)>148&&dist(p,s.goal)>138,[0,22,-22],216)
    kept.push(o)
  }

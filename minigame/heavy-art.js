@@ -2,7 +2,7 @@
 // 货场和暖泉的两位大块头。造型按候选 L17、L07 拆成可活动的甲片、货架、
 // 鱼鳍、烟囱和炉门。图鉴、实战、创作台缩略图都走同一画笔。
 const {enemies:units}=require('./studio-stats')
-const {gap,backTime,stoke,ventTime,blastAt,steamReach,steamAngle,coalTime}=require('./heavy-foes')
+const {gap,backTime,stoke,ventTime,blastAt,steamReach,steamAngle,coalTime,rushLength,cargoAngles}=require('./heavy-foes')
 const {sin,cos,max,min,PI}=Math,tau=PI*2
 const clamp=u=>min(1,max(0,u))
 module.exports=function heavyArt(c,pen){
@@ -39,24 +39,43 @@ module.exports=function heavyArt(c,pen){
    for(const d of [-1,1])for(const v of [-1,1])dot(d*6.2,v*5.9,.56,hot)
    c.restore()
  }
- // 出发前投出与货叉同宽的灯带，指向已经锁定的卸货方向；受击形变不带偏灯带。
+ // 警示带和蒸汽扇形用世界坐标，角色缩放、抖动时仍贴合真实攻击范围。
  function lane(e){
-   const q=clamp(1-e.wait/units[10].wind),reach=max(64,e.range)
+   const q=clamp(1-e.wait/units[10].wind),w=e.r,stop=rushLength(e.range),reach=stop+w
    c.save();c.translate(e.x,e.y);c.rotate(e.angle)
    const g=c.createLinearGradient(22,0,reach,0)
-   g.addColorStop(0,'rgba(255,104,29,.35)');g.addColorStop(1,'rgba(255,137,25,.04)')
-   c.globalAlpha*=.5+.5*q
-   poly([17,-19,reach,-10,reach,10,17,19],g)
+   g.addColorStop(0,'rgba(255,104,29,.09)');g.addColorStop(1,'rgba(255,94,25,.33)')
+   c.globalAlpha*=.64+.36*q
+   c.beginPath();c.moveTo(0,-w);c.arc(stop,0,w,-PI/2,PI/2);c.lineTo(0,w);c.fillStyle=g;c.fill()
+   arc(stop,0,w,-PI/2,PI/2,'#ff8751',1.6)
    for(const d of [-1,1]){
-     line(17,d*19,reach,d*10,'#ff804c',1.2)
-     line(17,d*19,17+(reach-17)*q,d*(19-q*9),hot,1.8)
+     line(0,d*w,stop,d*w,'#ff804c',1.8)
+     line(0,d*w,stop*q,d*w,hot,2.4)
    }
-   for(let i=0;i<4;i++){
-     const v=(q*1.32+i*.25)%1,x=21+(reach-25)*v
-     const color=v<q?hot:gold
-     poly([x-4,-7,x+3,0,x-4,7,x-1,7,x+6,0,x-1,-7],color,'#ad441f',.8)
+   for(let i=0;i<3;i++){
+     const v=(q+i/3)%1,x=w+v*stop-5
+     poly([x-7,-13,x+3,0,x-7,13,x-1,13,x+9,0,x-1,-13],v<q?hot:gold,'#ad441f',1.2)
    }
    c.restore()
+ }
+ function signals(e){
+   if(e.type===10&&e.state==='wind')lane(e)
+   if(e.type===10&&(e.state==='rush'||e.state==='unload')){
+     c.save();c.translate(e.x,e.y);c.rotate(e.angle)
+     if(e.state==='rush')c.translate(max(0,e.wait*units[10].rush),0)
+     for(let i=e.state==='rush'?0:3-e.rounds;i<3;i++){
+       c.save();c.rotate(cargoAngles[i])
+       const k=paints[i][0],x=e.r+16
+       line(x-14,0,x+23,0,'#102136aa',6)
+       line(x-14,0,x+23,0,k,3)
+       poly([x+16,-7,x+29,0,x+16,7],k,ink,1.4)
+       c.restore()
+     }
+     c.restore()
+   }
+   if(e.type===11&&e.state==='vent'){
+     c.save();c.translate(e.x,e.y);c.rotate(e.angle);steam(e);c.restore()
+   }
  }
  function hauler(e,t){
    const wind=e.state==='wind'?clamp(1-e.wait/units[10].wind):0
@@ -135,18 +154,19 @@ module.exports=function heavyArt(c,pen){
    const elapsed=ventTime-e.wait
    const q=clamp((elapsed-blastAt)/(ventTime-blastAt))
    if(q<=0){
-     light(24,0,18,'255,169,52')
-     for(let j=0;j<3;j++){
-       const a=steamAngle*(j-1)
-       const n=clamp(elapsed/blastAt)
-       line(26,0,(29+17*n)*cos(a),(29+17*n)*sin(a),hot,1.2)
-     }
+     const n=clamp(elapsed/blastAt)
+     c.beginPath();c.moveTo(0,0);c.arc(0,0,steamReach,-steamAngle,steamAngle);c.closePath()
+     c.fillStyle='rgba(255,117,52,'+(.13+.14*n)+')';c.fill()
+     c.lineWidth=1.8;c.strokeStyle='#ff9661';c.stroke()
+     arc(0,0,steamReach,-steamAngle,steamAngle*(2*n-1),hot,2.6)
+     arc(0,0,44+(steamReach-44)*n,-steamAngle,steamAngle,'#ffefb699',1.6)
      return
    }
    c.save();c.globalAlpha*=1-q*q
-   const g=c.createLinearGradient(22,0,steamReach,0)
+   c.scale(steamReach/100,steamReach/100)
+   const g=c.createLinearGradient(22,0,100,0)
    g.addColorStop(0,'#fff7ae');g.addColorStop(.7,'rgba(255,155,61,.28)');g.addColorStop(1,'rgba(255,169,58,0)')
-   c.beginPath();c.moveTo(19,0);c.arc(0,0,steamReach,-steamAngle,steamAngle);c.closePath();c.fillStyle=g;c.fill()
+   c.beginPath();c.moveTo(0,0);c.arc(0,0,100,-steamAngle,steamAngle);c.closePath();c.fillStyle=g;c.fill()
    for(let j=-3;j<=3;j++){
      const a=steamAngle*j/3
      c.save();c.rotate(a)
@@ -171,7 +191,6 @@ module.exports=function heavyArt(c,pen){
    const flash=e.flash>.028,glow=wind||firing||open
    const angle=e.angle??0
    c.rotate(angle);if(cos(angle)<0)c.scale(1,-1)
-   if(open)steam(e)
    const fin=shade(-10,23,'#ffef9b','#ff8a42','#c63630')
    // 尾鳍、腹鳍随游动单独摆动。
    c.save();c.translate(-17,2);c.rotate(sin(t*7)*.2)
@@ -235,26 +254,33 @@ module.exports=function heavyArt(c,pen){
  function enemy(e,time){
    const t=e.freeze>0?0:time
    c.save();c.lineCap=c.lineJoin='round'
-   shadow(e.x,e.y+9,23,10)
-   c.translate(e.x,e.y+sin(t*3+1)*1.1)
-   const s=e.r?e.r/units[e.type].r:1
+   // 原画笔半径固定，图鉴和工具栏无 r 时维持图标大小。
+   const s=e.r?e.r/(e.type===10?25:26):1
+   shadow(e.x,e.y+9*s,23*s,10*s)
+   c.translate(e.x,e.y+sin(t*3+1)*1.1*s)
    c.scale(s,s)
    if(e.type===10)hauler(e,t)
    else grouper(e,t)
    if(e.freeze>0)dot(0,0,28,'rgba(118,247,255,.38)','#c7fff7',1.5)
+   if(e.armorFlash>e.phase){
+     c.rotate(e.angle)
+     arc(0,0,29,-.91,.91,'#1c8bbb',3.2)
+     arc(0,0,29,-.86,.86,ice,1.35)
+     for(const a of [-.52,0,.52])line(31*cos(a),31*sin(a),35*cos(a),35*sin(a),hot,1.4)
+   }
    c.restore()
  }
  function round(b,t){
    c.save();c.lineJoin=c.lineCap='round'
    if(b.cargo){
      const x=cos(b.a),y=sin(b.a)
-     shadow(b.x,b.y,11,5)
+     shadow(b.x,b.y,b.r+2,b.r*.54)
      for(const d of [-1,1]){
        const u=b.x-6*d*y,v=b.y+6*d*x
        line(u,v,u-19*x,v-19*y,ice,1.15)
        dot(u-24*x,v-24*y,.9,ice)
      }
-     box(b.x,b.y,b.index,1.07,b.a+sin(t*17+b.index)*.19)
+     box(b.x,b.y,b.index,b.r/8.7,b.a+sin(t*17+b.index)*.19)
    }else{
      const u=clamp(1-b.life/coalTime)
      // 腾空时只绘制轨迹与落点。弹体本身没有碰撞，判定圈与落地半径一致。
@@ -269,8 +295,8 @@ module.exports=function heavyArt(c,pen){
        const height=sin(PI*v)
        const x=b.fromX+(b.x-b.fromX)*v+height*(b.index-1)*36,y=b.fromY+(b.y-b.fromY)*v-52*height
        if(j){dot(x,y,7-j,j%2?'#ffc72e':'#ff6c19');continue}
-       light(x,y,17,'255,158,48')
-       c.translate(x,y);c.rotate(4*t+b.index)
+       light(x,y,23,'255,158,48')
+       c.translate(x,y);c.rotate(4*t+b.index);c.scale(1.33,1.33)
        poly([-7,2,-5,-5,1,-7,7,-2,5,5,0,7,-5,5],coal,'#ffcd43',1.9)
        line(0,1,-5,-1,'#ff8f29',1.6)
        line(0,1,3,-4,'#ff6c19',1.6)
@@ -280,5 +306,5 @@ module.exports=function heavyArt(c,pen){
    }
    c.restore()
  }
- return {enemy,round,lane}
+ return {enemy,round,signals}
 }

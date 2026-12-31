@@ -37,6 +37,8 @@ function createLab(patch={}){
 }
 const base=createLab(),names=base.use('arsenal').weapons,colors=base.use('arsenal').colors
 const units=base.use('voyage').units
+// 只保存偏离原值的调试项，旧草稿没有 hero.* 时继续跟随实战初始属性。
+const heroDefs=base.use('engine').heroDefs
 const defs=names.map((_,i)=>{
  const list=base.spec.fields.filter(f=>f.key.startsWith('weapon.'+i+'.')&&!/salvage|spread|reload/.test(f.key)&&!(i>=2&&f.key.endsWith('.rate')))
    .map(f=>({...f,value:originals.stats?.[f.key]??f.value,sub:f.key.split('.')[2]}))
@@ -58,6 +60,7 @@ const defs=names.map((_,i)=>{
  return list.sort((a,b)=>Number(b.unique)-Number(a.unique)||order.indexOf(a.sub)-order.indexOf(b.sub))
 })
 function roundRate(interval){return Math.round(100/interval)/100}
+const paramFields=new Map([...defs.flat(),...heroDefs].map(f=>[f.key,f]))
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 const round=n=>Math.round(n*1000)/1000
 const clean=(f,n)=>round(clamp(f.min+Math.round((n-f.min)/f.step)*f.step,f.min,f.max))
@@ -130,7 +133,10 @@ function validLab(o){
       !slots.every(i=>Number.isInteger(i)&&names[i])||!Array.isArray(levels)||levels.length!==names.length||
       !levels.every(n=>Number.isInteger(n)&&n>=0&&n<=5))return false
  }
- if(!o.params||typeof o.params!=='object'||Array.isArray(o.params)||!Object.entries(o.params).every(([k,v])=>defs.flat().some(f=>f.key===k&&Number.isFinite(v)&&clean(f,v)===v)))return false
+ if(!o.params||typeof o.params!=='object'||Array.isArray(o.params)||!Object.entries(o.params).every(([k,v])=>{
+   const field=paramFields.get(k)
+   return field&&Number.isFinite(v)&&clean(field,v)===v
+ }))return false
  return validPoint(o.player?.x,o.player?.y)&&typeof o.mortal==='boolean'&&Array.isArray(o.targets)&&o.targets.every(a=>Array.isArray(a)&&a.length===3&&Number.isInteger(a[0])&&a[0]>=-1&&a[0]<units.length&&validPoint(a[1],a[2]))
 }
 function validStore(data){
@@ -140,6 +146,10 @@ function validStore(data){
 // 只把用户调过的基础数值记为改动。星卡、路线和靶子是复现条件。
 function report(model){
  const changes=[],builds=[]
+ for(const f of heroDefs){
+   const to=value(f,model.params)
+   if(to!==f.value)changes.push({weapon:'主角',key:f.key,label:f.label,from:f.value,to,unit:f.unit})
+ }
  for(const [id,fields] of defs.entries()){
    const weapon=names[id]
    for(const f of fields){

@@ -147,6 +147,9 @@ function merge(saved,incoming,at=0){
  if(a.started===1||b.started===1)result.started=1
  const seen=integer(a.featureBits,0x7fffffff)|integer(b.featureBits,0x7fffffff)
  if(seen)result.featureBits=seen
+ // 残图单独按位合并。顺序对应第二至第五章，不计入关卡的常规藏品。
+ const fragments=integer(a.fragmentBits,15)|integer(b.fragmentBits,15)
+ if(fragments)result.fragmentBits=fragments
  // 首次拾取属于账号，重开航程、换弹槽或同步另一台设备都不会清掉已看过的说明。
  const intros=integer(a.intros,0x7fffffff)|integer(b.intros,0x7fffffff)
  if(intros)result.intros=intros

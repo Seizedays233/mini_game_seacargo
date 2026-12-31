@@ -623,6 +623,7 @@ function soundBank(){
  require('./reef-sounds.cjs')(cue)
  require('./trench-sounds.cjs')(cue)
  require('./tea-sounds.cjs')(cue)
+ require('./secret-sounds.cjs')(cue)
  return bank
 }
 module.exports={RATE,soundBank}

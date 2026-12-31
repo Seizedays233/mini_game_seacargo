@@ -194,17 +194,18 @@ async function check(){
  const oldArchive=merge()
  oldArchive.stages[4].counts={mobile:1}
  assert.deepEqual((await push(oldArchive)).data,oldArchive)
- for(const bad of [{queenDrop:1},{bossMet:2},{enemyCounts:[{}]},{enemyCounts:[{phone:-1},{},{},{},{}]}]){
+ for(const bad of [{fragmentBits:16},{fragmentBits:-1},{fragmentBits:1.1},{queenDrop:1},{bossMet:2},{enemyCounts:[{}]},{enemyCounts:[{phone:-1},{},{},{},{}]}]){
    assert.equal((await push({...merge(),...bad})).reason,'INVALID')
  }
  assert.equal(merge(oldArchive,{queenDrop:1}).queenDrop,0,'旧击破不得与另一份空档的孤立夜灯拼接')
- const fromPhone=merge(oldArchive,{bossMet:4,enemyCounts:[{mobile:4},{},{},{},{mobile:8}]})
- const fromPad=merge({...oldArchive,queenDrop:1},{bossMet:16,enemyCounts:[{mobile:3,pad:1},{},{},{},{}]})
+ const fromPhone=merge(oldArchive,{fragmentBits:1,bossMet:4,enemyCounts:[{mobile:4},{},{},{},{mobile:8}]})
+ const fromPad=merge({...oldArchive,queenDrop:1},{fragmentBits:2,bossMet:16,enemyCounts:[{mobile:3,pad:1},{},{},{},{}]})
  const replies=await Promise.all([push(fromPhone),push(fromPad),push(fromPhone)])
  assert(replies.every(r=>r.ok))
  const synced=(await push(oldArchive)).data
  assert.deepEqual(synced.enemyCounts,[{mobile:4,pad:1},{},{},{},{mobile:8},{},{},{},{},{},{},{}])
  assert.equal(synced.bossMet,20);assert.equal(synced.queenDrop,1)
+ assert.equal(synced.fragmentBits,3)
  assert.equal(synced.stages[4].album,0)
  assert.deepEqual((await push(synced)).data,synced)
  console.log('PASS 云端分类击退同步、初遇与夜灯校验、旧版兼容和并发去重')

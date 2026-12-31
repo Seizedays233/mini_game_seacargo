@@ -84,9 +84,10 @@ function foeState(a){
 function heavyDart(b){
  if(!b.cargo&&!b.cinder)return true
  if(b.gun!=null||!int(b.index,2)||!num(b.a,-Math.PI,Math.PI)||!num(b.life,0,1.1))return false
- if(b.cargo)return b.cargo===true&&!b.cinder&&b.r===9&&num(b.range,0,179)&&num(b.speed,90,330)
- return b.cinder===true&&b.r===26&&num(b.fromX,-50000,50000)&&num(b.fromY,-50000,50000)&&
-   Math.hypot(b.x-b.fromX,b.y-b.fromY)<=263
+ const {cargoRadius,cargoReach,cargoSpeed,coalRadius,coalReach}=require('./heavy-foes')
+ if(b.cargo)return b.cargo===true&&!b.cinder&&b.r===cargoRadius&&num(b.range,0,cargoReach)&&num(b.speed,90,cargoSpeed)
+ return b.cinder===true&&b.r===coalRadius&&num(b.fromX,-50000,50000)&&num(b.fromY,-50000,50000)&&
+   Math.hypot(b.x-b.fromX,b.y-b.fromY)<=coalReach+66
 }
 const enemy=a=>point(a)&&fraction(a)&&int(a.id)&&int(a.type,units.length-1)&&num(a.hp,1,a.max)&&
   num(a.max,1,a.training&&a.type===0?20:units[a.type][1])&&a.r===units[a.type][2]&&num(a.phase)&&num(a.angle,-10,10)&&

@@ -82,7 +82,7 @@ aside{grid-area:1/2/3;display:flex;flex-direction:column;min-height:0}
 #levels .on{background:var(--yellow);color:#231a0d;border-color:transparent}
 #levels .filled{background:#393327;color:#ffd27a;border-color:#5d4b33}
 #tabs{border:solid var(--line);border-width:1px 0;display:flex;background:#0e1c2a}
-#tabs button{height:45px;flex:1;background:none;border:0;border-radius:0;position:relative;color:#a5bbcc;font-size:14px}
+#tabs button{height:45px;flex:1;padding-inline:4px;background:none;border:0;border-radius:0;position:relative;color:#a5bbcc;font-size:14px}
 #tabs .active{color:var(--aqua)}
 #tabs .active:after{content:'';position:absolute;bottom:-1px;width:68%;height:3px;border-radius:2px;background:var(--aqua)}
 #config{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#40677c transparent;padding:0 var(--pad) 10px;contain:size}
@@ -258,5 +258,42 @@ dialog:has(#routeView) .dialogbody{padding-top:0}
  #routeView .routeLine{display:grid;grid-template-columns:76px repeat(3,minmax(0,1fr));margin-bottom:6px}
  #routeView .routeLine h3{display:grid;place-items:center;padding:4px}
  #routeView .routeTier{border-top:0;border-left:1px solid #2a4257}
+}
+
+/* 试射状态与参数使用同一组数值。悬浮读数不拦截场地上的鼠标或触控。 */
+#heroHUD{pointer-events:none;position:absolute;left:50%;top:6.25%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;background:#06182cd9;color:#c7eef5;border-radius:7px;font-size:12px;padding:5px 12px;white-space:nowrap;--hp:#68f3d5}
+#heroHUD.low{--hp:#ff907f}
+#heroHUD span{position:relative}
+#heroHUD b{color:var(--hp)}
+#heroHUD span+span{border-left:1px solid #447080;padding-left:12px}
+#heroHUD span+span b{color:#fff}
+#heroHUD i{position:absolute;bottom:-3px;left:0;width:100%;height:2px;border-radius:2px;background:linear-gradient(to right,var(--hp) var(--life),#2a5164 var(--life))}
+#frozen:not([hidden])+#heroHUD{top:70px}
+.heroHead,#paces{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.heroHead{margin:10px 0 4px}
+.heroHead .subhead{margin:0}
+#heroDefaults{gap:4px;padding-inline:2px}
+#paces{margin:6px 0 8px}
+#paces button{flex:1;height:31px;font-size:12px;padding-inline:2px}
+#paces [aria-pressed=true]{background:#163e43;color:var(--aqua);border-color:#39968e}
+#paces [data-step]{flex:.78;font-size:14px;color:var(--aqua)}
+#paces+.rule kbd{font:600 13px monospace;padding:1px 5px;color:#d6fffb;border-radius:4px;border:1px solid #35536a}
+#effective:has(#heroHurt){align-items:center}
+#effective #heroRemaining{color:var(--aqua)}
+#heroHurt,#heroHeal{font-size:13px;padding:0 10px}
+#heroHurt{margin-left:auto;color:#ffb6a7}
+#heroHeal{color:var(--aqua)}
+#movePad{display:none}
+@media(any-pointer:coarse){
+ #movePad{display:grid;place-items:center;position:absolute;bottom:6%;left:5%;width:clamp(70px,19%,96px);aspect-ratio:1;border:1.5px solid #8debd9b3;border-radius:50%;touch-action:none;user-select:none;background:#082237a8;box-shadow:inset 0 0 0 5px #1436476b}
+ #movePad i{width:40%;aspect-ratio:1;border-radius:50%;background:radial-gradient(ellipse at 45% 24%,#c3fff2,#35c8b6 75%);box-shadow:0 3px 6px #03173099;pointer-events:none}
+ #paces button,#heroHurt,#heroHeal{height:38px}
+}
+@media(max-width:600px){
+ #heroHUD{font-size:11px;gap:7px;padding:4px 7px}
+ #heroHUD span+span{padding-left:7px}
+ #tabs button{font-size:13px}
+ #heroHurt,#heroHeal{font-size:12px;padding:0 6px}
+ #effective #heroRemaining{font-size:14px}
 }
 

@@ -53,7 +53,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
    const a=s.sea
    const show=(x,y)=>x>left-162&&x<left+width+162&&y>top-160&&y<top+H+162
    if(a)field(s,left,top,width,H,t)
-   else if(s.level===0&&ui.coast?.ready(0))ui.coast.pier(left,top,width,H,t)
+   else if(s.level===0&&ui.coast?.ready(0))ui.coast.pier(left,top,width,H,t,s)
    else map.floor(top,H,t,Math.min(2,Math.floor(3*Math.max(0,s.startY-s.p.y)/s.route.length)))
    for(const room of [s.home,s.goal]){
      if(!show(room.x,room.y))continue
@@ -123,8 +123,13 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
  }
  function mini(top){
    if(!s.exploration||s.mode!=='play'||s.noticeTime>0||s.elapsed<1.8)return
+   // 别让右上角地图盖住上抛的瓶子，落地后淡回。
+   const q=s.secret
+   const cover=q?.kind==='echo'&&q.phase==='open'?Math.max(0,Math.min(1,q.time*5,(1.58-q.time)*4)):0
+   if(cover>=1)return
    c.save()
    if(s.enemies.some(e=>e.x-s.p.x>45&&e.x-s.p.x<225&&e.y-s.p.y<-105&&e.y-s.p.y>-355))c.globalAlpha=.48
+   if(cover>0)c.globalAlpha*=1-cover
    box(253,top+82,124,73,13,'rgba(3,27,44,.86)','#428598',1)
    chart(258,top+87,114,63,true)
    const y=top+98
@@ -133,7 +138,7 @@ module.exports=function createPilot(c,s,art,map,ui,makeCanvas){
      line(362+i*5,y-i*5,362+i,y-i*5,pale,1.5)
      line(362+i*5,y-i*5,362+i*5,y-i,pale,1.5)
    }
-   register('surveyNow',253,top+82,124,73)
+   if(cover<.5)register('surveyNow',253,top+82,124,73)
    c.restore()
  }
  // 配装可翻看未携带的副枪，数值取基础弹匣，不借用暂停中的战斗状态。

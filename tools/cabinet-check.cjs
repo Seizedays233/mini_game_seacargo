@@ -122,6 +122,20 @@ for(let i=1;i<items.length;i++){tap('cabNext');checkStory(items[i])}
 for(let i=items.length-2;i>=0;i--){tap('cabPrev');checkStory(items[i])}
 assert.equal(tap('cabBack'),false);overview(32)
 assert(tap('cabBack')&&panel.back())
+// 残图不会预占普通藏品格或泄露给未发现的玩家。关闭地图保留原分页。
+let bits=0
+s.account={fragmentBits:()=>bits}
+panel.open();paint();overview(32)
+assert(!buttons.has('cabFragments'))
+panel.act('cabFragments');assert(!panel.reading())
+bits=2;paint();tap('cabMore');tap('cabFragments')
+assert(panel.reading()&&labels.has('残图  1 / 4')&&labels.has('窑山')&&!count('cabItem')&&!count('cabShare'))
+panel.act('cabNext');paint();assert(labels.has('神秘地图'))
+bits=3;paint();assert(labels.has('残图  2 / 4'))
+tap('cabBack');overview(32,1)
+tap('cabFragments');bits=0;paint()
+assert(!panel.reading()&&!buttons.has('cabFragments'))
+tap('cabLess')
 function read(i,j){
  const id=items.indexOf(albums[i][j])
  panel.open()

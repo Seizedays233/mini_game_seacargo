@@ -54,6 +54,7 @@ function createPort(canvas,env,session){
  let feature=null,featureAge=0,featureDock=null
  const brand=createBrand(c,s,art,{box,ring,line,label,register,gradient},env)
  const coast=require('./coast')(c,env.image,env.layer)
+ const secretArt=require('./secret-art').create(c,env.image,{box,label})
  if(!session)coast.ready(s.level)
  const boosts=require('./buff-view')(c,s,art,{box,line,ring,label})
  const cinema=s.cinema=require('./cinema/show')(s,env,c,{box,label,register,clear})
@@ -749,11 +750,18 @@ function createPort(canvas,env,session){
    }
    const scaleTo=Math.min(1,(playBottom-top-141)/426)
    const zoom=range?range.zoom(top,playBottom):1+focus*(scaleTo-1)
+   const den=s.secret?.inside,door=s.secret?.door
    playerX=focus?streetX+focus*(195+(p.x-boss.cx)*scaleTo-streetX):streetX
    playerY=focus?streetY+focus*(center+(p.y-boss.cy)*scaleTo-streetY):streetY
    if(range){
      playerX=195+(p.x-s.chamber.cx)*zoom
      playerY=range.center(top,playBottom)+(p.y-s.chamber.cy)*zoom
+   }
+   if(den){
+     playerX=p.x
+     const span=playBottom-top-78
+     const center=clamp(292+(p.y-292)*.61,Math.min(292,span*.5),Math.max(292,585-span*.5))
+     playerY=mid+p.y-center
    }
    const left=p.x-playerX/zoom
    cam=p.y-playerY/zoom
@@ -769,7 +777,8 @@ function createPort(canvas,env,session){
    guide=range||s.awaitingRadio()||lure.busy(s.lure)||s.lure?.stage==='report'?null:s.getHint(cacheInView)
    c.save()
    c.scale(zoom,zoom);c.translate(-left,-cam)
-   if(range)range.floor(left,cam,W/zoom,H/zoom)
+   if(den)secretArt.floor(s.secret,cam,H)
+   else if(range)range.floor(left,cam,W/zoom,H/zoom)
    else pilot.terrain(left,cam,H/zoom,t,row/zoom,W/zoom)
    if(boss&&(active||Math.abs(boss.cx-p.x)<420&&Math.abs(boss.cy-p.y)<playBottom+225)){
      if(!range)battle.floor(boss,boss.clock,coast.ready(s.level)?coast:null)
@@ -803,6 +812,7 @@ function createPort(canvas,env,session){
      if(b.gone||!show(b.y)||b.x<left-blastRadius||b.x>left+W+blastRadius||!s.visible(b))continue
      powderArt.barrel(b,t,Math.hypot(p.x-b.x,p.y-b.y)<blastRadius+40)
    }
+   if(!active&&!range&&(s.secret||s.sponges))secretArt.world(s)
    if(!active&&s.pluginPickup&&Math.abs(s.pluginPickup.x-p.x)<300&&show(s.pluginPickup.y)){
      const {x,y}=s.pluginPickup
      ring(x,y,27+Math.sin(t*4)*2,'rgba(3,25,44,.86)',gold,1.6)
@@ -853,7 +863,7 @@ function createPort(canvas,env,session){
        art.bottle(a.x,a.y,t)
      }
    }
-   for(const e of s.enemies)if(e.x>left-42&&e.x<left+W/zoom+42&&show(e.y)&&s.visible(e)){
+   for(const e of s.enemies)if(e.x>left-(e.type>=10?180:42)&&e.x<left+W/zoom+(e.type>=10?180:42)&&show(e.y)&&s.visible(e)){
      art.enemy(e,t,range?.clean())
      if(s.rogue&&!range?.clean())rogueView.marks(e)
      if(scanEnemies&&!range)enemyFile.observe(e,(e.x-left)*zoom,(e.y-cam)*zoom,top,playBottom)
@@ -981,6 +991,14 @@ function createPort(canvas,env,session){
      const boarding=s.mode==='win'&&s.level===2
      hits.guard(p)
      c.save();c.translate(p.x,p.y)
+     if(door&&!door.enter){
+       const k=Math.sin(Math.PI*door.t/.6)
+       if(!den){
+         const home=s.secret.cave
+         c.translate((home.x-p.x)*k,(home.y-p.y)*k)
+       }else c.translate(0,(562-p.y)*k)
+       c.scale(1-.48*k,1-.48*k)
+     }
      if(recoil)c.translate(-Math.cos(burst.a)*recoil,-Math.sin(burst.a)*recoil)
      if(s.knock>0){
        const k=s.knock/.27,bend=Math.sin((1-k)*Math.PI*3)*k
@@ -992,7 +1010,8 @@ function createPort(canvas,env,session){
        c.globalAlpha=size
        c.scale(.48+.52*size,.48+.52*size)
      }
-     const angle=boarding?-Math.PI/2:s.dock.aboard?s.home.angle:p.angle
+     const angle=door?(den?-Math.PI/2:Math.atan2(s.secret.mouth.ny,s.secret.mouth.nx))+(door.enter?0:Math.PI):
+       boarding?-Math.PI/2:s.dock.aboard?s.home.angle:p.angle
      const showBuffs=!range&&scene!=='caught'&&!boarding&&!s.dock.aboard
      if(showBuffs)boosts.diver(t)
      art.diver(0,0,angle,t,!!(s.mx||s.my||boarding||s.dock.aboard),s.guns[s.weapon],p.inv>0,p.dash>0,p.shield,p.deflect,
@@ -1026,6 +1045,11 @@ function createPort(canvas,env,session){
      label(f.text,x,y+1,f.size,f.color,true)
    }
    c.restore()
+   if(door){
+     c.save()
+     c.globalAlpha=clamp(1.36-Math.abs(door.t-.30)*5.6,0,1)
+     c.fillStyle='#01112c';c.fillRect(0,0,W,H);c.restore()
+   }
    if(boss){
      const bx=(boss.x-left)*zoom,by=(boss.y-cam)*zoom
      const point=boss.big?!s.queenDrop&&boss.lampDrop:!s.crabMail&&boss.mailDrop
@@ -1213,7 +1237,7 @@ function createPort(canvas,env,session){
    instruments.draw('pause',35,t+23)
    register('pause',9,t-3,52,51)
    label(s.challenge?'标准挑战':s.route.chapter.id+' - '+s.route.number,87,t+13,s.challenge?11:13,s.challenge?gold:mint,true)
-   label(s.route.name,87,t+32,s.level===0?12:10,white,true)
+   label(s.secret?.inside?'瓷藏洞':s.route.name,87,t+32,s.level===0?12:10,white,true)
    hits.oxygenHUD(t,injury,shade,low)
    const a=s.lure,urgent=lure.ready(a)&&!a.final,report=a?.stage==='report'
    const dodging=lure.busy(a)
@@ -1276,6 +1300,7 @@ function createPort(canvas,env,session){
    if(a&&!a.final&&(dodging||report))telegram(a,urgent)
    hits.seal(294,t+24)
    weaponHud(nav,a,urgent,report,dodging)
+   if(s.secret)secretArt.reward(s,top)
  }
  function weaponHud(nav={},a=null,urgent=false,report=false,dodging=false){
    const guided=guide&&guide.step

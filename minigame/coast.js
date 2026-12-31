@@ -3,22 +3,9 @@
 // 画面采样只读关卡数据，不消耗生成地图、掉落或敌人使用的随机数。
 const trench=require('./trench-scene')
 const kiln=require('./kiln-scene')
+const {draw:drawFauna}=require('./shore-life')
 const files=['art/coast.png','art/basalt.jpg','art/shoal.jpg','art/shelf.jpg','art/ledges.png','art/harbor-stations.png']
-const sites=[
- // 各地的礁丛、沿岸地标、近岩罩色和水色。图集每行四格，前三行为礁丛。
- {reef:[0,1,2,1,0,6],marks:[12,13,15],stone:'#00476570',water:'#00ceaf24',lip:'#54d4de'},
- {reef:[1,9,6,0,9,2],marks:[14,15,16],stone:'#11376164',water:'#00a5a01c',lip:'#41b9d0'},
- {reef:[7,4,5,6,2,5],marks:[19,17,18],stone:'#111a5550',water:'#0091a914',lip:'#76c8ff'},
- {reef:[8,1,4,9,8,3],marks:[20,21,16],stone:'#06193080',water:'#04253c84',lip:'#53aec5'},
- {reef:[3,10,6,11,3,10],marks:[11,23,10],stone:'#11074766',water:'#200e5d4a',lip:'#899fff'},
- ...trench.sites,...kiln.sites
-]
-const tau=Math.PI*2
-function noise(seed){
- const v=Math.sin(seed*41.53+18.3)*5214.345
- return v-Math.floor(v)
-}
-const pick=(list,n)=>list[Math.floor(noise(n)*list.length)]
+const {sites,tau,noise,pick,garden}=require('./shore-garden')
 
 // 同一条岸线有不规则的岩层、薄亮边和背阴面。只让最里一层起伏约两像素。
 // 捷径雾端的直切口不加半圆，避免越过已经探索的部分。
@@ -57,7 +44,7 @@ function shore(part){
 
 module.exports=function createCoast(main,image,layer){
  let c=main
- const profiles=new WeakMap(),gardens=new WeakMap()
+ const profiles=new WeakMap()
  let art=[],region=null
  function ready(i){
    const next=!sites[i]||i<5?null:i<10?trench:kiln
@@ -143,48 +130,6 @@ module.exports=function createCoast(main,image,layer){
      c.moveTo(x+19,T);c.lineTo(x+54,T);c.lineTo(x-d+58,T+H);c.lineTo(x-d+15,T+H)
    }
    c.fill()
- }
- // 装饰沿真正露在水道外的岸线生长。岔口、重叠大厅和捷径交界处不放挡路的景物。
- function garden(part,sea,i){
-   const site=sites[i],out=[]
-   const seed=part.a?part.a.x*.63+part.a.y+part.angle:part.x-part.y
-   function plant(u,x,y,dx,dy,n,mark){
-     if(part.kind==='inlet'&&u<130)return
-     // 热泉和绞索的端部要留给预警灯和机关本体。
-     if(region&&sea.zones?.some(z=>z.axis===part&&Math.abs((z.x-x)*part.ux+(z.y-y)*part.uy)<83))return
-     // 茶街铺面沿水巷排开。两头的泊位给门和招牌让出一栋房子的距离。
-     if(region===kiln&&mark&&part.kind==='main'&&(part.a.d+u<180||part.a.d+u>sea.length-180))mark=false
-     const size=mark?(i>=16?103:84)+noise(n+32)*33:42+noise(n+82)*32
-     const d=size*(mark ? .39 : .24+noise(n+85)*.48)
-     x+=dx*(part.r+d);y+=dy*(part.r+d)
-     if(sea.water(x,y,4-d))return
-     const siteIndex=Math.floor((part.a?.d||0)/435+u/512)+(dx+dy>0?1:0)
-     const id=mark?site.marks[siteIndex%site.marks.length]:pick(site.reef,n+3)
-     if(region===kiln&&mark&&out.some(p=>p.id>=16&&Math.hypot(p.x-x,p.y-y)<size*1.2))return
-     out.push({u,x,y,size,id,flip:noise(n+13)>.5})
-     if(!mark&&noise(n*2)<.35){
-       const offset=20+noise(n+7)*16
-       const a=x+dy*offset+dx*9,b=y-dx*offset+dy*9
-       if(!sea.water(a,b,-12))out.push({u,x:a,y:b,size:26+noise(n)*19,id:pick(site.reef,n+9)})
-     }
-   }
-   if(part.a){
-     for(const side of [-1,1]){
-       let j=0
-       for(let u=44+noise(seed+side)*55;u<part.len-24;j++){
-         const n=seed+side*(j*41+7),mark=part.kind==='main'&&j%(i>=16?3:4)===Math.floor(noise(seed+side*7)*2)
-         plant(u,part.a.x+part.ux*u,part.a.y+part.uy*u,-side*part.uy,side*part.ux,n,mark)
-         u+=(mark?142:118)+noise(n+4)*96
-       }
-     }
-   }else{
-     const count=Math.floor(part.r*tau/138)
-     for(let j=0;j<count;j++){
-       const a=(j+noise(seed)*.77)*tau/count
-       plant(0,part.x,part.y,Math.cos(a),Math.sin(a),seed+j*19,j%4===0)
-     }
-   }
-   return out
  }
  function fringe(item){
    const {x,y,size,id,flip}=item
@@ -331,6 +276,7 @@ module.exports=function createCoast(main,image,layer){
        fieldWater(s,L,T,W,H,t)
        c.drawImage(surface,(L-x)*scale,(T-y)*scale,W*scale,H*scale,L,T,W,H)
        if(region)region.lights(c,cache.lights,t,L,T,W,H)
+       drawFauna(c,s,L,T,W,H,fringe)
        return
      }catch(_){
        canCache=false;surface=cache=null
@@ -338,6 +284,7 @@ module.exports=function createCoast(main,image,layer){
    }
    const lights=shoreline(s,L,T,W,H,t,edges,halls,false)
    if(region)region.lights(c,lights,t,L,T,W,H)
+   drawFauna(c,s,L,T,W,H,fringe)
  }
  function shoreline(s,L,T,W,H,t,edges,halls,cutout){
    const i=s.level,site=sites[i],rims=[],plants=[]
@@ -349,12 +296,20 @@ module.exports=function createCoast(main,image,layer){
      if(source!==part&&(part.trim>0||part.len<source.len||part.fadeA||part.fadeB))rim=shore(part)
      else if(!rim){rim=shore(source);profiles.set(source,rim)}
      rims.push(rim)
-     let items=gardens.get(source)
-     if(!items){items=garden(source,s.sea,i);gardens.set(source,items)}
+     const items=garden(source,s.sea,i)
      for(const item of items){
        const {u,x,y,size}=item
        if(part.source&&(u<part.trim||u>part.trim+part.len))continue
-       if(x>L-size&&x<L+W+size&&y>T-size&&y<T+H+size)plants.push(item)
+        if(x>L-size&&x<L+W+size&&y>T-size&&y<T+H+size){
+          const q=s.secret
+          // 缓存中按整条岩台留空，虾走过拐角时不会挤出一栋房子或带着珊瑚移动。
+          if(s.sponges&&s.sponges.some(p=>(x-p.x)**2+(y-p.y)**2<(size*.33+15)**2))continue
+          if(q?.bit===2){
+            const near=(p,r)=>Math.hypot(x-p.x,y-p.y)<size*.33+r
+            if(near(q.cave,32)||q.points.some(p=>near(p,7)))continue
+          }
+          plants.push(item)
+        }
      }
    }
    function band(layer,d,color){
@@ -379,6 +334,19 @@ module.exports=function createCoast(main,image,layer){
    band(4,1,site.lip+'98')
    band(4,-.8,'#071e47')
    terraces(i,edges,L,T,W,H,s.sea)
+   // 竖直岩壁的两片礁石之间也有空缝，给附着生物和瓷器垫一小块同海域的岩台。
+   if(s.fauna)for(const a of s.fauna){
+     if(!a.shelf||a.x<L-52||a.x>L+W+52||a.y<T-50||a.y>T+H+50)continue
+     ledge(i,a.x,a.y+8*a.size,1,0,1,84+a.phase*2,a.phase)
+   }
+   const q=s.secret
+   if(q?.bit===2&&region){
+     // 普通岩架之间可能有空档，用同一套带碎瓷片的岩架托住扣着的碗。水面仍由下方的轮廓裁切。
+     const p=q.points[0]
+     if(p.x>L-150&&p.x<L+W+150&&p.y>T-150&&p.y<T+H+150){
+       ledge(i,p.x,p.y+11,p.ux,p.uy,q.side,160,3)
+     }
+   }
    band(0,0)
    c.save();c.clip()
    if(cutout)c.clearRect(L,T,W,H)
@@ -386,12 +354,32 @@ module.exports=function createCoast(main,image,layer){
    c.restore()
    plants.sort((a,b)=>a.y-b.y)
    for(const item of plants)fringe(item)
+    if((s.sponges||q?.bit===2)&&region){
+     // 与原有花园共用当章礁石、珊瑚和瓷器，给彩蛋周围补上同一层次的景物。
+     function accent(p,along,out,id,size){
+       const x=p.x+along*p.ux-out*p.uy,y=p.y+along*p.uy+out*p.ux
+       if(x<L-size||x>L+W+size||y<T-size||y>T+H+size||s.sea.water(x,y,-size*.29))return
+       fringe({x,y,size,id,flip:along<0})
+     }
+      if(s.sponges){
+        for(const p of s.sponges){
+          const k=p.x*.12+p.y*.5
+          accent(p,-28,0,pick([1,4,5,6],k),41+noise(k+1)*9)
+          accent(p,26,0,pick([0,1,5],k+2),29+noise(k+3)*9)
+       }
+     }else{
+       for(let j=3;j<q.points.length-3;j+=10){
+         const p=q.points[j]
+         accent(p,0,32*q.side,[1,4,0,13,6][Math.floor(j/10)%5],46)
+       }
+     }
+   }
    c.restore()
    if(region)return plants.filter(p=>p.size>=62&&region.beacons[p.id])
  }
 
  // 首次教学是独立直道。近岸只占两侧的窄边，栈桥投影沉在水层下。
- function pier(L,T,W,H,t){
+ function pier(L,T,W,H,t,s){
    c.save()
    water(0,L,T,W,H,t)
    for(const side of [-1,1]){
@@ -411,6 +399,7 @@ module.exports=function createCoast(main,image,layer){
      }
      c.restore()
    }
+   if(s)drawFauna(c,s,L,T,W,H,fringe)
    c.restore()
  }
  // 蟹不让的海关与灯母的塔基只更换场地。门、灯号、封场时序和技能留给战斗层。

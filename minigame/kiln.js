@@ -98,8 +98,13 @@ function chart([name,par,drain,roads,branches,cuts,zones],i){
    if(path.length<=roads.length)halls.push([path.length-1,r>150?205:r<90?98:133])
  }
  const end=length-(roads[roads.length-1][3]==='gate'?1010:250)
- for(let d=195,j=0;d<end;d+=j<2?460:1065,j++)waves.push([d,1+(i+j)%3])
- for(let d=912;d<end;d+=1065)bottles.push(d)
+ // 固定航线也要给精英留出轮廓。撞上它的补给移到来路，不改编号和后续间距。
+ function supply(d){
+   const guard=guards.find(([at,type])=>type>=10&&Math.abs(d-at)<100)
+   return guard?guard[0]-112:d
+ }
+ for(let d=195,j=0;d<end;d+=j<2?460:1065,j++)waves.push([supply(d),1+(i+j)%3])
+ for(let d=912;d<end;d+=1065)bottles.push(supply(d))
  const data={name,par,drain,call,reply,ending,path,halls,cuts,branches,guards,waves,bottles,
    spurs:[[[364,0,17],[558,2,-13],[788,i<4?1:8,20],[1040,0,-21,2]]],
    shortcuts:cuts.map((_,j)=>[[324,0,15],[492,j?3:2,-10],[643,0,18,2]])}

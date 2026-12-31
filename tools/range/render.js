@@ -68,15 +68,16 @@ module.exports=function createRenderer(c,s){
    const type=e.plain?-1:e.type
    const frame=(Math.floor(t*8)+(e.id||0))%8
    const key=type*8+frame
+   const half=type>=10?Math.ceil(e.r*1.5):32
    if(!cache.has(key)){
      const img=document.createElement('canvas')
-     img.width=img.height=128
+     img.width=img.height=half*4
      const g=img.getContext('2d')
-     g.scale(2,2);g.translate(32,32);g.lineJoin=g.lineCap='round'
+     g.scale(2,2);g.translate(half,half);g.lineJoin=g.lineCap='round'
      paint(g,brush(g),sprites(g),{...e,x:0,y:0,hp:1,max:1},frame/8)
      cache.set(key,img)
    }
-   c.drawImage(cache.get(key),e.x-32,e.y-32,64,64)
+   c.drawImage(cache.get(key),e.x-half,e.y-half,2*half,2*half)
  }
  function target(e,t=0,cached=false){
    const {x,y}=e
@@ -86,7 +87,7 @@ module.exports=function createRenderer(c,s){
      line(x-3,y,x+3,y,mint,1.5);line(x,y-3,x,y+3,mint,1.5)
      return
    }
-   const fast=cached&&e.angle===Math.PI&&!e.flash&&!e.freeze&&!e.blockGlow&&e.gun==null
+   const fast=cached&&e.angle===Math.PI&&!e.flash&&!e.freeze&&!e.blockGlow&&e.gun==null&&!(e.type>=10&&e.hp<e.max)
    if(fast)sheet(e,t)
    else paint(c,pen,art,e.angle==null?{angle:Math.PI,state:e.type===6?'spit':'patrol',wait:.5,...e}:e,t)
    if((fast||e.plain)&&e.hp<e.max){
